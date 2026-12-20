@@ -87,7 +87,13 @@ const sfx = {
 const inp = { mode: null, conn: null, yaw: 0, pitch: 0, roll: 0, y0: 0, p0: 0, needCal: true,
   rx: 0, ry: 0, x: W / 2, y: H / 2, speed: 0, a: 0, b: 0, mx: 0, my: 0, lastMx: 0, lastMy: 0 };
 const PXDEG = () => (W / 2) / 26; // pixels per degree of pointing
-function buzz(ms) { if (inp.conn && inp.conn.open) { try { inp.conn.send(JSON.stringify({ t: 'buzz', ms })); } catch (_) {} } }
+function buzz(ms) {
+  const m = JSON.stringify({ t: 'buzz', ms });
+  try {
+    if (inp.conn && inp.conn.open) inp.conn.send(m);
+    else if (relay.on && mq && mq.connected) mq.publish(RELAY_TOPIC + code + '/down', m, { qos: 0 });
+  } catch (_) {}
+}
 function recenter() { inp.y0 = inp.yaw; inp.p0 = inp.pitch; }
 function setBtn(k, v) {
   if (inp[k] === v) return;
@@ -898,7 +904,39 @@ const lobby = document.getElementById('lobby');
 let lobbyShown = true;
 function showLobby(v, msg = '') { lobbyShown = v; lobby.style.display = v ? 'grid' : 'none'; document.getElementById('err').textContent = msg; }
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-let peer = null, code = '';
+const RELAY_URL = window.MQTT_URL || 'wss://broker.hivemq.com:8884/mqtt';
+const RELAY_TOPIC = 'swing-tv-v1/';
+let peer = null, code = '', mq = null;
+const relay = { on: false, last: 0 };
+const linkUp = () => !!(inp.conn && inp.conn.open) || relay.on;
+function phoneConnected(via) {
+  if (inp.mode === 'phone') { if (via === 'direct') toast('Switched to direct connection'); return; }
+  inp.mode = 'phone'; inp.needCal = true;
+  showLobby(false); toast(via === 'direct' ? 'Controller connected' : 'Controller connected (via relay)');
+  if (scene === Menu) Menu.enter();
+}
+function phoneLost() {
+  if (linkUp()) return;
+  inp.mode = null; setBtn('a', 0); setBtn('b', 0);
+  showLobby(true, 'Controller disconnected — reconnect from the phone.');
+}
+// relay watchdog: the relay has no "close" event, so silence = gone
+setInterval(() => { if (relay.on && performance.now() - relay.last > 4000) { relay.on = false; phoneLost(); } }, 1000);
+
+function hostRelay() {
+  if (!window.mqtt) return;
+  if (mq) try { mq.end(true); } catch (_) {}
+  mq = mqtt.connect(RELAY_URL, { clientId: 'swtv_' + Math.random().toString(16).slice(2, 10), clean: true, reconnectPeriod: 2000, connectTimeout: 8000 });
+  const myCode = code;
+  mq.on('connect', () => mq.subscribe(RELAY_TOPIC + myCode + '/up', { qos: 0 }));
+  mq.on('message', (t, payload) => {
+    if (myCode !== code) return;
+    if (inp.conn && inp.conn.open) return; // direct link wins
+    relay.last = performance.now();
+    if (!relay.on) { relay.on = true; phoneConnected('relay'); }
+    onMsg(payload.toString());
+  });
+}
 function host() {
   code = Array.from({ length: 4 }, () => pick(ALPHA.split(''))).join('');
   document.getElementById('code').textContent = code;
@@ -907,22 +945,21 @@ function host() {
   const qr = document.getElementById('qr'); qr.innerHTML = '';
   if (window.QRCode) new QRCode(qr, { text: url, width: 320, height: 320, correctLevel: QRCode.CorrectLevel.M });
   else qr.textContent = 'QR unavailable — type the link';
-  if (!window.Peer) { document.getElementById('err').textContent = 'Could not load the connection library. Check the internet connection.'; return; }
-  peer = new Peer(PREFIX + code);
+  hostRelay();
+  if (!window.Peer) { if (!window.mqtt) document.getElementById('err').textContent = 'Could not load the connection libraries. Check the internet connection.'; return; }
+  peer = new Peer(PREFIX + code, window.PEER_OPTS || {});
   peer.on('error', e => {
     if (e.type === 'unavailable-id') { peer.destroy(); host(); }
-    else if (e.type !== 'peer-unavailable') document.getElementById('err').textContent = 'Connection: ' + e.type;
   });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (_) {} });
   peer.on('connection', c => {
     c.on('open', () => {
       if (inp.conn && inp.conn !== c) try { inp.conn.close(); } catch (_) {}
-      inp.conn = c; inp.mode = 'phone'; inp.needCal = true;
-      showLobby(false); toast('Controller connected');
-      if (scene === Menu) Menu.enter();
+      inp.conn = c; relay.on = false;
+      phoneConnected('direct');
     });
     c.on('data', onMsg);
-    c.on('close', () => { if (inp.conn === c) { inp.conn = null; inp.mode = null; showLobby(true, 'Controller disconnected — reconnect from the phone.'); } });
+    c.on('close', () => { if (inp.conn === c) { inp.conn = null; phoneLost(); } });
   });
 }
 document.getElementById('mouse').addEventListener('click', () => { audio(); inp.mode = 'mouse'; showLobby(false); Menu.enter(); });

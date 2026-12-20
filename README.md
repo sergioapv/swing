@@ -6,7 +6,7 @@ Three games on the TV, controlled by swinging your phone:
 - **Tennis · First to 7**: you move automatically, you only swing. Hitting early or late changes the angle, and swing speed sets the power. A soft swing plays a lob.
 - **Whip · Bottle Crack**: aim the circle, flick your wrist to crack. Bottles = 10, sliding cans = 20, flying clay plates = 30.
 
-No server, no build step. It's three static files plus two CDN libraries (PeerJS for the phone↔TV link, qrcodejs for the pairing QR).
+No server, no build step. It's three static files plus CDN libraries: PeerJS (direct phone↔TV link), mqtt.js (relay fallback) and qrcodejs (pairing QR).
 
 ## Files
 
@@ -41,13 +41,17 @@ No phone handy? Hit **Try with the mouse** on the TV: moving the mouse fast coun
 
 - `pad.js` turns `deviceorientation` (alpha/beta/gamma) into where the phone's top edge points (yaw, pitch) plus roll, and reads `devicemotion.rotationRate` for swing speed in °/s.
 - The TV maps yaw/pitch to a screen cursor (26° from the centre to the screen edge) and detects a swing when angular speed goes over 330°/s. The cursor's path during the swing gives its direction, which the sword uses.
-- Pairing goes through PeerJS's free public broker. After that, data flows over a direct WebRTC data channel (on the same Wi-Fi it stays on your LAN).
+- The phone tries two links at once and uses the best one:
+  - **Direct (WebRTC via PeerJS):** pairing goes through PeerJS's free public broker, then data flows phone→TV directly. This is the lowest latency, and on the same Wi-Fi it stays on your LAN.
+  - **Relay (MQTT over WSS):** if the direct link doesn't open within ~2.5 s, data goes through HiveMQ's free public broker (`wss://broker.hivemq.com:8884/mqtt`) at ~30 updates/s instead. It's slightly laggier but works on networks that block peer-to-peer. If the direct link opens later, the phone switches to it.
+  - The phone's status line says `(via relay)` when it's on the fallback.
 
 Tuning knobs are near the top of `tv.js`: `SW_ON` / `SW_OFF` (swing thresholds) and `PXDEG` (pointer sensitivity).
 
 ## Troubleshooting
 
 - **"No motion data"**: the page isn't on HTTPS, or iOS permission was denied. In Safari, go to aA → Website Settings → Motion & Orientation → Allow, then reload.
-- **Can't connect**: some corporate or guest Wi-Fi networks block WebRTC. Try a home network or a phone hotspot.
+- **Can't connect**: the relay fallback should cover most cases. If even that fails, the network may block WebSockets to outside hosts (strict corporate Wi-Fi). Try a phone hotspot.
+- **Shows "(via relay)" at home**: your router probably isolates Wi-Fi devices from each other (often called AP/client isolation, or a guest network). Turning that off gives you the lower-latency direct link.
 - **Cursor slowly drifts sideways**: without a compass, yaw drifts over time. Tap Recenter.
 - **Vibration on hits** works on Android only. iOS Safari doesn't allow web vibration.

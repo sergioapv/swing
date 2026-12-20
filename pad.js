@@ -54,7 +54,25 @@
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && conn) keepAwake(); });
 
-  function send(obj) { if (conn && conn.open) { try { conn.send(JSON.stringify(obj)); } catch (_) {} } }
+  const RELAY_URL = window.MQTT_URL || 'wss://broker.hivemq.com:8884/mqtt';
+  const RELAY_TOPIC = 'swing-tv-v1/';
+  let mq = null, via = '', code = '', relayTick = 0, waitTimer = null;
+
+  function send(obj) {
+    const m = JSON.stringify(obj);
+    try {
+      if (conn && conn.open) conn.send(m);
+      else if (mq && mq.connected) {
+        // the relay gets ~30 msgs/s; button events always go through
+        if (obj.t === 's' && (relayTick++ & 1)) return;
+        mq.publish(RELAY_TOPIC + code + '/up', m, { qos: 0 });
+      }
+    } catch (_) {}
+  }
+  function onData(d) {
+    let m; try { m = typeof d === 'string' ? JSON.parse(d) : JSON.parse(d.toString()); } catch (_) { return; }
+    if (m.t === 'buzz' && navigator.vibrate) navigator.vibrate(m.ms || 30);
+  }
 
   function startStream() {
     clearInterval(timer);
@@ -65,34 +83,64 @@
     setTimeout(() => { if (!gotOri) status('No motion data yet. This phone may not have a gyroscope, or access was blocked.', 'err'); }, 2500);
   }
 
-  function connect(code) {
-    status('Connecting to TV ' + code + '…');
+  function linked(how) {
+    if (via === 'direct') return;            // already on the best link
+    const first = !via;
+    via = how;
+    clearTimeout(waitTimer);
+    status(how === 'direct' ? 'Connected to TV ' + code : 'Connected to TV ' + code + ' (via relay)', 'ok');
+    if (first) {
+      $('setup').style.display = 'none';
+      $('pad').style.display = 'flex';
+      send({ t: 'hello', ua: navigator.userAgent.slice(0, 80) });
+      startStream();
+      keepAwake();
+    }
+  }
+  function unlinked() {
+    if ((conn && conn.open) || (mq && mq.connected && via === 'relay')) return;
+    via = ''; clearInterval(timer);
+    status('Disconnected from TV. Tap Connect to rejoin.', 'err');
+    $('pad').style.display = 'none'; $('setup').style.display = 'flex';
+  }
+
+  function connectDirect() {
+    if (!window.Peer) return;
     if (peer) { try { peer.destroy(); } catch (_) {} }
-    peer = new Peer();
+    peer = new Peer(undefined, window.PEER_OPTS || {});
     peer.on('open', () => {
       conn = peer.connect(PREFIX + code, { serialization: 'raw', reliable: true });
-      conn.on('open', () => {
-        status('Connected to TV ' + code, 'ok');
-        $('setup').style.display = 'none';
-        $('pad').style.display = 'flex';
-        send({ t: 'hello', ua: navigator.userAgent.slice(0, 80) });
-        startStream();
-        keepAwake();
-      });
-      conn.on('data', d => {
-        let m; try { m = typeof d === 'string' ? JSON.parse(d) : d; } catch (_) { return; }
-        if (m.t === 'buzz' && navigator.vibrate) navigator.vibrate(m.ms || 30);
-      });
-      conn.on('close', () => {
-        clearInterval(timer);
-        status('Disconnected from TV. Tap Connect to rejoin.', 'err');
-        $('pad').style.display = 'none'; $('setup').style.display = 'flex';
-      });
+      conn.on('open', () => linked('direct'));
+      conn.on('data', onData);
+      conn.on('close', () => { conn = null; if (via === 'direct') { via = mq && mq.connected ? 'relay' : ''; via ? status('Connected to TV ' + code + ' (via relay)', 'ok') : unlinked(); } });
     });
     peer.on('error', e => {
-      if (e.type === 'peer-unavailable') status('No TV found with code ' + code + '. Check the code on the TV.', 'err');
-      else status('Connection problem: ' + (e.type || e.message), 'err');
+      if (e.type === 'peer-unavailable' && !via) status('No TV found with code ' + code + '. Check the code on the TV.', 'err');
     });
+  }
+
+  function connectRelay() {
+    if (!window.mqtt) return;
+    if (mq) { try { mq.end(true); } catch (_) {} }
+    mq = mqtt.connect(RELAY_URL, { clientId: 'swpad_' + Math.random().toString(16).slice(2, 10), clean: true, reconnectPeriod: 2000, connectTimeout: 8000 });
+    mq.on('connect', () => {
+      mq.subscribe(RELAY_TOPIC + code + '/down', { qos: 0 });
+      // give the direct link a moment to win; otherwise go via the relay
+      setTimeout(() => { if (via !== 'direct' && mq.connected) linked('relay'); }, conn && conn.open ? 0 : 2500);
+    });
+    mq.on('message', (t, p) => onData(p.toString()));
+    mq.on('close', () => { if (via === 'relay') unlinked(); });
+  }
+
+  function connect(c) {
+    code = c; via = '';
+    status('Connecting to TV ' + code + '…');
+    connectDirect();
+    connectRelay();
+    clearTimeout(waitTimer);
+    waitTimer = setTimeout(() => {
+      if (!via) status('Still connecting… Check the code, and that both devices are online. Some networks block this; try your phone\u2019s Wi-Fi instead of mobile data, or the reverse.', 'err');
+    }, 12000);
   }
 
   $('go').addEventListener('click', async () => {
