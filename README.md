@@ -43,12 +43,16 @@ No phone handy? Hit **Try with the mouse** on the TV: moving the mouse fast coun
 - The TV maps yaw/pitch to a screen cursor (26° from the centre to the screen edge) and detects a swing when angular speed goes over 330°/s. The cursor's path during the swing gives its direction, which the sword uses.
 - The phone tries two links at once and uses the best one:
   - **Direct (WebRTC via PeerJS):** pairing goes through PeerJS's free public broker, then data flows phone→TV directly. This is the lowest latency, and on the same Wi-Fi it stays on your LAN.
-  - **Relay (MQTT over WSS):** if the direct link doesn't open within ~2.5 s, data goes through HiveMQ's free public broker (`wss://broker.hivemq.com:8884/mqtt`) at ~30 updates/s instead. It's slightly laggier but works on networks that block peer-to-peer. If the direct link opens later, the phone switches to it.
+  - **Relay (MQTT over WSS):** if the direct link doesn't open within ~2 s, data goes through two free public brokers (HiveMQ and EMQX) at ~30 updates/s instead. The phone publishes on every broker it reaches and the TV listens on both, so it works even if each device can only reach one of them. It's slightly laggier but works on networks that block peer-to-peer. If the direct link opens later, the phone switches to it.
   - The phone's status line says `(via relay)` when it's on the fallback.
 
 Tuning knobs are near the top of `tv.js`: `SW_ON` / `SW_OFF` (swing thresholds) and `PXDEG` (pointer sensitivity).
 
 ## Troubleshooting
+
+Both the phone and the TV lobby show a status line (`Direct: … · Relay: …`) that tells you which link is working or why it isn't.
+
+- **After an update, still seeing old behaviour**: GitHub Pages lets browsers cache pages for up to 10 minutes. Reload both pages. The phone page shows its version next to the title.
 
 - **"No motion data"**: the page isn't on HTTPS, or iOS permission was denied. In Safari, go to aA → Website Settings → Motion & Orientation → Allow, then reload.
 - **Can't connect**: the relay fallback should cover most cases. If even that fails, the network may block WebSockets to outside hosts (strict corporate Wi-Fi). Try a phone hotspot.

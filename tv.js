@@ -91,7 +91,7 @@ function buzz(ms) {
   const m = JSON.stringify({ t: 'buzz', ms });
   try {
     if (inp.conn && inp.conn.open) inp.conn.send(m);
-    else if (relay.on && mq && mq.connected) mq.publish(RELAY_TOPIC + code + '/down', m, { qos: 0 });
+    else if (relay.on) for (const c of mqs) if (c.connected) c.publish(RELAY_TOPIC + code + '/down', m, { qos: 0 });
   } catch (_) {}
 }
 function recenter() { inp.y0 = inp.yaw; inp.p0 = inp.pitch; }
@@ -904,10 +904,16 @@ const lobby = document.getElementById('lobby');
 let lobbyShown = true;
 function showLobby(v, msg = '') { lobbyShown = v; lobby.style.display = v ? 'grid' : 'none'; document.getElementById('err').textContent = msg; }
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const RELAY_URL = window.MQTT_URL || 'wss://broker.hivemq.com:8884/mqtt';
+const RELAYS = window.MQTT_URLS || ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
 const RELAY_TOPIC = 'swing-tv-v1/';
-let peer = null, code = '', mq = null;
-const relay = { on: false, last: 0 };
+let peer = null, code = '', mqs = [];
+const relay = { on: false, last: 0, primary: -1, primaryLast: 0 };
+const net = { direct: '–', relay: '–' };
+function netDiag(k, v) {
+  net[k] = v;
+  const el = document.getElementById('net');
+  if (el) el.textContent = 'Direct link: ' + net.direct + '  ·  Relay: ' + net.relay;
+}
 const linkUp = () => !!(inp.conn && inp.conn.open) || relay.on;
 function phoneConnected(via) {
   if (inp.mode === 'phone') { if (via === 'direct') toast('Switched to direct connection'); return; }
@@ -920,21 +926,37 @@ function phoneLost() {
   inp.mode = null; setBtn('a', 0); setBtn('b', 0);
   showLobby(true, 'Controller disconnected — reconnect from the phone.');
 }
-// relay watchdog: the relay has no "close" event, so silence = gone
-setInterval(() => { if (relay.on && performance.now() - relay.last > 4000) { relay.on = false; phoneLost(); } }, 1000);
+// the relay has no "close" event, so silence means the phone is gone
+setInterval(() => { if (relay.on && performance.now() - relay.last > 4000) { relay.on = false; relay.primary = -1; phoneLost(); } }, 1000);
 
 function hostRelay() {
-  if (!window.mqtt) return;
-  if (mq) try { mq.end(true); } catch (_) {}
-  mq = mqtt.connect(RELAY_URL, { clientId: 'swtv_' + Math.random().toString(16).slice(2, 10), clean: true, reconnectPeriod: 2000, connectTimeout: 8000 });
-  const myCode = code;
-  mq.on('connect', () => mq.subscribe(RELAY_TOPIC + myCode + '/up', { qos: 0 }));
-  mq.on('message', (t, payload) => {
-    if (myCode !== code) return;
-    if (inp.conn && inp.conn.open) return; // direct link wins
-    relay.last = performance.now();
-    if (!relay.on) { relay.on = true; phoneConnected('relay'); }
-    onMsg(payload.toString());
+  mqs.forEach(c => { try { c.end(true); } catch (_) {} });
+  mqs = [];
+  if (!window.mqtt) { netDiag('relay', 'library failed to load'); return; }
+  const myCode = code, state = RELAYS.map(() => 'connecting');
+  const upd = () => { const ok = state.filter(x => x === 'up').length; netDiag('relay', ok ? ok + '/' + RELAYS.length + ' brokers up' : state.includes('connecting') ? 'connecting…' : 'unreachable'); };
+  upd();
+  RELAYS.forEach((url, i) => {
+    const c = mqtt.connect(url, { clientId: 'swtv_' + Math.random().toString(16).slice(2, 10), clean: true, reconnectPeriod: 3000, connectTimeout: 8000, keepalive: 20 });
+    mqs.push(c);
+    c.on('connect', () => { state[i] = 'up'; upd(); c.subscribe(RELAY_TOPIC + myCode + '/up', { qos: 0 }); });
+    c.on('offline', () => { state[i] = 'down'; upd(); });
+    c.on('error', () => { state[i] = 'down'; upd(); });
+    c.on('message', (t, payload) => {
+      if (myCode !== code) return;
+      if (inp.conn && inp.conn.open) return; // direct link wins
+      const now = performance.now();
+      // the phone publishes on every broker; take samples from one so they arrive in order,
+      // and fail over to another broker if the primary goes quiet
+      if (relay.primary !== i && now - relay.primaryLast < 600) {
+        const m = payload.toString();
+        if (m.indexOf('"t":"s"') !== -1) return;
+        relay.last = now; onMsg(m); return;   // buttons/recenter from any broker
+      }
+      relay.primary = i; relay.primaryLast = relay.last = now;
+      if (!relay.on) { relay.on = true; phoneConnected('relay'); }
+      onMsg(payload.toString());
+    });
   });
 }
 function host() {
@@ -946,16 +968,21 @@ function host() {
   if (window.QRCode) new QRCode(qr, { text: url, width: 320, height: 320, correctLevel: QRCode.CorrectLevel.M });
   else qr.textContent = 'QR unavailable — type the link';
   hostRelay();
-  if (!window.Peer) { if (!window.mqtt) document.getElementById('err').textContent = 'Could not load the connection libraries. Check the internet connection.'; return; }
+  if (peer) { try { peer.destroy(); } catch (_) {} peer = null; }
+  if (!window.Peer) { netDiag('direct', 'library failed to load'); return; }
+  netDiag('direct', 'contacting pairing server…');
   peer = new Peer(PREFIX + code, window.PEER_OPTS || {});
+  peer.on('open', () => netDiag('direct', 'ready'));
   peer.on('error', e => {
-    if (e.type === 'unavailable-id') { peer.destroy(); host(); }
+    if (e.type === 'unavailable-id') { host(); return; }
+    netDiag('direct', { network: 'pairing server unreachable', 'server-error': 'pairing server error', 'browser-incompatible': 'not supported in this browser' }[e.type] || e.type);
   });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (_) {} });
   peer.on('connection', c => {
     c.on('open', () => {
       if (inp.conn && inp.conn !== c) try { inp.conn.close(); } catch (_) {}
-      inp.conn = c; relay.on = false;
+      inp.conn = c; relay.on = false; relay.primary = -1;
+      netDiag('direct', 'connected');
       phoneConnected('direct');
     });
     c.on('data', onMsg);
@@ -998,5 +1025,5 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // test hook (used only for automated screenshots)
-window.__swing = { inp, start, go, Menu, Sword, Tennis, Whip, sw, get scene() { return scene; } };
+window.__swing = { inp, buzz, relay, start, go, Menu, Sword, Tennis, Whip, sw, get scene() { return scene; } };
 }

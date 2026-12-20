@@ -1,6 +1,11 @@
-// Phone controller: reads the gyroscope and streams it to the TV over WebRTC (PeerJS).
+// Phone controller: reads the gyroscope and streams it to the TV.
+// Two transports run in parallel and the best one wins:
+//   direct  - WebRTC data channel via PeerJS (lowest latency, needs the PeerJS broker + a P2P route)
+//   relay   - MQTT over secure WebSockets through public brokers (works almost anywhere)
 (() => {
   const PREFIX = 'swing-tv-v1-';
+  const RELAYS = window.MQTT_URLS || ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+  const RELAY_TOPIC = 'swing-tv-v1/';
   const $ = id => document.getElementById(id);
   const status = (msg, cls = '') => { $('status').textContent = msg; $('status').className = cls; };
 
@@ -8,87 +13,97 @@
   const fromHash = (location.hash || '').replace('#', '').toUpperCase();
   if (fromHash) codeIn.value = fromHash;
 
-  let peer = null, conn = null, timer = null, wake = null;
+  let peer = null, conn = null, timer = null, wake = null, waitTimer = null, directTimer = null;
+  let code = '', via = '', relayTick = 0, sensorsOn = false;
+  let mqs = [];                       // one client per relay broker
   let yaw = 0, pitch = 0, roll = 0, speed = 0, gotOri = false;
   const btn = { a: 0, b: 0 };
   const D = Math.PI / 180;
 
-  // Orientation -> pointing direction of the phone's top edge (yaw/pitch) and roll, in degrees.
-  // W3C: R = Rz(alpha) * Rx(beta) * Ry(gamma)
+  // ---------- diagnostics ----------
+  const dg = { direct: '–', relay: '–' };
+  function diag(k, v) {
+    dg[k] = v;
+    const t = 'Direct: ' + dg.direct + ' · Relay: ' + dg.relay;
+    $('diag').textContent = t; $('diag2').textContent = t;
+  }
+
+  // ---------- sensors ----------
+  // W3C: R = Rz(alpha) * Rx(beta) * Ry(gamma). We want where the phone's top edge points.
   function onOri(e) {
     if (e.alpha == null && e.beta == null) return;
     gotOri = true;
     const a = (e.alpha || 0) * D, b = (e.beta || 0) * D, g = (e.gamma || 0) * D;
-    const sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b), sg = Math.sin(g), cg = Math.cos(g);
-    // device Y axis (top edge) in world coords
-    const fx = -sa * cb, fy = ca * cb, fz = sb;
-    // device X axis (right edge) z component
-    const xz = -sg * cb;
+    const sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b), sg = Math.sin(g);
+    const fx = -sa * cb, fy = ca * cb, fz = sb;   // device Y axis in world coords
+    const xz = -sg * cb;                          // z of device X axis
     yaw = Math.atan2(fx, fy) / D;
     pitch = Math.asin(Math.max(-1, Math.min(1, fz))) / D;
     roll = Math.asin(Math.max(-1, Math.min(1, -xz))) / D;
   }
   function onMotion(e) {
     const r = e.rotationRate;
-    if (!r) return;
-    speed = Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0); // deg/s
+    if (r) speed = Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0); // deg/s
   }
-
   async function askPermission() {
+    if (!window.isSecureContext) throw new Error('This page must be opened over https:// for motion sensors to work.');
     const DM = window.DeviceMotionEvent, DO = window.DeviceOrientationEvent;
     if (DM && typeof DM.requestPermission === 'function') {
       const r = await DM.requestPermission();
-      if (r !== 'granted') throw new Error('Motion access was denied. In Safari: aA menu → Website settings → Motion & orientation → Allow, then reload.');
+      if (r !== 'granted') throw new Error('Motion access was denied. In Safari: aA menu → Website Settings → Motion & Orientation → Allow, then reload.');
     }
     if (DO && typeof DO.requestPermission === 'function') {
       const r = await DO.requestPermission();
       if (r !== 'granted') throw new Error('Orientation access was denied.');
     }
-    if (!window.isSecureContext) throw new Error('This page must be opened over https:// for motion sensors to work.');
-    addEventListener('deviceorientation', onOri);
-    addEventListener('devicemotion', onMotion);
+    if (!sensorsOn) {
+      addEventListener('deviceorientation', onOri);
+      addEventListener('devicemotion', onMotion);
+      sensorsOn = true;
+    }
   }
-
   async function keepAwake() {
-    try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (_) {}
+    try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (_) {}
   }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && conn) keepAwake(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && via) keepAwake(); });
 
-  const RELAY_URL = window.MQTT_URL || 'wss://broker.hivemq.com:8884/mqtt';
-  const RELAY_TOPIC = 'swing-tv-v1/';
-  let mq = null, via = '', code = '', relayTick = 0, waitTimer = null;
-
+  // ---------- sending ----------
+  const relayUp = () => mqs.find(c => c.connected);
   function send(obj) {
     const m = JSON.stringify(obj);
     try {
-      if (conn && conn.open) conn.send(m);
-      else if (mq && mq.connected) {
-        // the relay gets ~30 msgs/s; button events always go through
-        if (obj.t === 's' && (relayTick++ & 1)) return;
-        mq.publish(RELAY_TOPIC + code + '/up', m, { qos: 0 });
-      }
+      if (conn && conn.open) { conn.send(m); return; }
+      // publish on every broker we reach; the TV may only reach some of them, and duplicates are harmless
+      const up = mqs.filter(c => c.connected);
+      if (!up.length) return;
+      if (obj.t === 's' && (relayTick++ & 1)) return; // ~30 samples/s over the relay
+      for (const c of up) c.publish(RELAY_TOPIC + code + '/up', m, { qos: 0 });
     } catch (_) {}
   }
   function onData(d) {
-    let m; try { m = typeof d === 'string' ? JSON.parse(d) : JSON.parse(d.toString()); } catch (_) { return; }
+    let m; try { m = JSON.parse(typeof d === 'string' ? d : d.toString()); } catch (_) { return; }
     if (m.t === 'buzz' && navigator.vibrate) navigator.vibrate(m.ms || 30);
   }
-
   function startStream() {
     clearInterval(timer);
     timer = setInterval(() => {
       send({ t: 's', o: [+yaw.toFixed(2), +pitch.toFixed(2), +roll.toFixed(2)], s: Math.round(speed), b: btn.a | (btn.b << 1) });
       $('bar').style.width = Math.min(100, speed / 15) + '%';
     }, 16);
-    setTimeout(() => { if (!gotOri) status('No motion data yet. This phone may not have a gyroscope, or access was blocked.', 'err'); }, 2500);
+    setTimeout(() => { if (!gotOri) status('Linked, but no motion data. This phone may lack a gyroscope, or motion access is blocked.', 'err'); }, 2500);
   }
 
+  // ---------- link state ----------
+  function showStatus() {
+    if (via === 'direct') status('Connected to TV ' + code, 'ok');
+    else if (via === 'relay') status('Connected to TV ' + code + ' (via relay)', 'ok');
+  }
   function linked(how) {
-    if (via === 'direct') return;            // already on the best link
+    if (via === 'direct' || via === how) return;
     const first = !via;
     via = how;
     clearTimeout(waitTimer);
-    status(how === 'direct' ? 'Connected to TV ' + code : 'Connected to TV ' + code + ' (via relay)', 'ok');
+    showStatus();
     if (first) {
       $('setup').style.display = 'none';
       $('pad').style.display = 'flex';
@@ -97,58 +112,80 @@
       keepAwake();
     }
   }
-  function unlinked() {
-    if ((conn && conn.open) || (mq && mq.connected && via === 'relay')) return;
+  function reevaluate() {
+    if (conn && conn.open) { via = 'direct'; return showStatus(); }
+    if (relayUp()) { via = 'relay'; return showStatus(); }
+    if (!via) return;
     via = ''; clearInterval(timer);
-    status('Disconnected from TV. Tap Connect to rejoin.', 'err');
+    status('Lost the connection to TV ' + code + '. Tap Connect to rejoin.', 'err');
     $('pad').style.display = 'none'; $('setup').style.display = 'flex';
   }
 
+  // ---------- direct (PeerJS) ----------
   function connectDirect() {
-    if (!window.Peer) return;
-    if (peer) { try { peer.destroy(); } catch (_) {} }
+    if (peer) { try { peer.destroy(); } catch (_) {} peer = null; }
+    conn = null; clearTimeout(directTimer);
+    if (!window.Peer) { diag('direct', 'library failed to load'); return; }
+    diag('direct', 'contacting pairing server…');
     peer = new Peer(undefined, window.PEER_OPTS || {});
     peer.on('open', () => {
+      diag('direct', 'looking for TV…');
       conn = peer.connect(PREFIX + code, { serialization: 'raw', reliable: true });
-      conn.on('open', () => linked('direct'));
+      conn.on('open', () => { diag('direct', 'connected'); linked('direct'); });
       conn.on('data', onData);
-      conn.on('close', () => { conn = null; if (via === 'direct') { via = mq && mq.connected ? 'relay' : ''; via ? status('Connected to TV ' + code + ' (via relay)', 'ok') : unlinked(); } });
+      conn.on('close', () => { conn = null; diag('direct', 'closed'); reevaluate(); });
+      directTimer = setTimeout(() => { if (!(conn && conn.open)) diag('direct', 'no peer-to-peer route'); }, 9000);
     });
     peer.on('error', e => {
-      if (e.type === 'peer-unavailable' && !via) status('No TV found with code ' + code + '. Check the code on the TV.', 'err');
+      const why = { network: 'pairing server unreachable', 'server-error': 'pairing server error', 'peer-unavailable': 'TV not on pairing server', 'browser-incompatible': 'not supported here' }[e.type] || e.type;
+      diag('direct', why);
     });
   }
 
-  function connectRelay() {
-    if (!window.mqtt) return;
-    if (mq) { try { mq.end(true); } catch (_) {} }
-    mq = mqtt.connect(RELAY_URL, { clientId: 'swpad_' + Math.random().toString(16).slice(2, 10), clean: true, reconnectPeriod: 2000, connectTimeout: 8000 });
-    mq.on('connect', () => {
-      mq.subscribe(RELAY_TOPIC + code + '/down', { qos: 0 });
-      // give the direct link a moment to win; otherwise go via the relay
-      setTimeout(() => { if (via !== 'direct' && mq.connected) linked('relay'); }, conn && conn.open ? 0 : 2500);
+  // ---------- relay (MQTT) ----------
+  function connectRelays() {
+    mqs.forEach(c => { try { c.end(true); } catch (_) {} });
+    mqs = [];
+    if (!window.mqtt) { diag('relay', 'library failed to load'); return; }
+    diag('relay', 'connecting…');
+    const state = RELAYS.map(() => 'connecting');
+    const upd = () => {
+      const ok = state.filter(s => s === 'up').length;
+      diag('relay', ok ? ok + '/' + RELAYS.length + ' up' : state.includes('connecting') ? 'connecting…' : 'unreachable');
+    };
+    RELAYS.forEach((url, i) => {
+      const c = mqtt.connect(url, { clientId: 'swpad_' + Math.random().toString(16).slice(2, 10), clean: true, reconnectPeriod: 3000, connectTimeout: 8000, keepalive: 20 });
+      mqs.push(c);
+      c.on('connect', () => {
+        state[i] = 'up'; upd();
+        c.subscribe(RELAY_TOPIC + code + '/down', { qos: 0 });
+        // give the direct link a moment to win, then go via the relay
+        setTimeout(() => { if (via !== 'direct' && c.connected) linked('relay'); }, 2000);
+      });
+      c.on('message', (t, p) => onData(p));
+      c.on('offline', () => { state[i] = 'down'; upd(); reevaluate(); });
+      c.on('error', () => { state[i] = 'down'; upd(); });
     });
-    mq.on('message', (t, p) => onData(p.toString()));
-    mq.on('close', () => { if (via === 'relay') unlinked(); });
   }
 
   function connect(c) {
     code = c; via = '';
     status('Connecting to TV ' + code + '…');
     connectDirect();
-    connectRelay();
+    connectRelays();
     clearTimeout(waitTimer);
     waitTimer = setTimeout(() => {
-      if (!via) status('Still connecting… Check the code, and that both devices are online. Some networks block this; try your phone\u2019s Wi-Fi instead of mobile data, or the reverse.', 'err');
+      if (!via) status('Still connecting… See the line below for what\u2019s failing. Try switching between Wi-Fi and mobile data.', 'err');
     }, 12000);
   }
 
+  // ---------- UI ----------
   $('go').addEventListener('click', async () => {
-    const code = codeIn.value.trim().toUpperCase();
-    if (!/^[A-Z]{4}$/.test(code)) { status('The code is 4 letters, shown on the TV.', 'err'); return; }
+    const c = codeIn.value.trim().toUpperCase();
+    if (!/^[A-Z]{4}$/.test(c)) { status('The code is 4 letters, shown on the TV.', 'err'); return; }
     try { await askPermission(); } catch (e) { status(e.message, 'err'); return; }
-    history.replaceState(null, '', '#' + code);
-    connect(code);
+    history.replaceState(null, '', '#' + c);
+    connect(c);
   });
 
   function hold(el, key) {

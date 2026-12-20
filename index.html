@@ -19,6 +19,7 @@ canvas{display:block;width:100vw;height:100vh;cursor:none}
 #url{font-size:clamp(14px,1.4vw,20px);color:#8fb0d6;word-break:break-all;margin-top:.5em}
 #mouse{margin-top:1.2em;font:600 18px 'Baloo 2',system-ui;background:transparent;color:#cfe0f5;border:2px solid #3b5a80;border-radius:12px;padding:8px 16px;cursor:pointer}
 #err{color:#ff9d9d}
+#net{font:600 clamp(12px,1.1vw,16px) system-ui,sans-serif;color:#8fb0d6;margin-top:.6em}
 @media (max-width:800px){#lobby .box{flex-direction:column;text-align:center}}
 </style>
 </head>
@@ -32,6 +33,7 @@ canvas{display:block;width:100vw;height:100vh;cursor:none}
       <div id="code">····</div>
       <div id="url"></div>
       <div id="err"></div>
+      <div id="net"></div>
       <button id="mouse">No phone? Try with the mouse</button>
     </div>
     <div id="qr">Loading…</div>
@@ -40,6 +42,6 @@ canvas{display:block;width:100vw;height:100vh;cursor:none}
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="tv.js"></script>
+<script src="tv.js?v=4"></script>
 </body>
 </html>

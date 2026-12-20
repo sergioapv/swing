@@ -33,12 +33,13 @@ small{color:#7f93ad;font-size:13px;text-align:center}
 </head>
 <body>
 <div id="app">
-  <h1>Swing!</h1>
+  <h1>Swing!<small style="font-size:12px;color:#7f93ad"> v4</small></h1>
   <div id="status">Enter the code shown on the TV.</div>
 
   <div id="setup">
     <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE">
     <button id="go">Connect controller</button>
+    <small id="diag"></small>
     <p>Hold your phone like a remote: screen up, top edge pointing at the TV.</p>
   </div>
 
@@ -49,12 +50,13 @@ small{color:#7f93ad;font-size:13px;text-align:center}
       <button id="rc">Recenter</button>
     </div>
     <div id="meter"><div id="bar"></div></div>
+    <small id="diag2"></small>
     <small>Point at the middle of the TV and tap Recenter if the cursor drifts.</small>
   </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="pad.js"></script>
+<script src="pad.js?v=4"></script>
 </body>
 </html>
