@@ -1,13 +1,18 @@
 # Swing! — Wii-style 3D motion games, phone as the controller
 
-Four 3D games on the TV (Three.js), controlled by swinging your phone:
+Nine 3D games on the TV (Three.js). In each one the phone *is* the object (saber, bow sight, club, paddle, rod, drumstick, fist), copied 1:1 from its orientation. Every game opens with a **how to hold your phone** screen: a side-view diagram, how to play, and the same hint on the phone. Pressing A calibrates to the pose you're holding.
 
-- **Beat Slash** (rhythm sword): blocks fly down a neon tunnel in time with the music. The saber copies your phone's orientation 1:1, and your hand drifts toward where you point (like an arm in VR), so blocks off to the side or up high are easy to reach. A glowing frame marks the hit zone. Slash each one the way its arrow points (dots can be cut any way) and don't touch the spiky bombs. The saber follows your phone's orientation in 3D. Combos raise your multiplier (x2, x4, x8), misses drain the energy bar, and an empty bar fails the song.
-  - Three original synthesized tracks: *Neon Drive* (Easy, 108 BPM), *Laser Rain* (Normal, 124 BPM), *Overclock* (Hard, 140 BPM). Blocks are generated from the same beat grid as the music, so every block lands on the beat.
-  - **Your own song**: on the song screen, click *Choose an audio file…* on the TV (or drop a file on it). It detects the beats and builds a level from them.
-- **Tennis** (first to 7, win by 2): a 3D stadium with real-time shadows. **Your racket arm follows your phone**, and where the racket points when you hit aims the shot. Swing upward (or softly) for a lob. You **move your player with the thumbstick** on the phone (arrow keys/WASD in mouse mode). A yellow ring marks where the ball will bounce, and a white ring shows your reach.
-- **Ping Pong** (first to 11, win by 2): **the phone is your paddle**. Hold it like one (grip the bottom, screen facing the TV); that ready pose is captured at GO and whenever you tap Recenter. The paddle then copies every rotation of the phone 1:1 (forehand, backhand, open or closed face) and swings in an arc around your elbow, so a forearm swing moves it like a real stroke. Your feet move automatically (sideways and crouching) to line the ball up with your paddle, like Wii Sports Resort. Contact is real reflection physics plus the paddle's actual speed. A light aim assist (`ASSIST` in `js/pingpong.js`, 0–1) pulls near-misses onto the table and lifts shots that would just clip the net.
-- **Whip** (desert gallery): a physically simulated rope whip. Aim the circle and flick to crack: bottles on the fence = 10, cans sliding on the wire = 20, flying clay plates = 30.
+| Game | Hold the phone like… | Play |
+|---|---|---|
+| **Beat Slash** | a sword handle, screen up, top edge at the TV | Slash blocks to the music in their arrow's direction; dodge bombs. 3 synth tracks + your own audio file |
+| **Saber Duel** | a sword handle | The enemy winds up (a red ghost arc shows the strike); put your blade across it to block, then slash their body while they're staggered. 3 rounds |
+| **Archery** | a remote, pointing at the TV (it's your sight) | Hold A to draw, let go to shoot. Arrow drop and wind. 15 / 25 / 35 m, a moving target, balloons |
+| **Golf** | a club grip with both hands, top edge at the floor, screen facing the TV | Hold still to address, then swing right to left. Clubhead speed = distance, path = direction, face twist = curve. 3 holes, stick to aim/change club |
+| **Ping Pong** | a paddle, upright, screen facing the TV | The paddle copies every rotation and swings in an arc around your elbow; your feet move automatically. First to 11 |
+| **Fishing** | a rod handle, top edge forward and up | Lift back and flick to cast; jerk up on the bite; circle your thumb on the phone's stick (or the mouse wheel) to reel; keep the tension green |
+| **Air Drums** | a drumstick, screen up | Point at a drum (it lights up) and strike down; A = kick. Rhythm challenge or free jam |
+| **Boxing** | your fist, screen up, top edge forward | Jab / hook / uppercut (the phone tells them apart). Read the guard; tilt to lean away from punches, hold A to block. 3 rounds |
+| **Whip** | a whip handle | Aim the circle, flick to crack bottles, cans and clay plates |
 
 There's no server of your own: it's static files plus CDN libraries (Three.js, PeerJS, mqtt.js, qrcodejs).
 
@@ -18,9 +23,10 @@ There's no server of your own: it's static files plus CDN libraries (Three.js, P
 | `index.html` | TV page: lobby with QR + code, WebGL canvas, HUD canvas |
 | `js/core.js` | Renderer, HUD helpers, audio, phone/mouse input, networking, swing detection, main loop |
 | `js/music.js` | Synth engine, the three tracks, block-map generator, beat detection for your own audio |
-| `js/slash.js` · `js/tennis.js` · `js/pingpong.js` · `js/whip.js` | The four games |
+| `js/slash.js` `duel.js` `archery.js` `golf.js` `pingpong.js` `fishing.js` `drums.js` `boxing.js` `whip.js` | The games |
+| `js/saber.js` | Shared saber model, blade-vs-blade distance, saber hum |
 | `js/menu.js` · `js/main.js` | Menu and entry point |
-| `pad.html` + `pad.js` | The phone controller: gyroscope, A/B buttons, a thumbstick for moving, Recenter |
+| `pad.html` + `pad.js` | The phone controller: orientation stream, A/B, thumbstick (move/reel), Recenter, and on-phone detection of drum strikes and punches |
 
 ## Deploy (needs HTTPS)
 
@@ -42,9 +48,9 @@ No phone? **Try with the mouse**: moving the mouse fast counts as a swing.
 
 - `pad.js` turns every `deviceorientation` reading into a **quaternion** (no gimbal problems when pointing up or holding the phone upright) and sends it immediately with the phone's timestamp, plus `devicemotion.rotationRate` for swing speed.
 - **Smoothing:** the TV estimates the clock offset and network jitter, then plays the motion back a few tens of milliseconds in the past, interpolating between readings by timestamp. The playback clock glides rather than jumps. Measured with a simulated phone: typical wobble fell from 0.41° to 0.12° on the direct link and from 0.48° to 0.22° on the relay. The menu pointer adds a One Euro filter, so it holds still when your hand does.
+- **Instant events:** drum strikes and punches are detected on the phone from its raw 60 Hz sensors and sent immediately, skipping the TV's smoothing delay.
 - **Adaptive quality:** if the frame rate drops, bloom turns off and the resolution drops automatically.
 - The TV turns yaw/pitch/roll into a 3D orientation. In Beat Slash that orientation *is* the saber. Hits are found by sweeping the blade between frames, so fast swings can't skip past a block, and the blade tip's velocity gives the cut direction. A contact that's roughly opposite the arrow is treated as a wind-up and ignored.
-- **Tennis**: the racket arm mirrors the phone, the swing spike times the hit, and the racket angle aims it.
 - **Ping Pong**: the paddle pose comes from the phone, the paddle velocity from its recent motion plus swing speed, and contact is a swept test against the paddle face.
 - **Whip**: aim point plus swing timing.
 - The phone and TV use two links in parallel and pick the best:

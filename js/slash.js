@@ -1,8 +1,8 @@
 // Beat Slash: 3D rhythm sword game. Blocks fly at you on the beat; cut each one in its arrow's direction.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pointer, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=8';
-import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=8';
-import { renderer, quality } from './core.js?v=8';
+  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=9';
+import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=9';
+import { renderer, quality } from './core.js?v=9';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -185,6 +185,16 @@ const fileIn = document.getElementById('songfile');
 
 export const Slash = {
   id: 'slash', scene, camera,
+  howto: {
+    title: 'Beat Slash', color: '#ff2d78', pose: 'sword',
+    phone: 'Beat Slash: hold like a sword handle, screen up, top edge forward. Slash on the beat.',
+    lines: [
+      'Hold the phone like a sword handle: grip the bottom, screen up, top edge pointing at the TV. The saber copies it exactly.',
+      'Slash each block in the direction its arrow points. Dots can be cut any way.',
+      'Wind up freely: only the cutting swing counts. Don’t touch the spiky bombs.',
+      'B pauses. If the saber drifts, point at the middle of the TV and tap Recenter.'
+    ]
+  },
   render() { if (quality.high) composer.render(); else renderer.render(scene, camera); },
   resize() { composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); composer.setSize(view.W, view.H); bloom.resolution.set(view.W / 2, view.H / 2); },
   custom: null,           // { name, buffer, times }
@@ -214,7 +224,7 @@ export const Slash = {
     items.forEach((it, i) => { it.x = x0 + i * (cw + gap); it.y = y0; it.w = cw; it.h = ch; });
     return items;
   },
-  begin(item) {
+  beginSong(item) {
     this.clearField();
     this.song = item.kind === 'synth' ? new SynthSong(item.tr) : new FileSong(this.custom.name, this.custom.buffer, this.custom.times, 1);
     this.songKey = item.kind === 'synth' ? 'slash-' + item.tr.id : '';
@@ -242,7 +252,7 @@ export const Slash = {
       const it = this.cards()[this.hover];
       if (!it) return;
       if (it.kind === 'none') { songmsg.textContent = 'Use the button here on the TV (mouse/remote) or drop a file'; return; }
-      audio(); this.begin(it);
+      audio(); this.beginSong(it);
     } else if (s === 'play') {
       if (k === 'b') { this.state = 'paused'; this.song.pause(); }
     } else if (s === 'paused') {

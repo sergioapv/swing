@@ -1,5 +1,5 @@
 // Whip: 3D desert shooting gallery. Aim with the circle, flick to crack. 60 seconds.
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, hudBox, results, toScreen, pop, Particles, canvasTex, store, clamp, lerp, rand, pick } from './core.js?v=8';
+import { THREE, view, ctx, inp, sfx, buzz, go, games, text, hudBox, results, toScreen, pop, Particles, canvasTex, store, clamp, lerp, rand, pick } from './core.js?v=9';
 
 const scene = new THREE.Scene();
 scene.background = canvasTex(4, 256, (c, w, h) => {
@@ -89,6 +89,16 @@ function aimPoint(out) {
 
 export const Whip = {
   id: 'whip', scene, camera,
+  howto: {
+    title: 'Whip', color: '#e0901f', pose: 'remote',
+    phone: 'Whip: hold like a whip handle, top edge at the TV. Aim the circle, flick to crack.',
+    lines: [
+      'Hold the phone like a whip handle: grip the bottom, screen up, top edge pointing at the TV.',
+      'The circle shows where you’re aiming. Point it at a bottle, can or flying plate.',
+      'Flick your wrist sharply to crack the whip at the circle.',
+      '60 seconds. Bottles 10, cans 20, plates 30.'
+    ]
+  },
   enter() {
     for (const s of this.slots || []) if (s.mesh) scene.remove(s.mesh);
     for (const c of this.cans || []) scene.remove(c.mesh);
@@ -189,7 +199,8 @@ export const Whip = {
     const aim = aimPoint(new THREE.Vector3());
     _dir.subVectors(aim, HAND).normalize();
     // handle points along the aim, tilted up a little
-    const hd = _dir.clone(); hd.y += .6; hd.normalize();
+    // the handle is the phone: same orientation (its top edge is the whip's direction)
+    const hd = new THREE.Vector3(0, 0, -1).applyQuaternion(inp.q);
     handle.position.copy(HAND); handle.quaternion.setFromUnitVectors(UP, hd);
     const tipH = HAND.clone().addScaledVector(hd, .34);
     rope[0].p.copy(tipH); rope[0].o.copy(tipH);

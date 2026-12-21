@@ -31,7 +31,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 </style>
 <script>
 // Self-update: an open tab or a cached page keeps running old code, so check for a newer version and reload.
-window.SWING_V = 8;
+window.SWING_V = 9;
 window.__errs = [];
 addEventListener('error', e => window.__errs.push(String(e.message || e.error || 'error').slice(0, 160)));
 addEventListener('unhandledrejection', e => { const m = String(e.reason && e.reason.message || e.reason); if (!/gesture|resume|play\(|AudioContext|NotAllowed/i.test(m)) window.__errs.push(m.slice(0, 160)); });
@@ -66,7 +66,7 @@ swingCheckUpdate();
       <div id="url"></div>
       <div id="err"></div>
       <div id="net"></div>
-      <div style="position:absolute;right:16px;bottom:10px;color:#5d7aa3;font:600 14px system-ui">v8</div>
+      <div style="position:absolute;right:16px;bottom:10px;color:#5d7aa3;font:600 14px system-ui">v9</div>
       <div id="snd" style="margin-top:.8em;color:#ffd84a;font-size:clamp(14px,1.4vw,20px)">Tip: click anywhere on this TV page once, so it's allowed to play sound.</div>
       <button id="mouse" class="btn">No phone? Try with the mouse</button>
     </div>
@@ -77,6 +77,6 @@ swingCheckUpdate();
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script type="module" src="js/main.js?v=8"></script>
+<script type="module" src="js/main.js?v=9"></script>
 </body>
 </html>

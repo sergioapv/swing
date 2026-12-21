@@ -1,7 +1,7 @@
 // Ping Pong: the paddle follows your phone 1:1 (aim = position, roll/tilt = face angle) and the ball
 // bounces off it with real reflection physics plus the paddle's own velocity. First to 11, win by 2.
 // Table coordinates: centre at the origin, your end at +z, the CPU's end at -z, y up.
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, setRecenterHook, toast } from './core.js?v=8';
+import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, setRecenterHook, toast } from './core.js?v=9';
 
 const T = { hl: 1.37, hw: .7625, top: .76, netH: .1525 };
 const R = .02, G = 9.8;
@@ -125,6 +125,17 @@ function aimVel(p, tx, tz, t) {
 
 export const Pong = {
   id: 'pong', scene, camera,
+  howto: {
+    title: 'Ping Pong', color: '#3a6ad8', pose: 'paddle',
+    phone: 'Ping Pong: hold the phone like a paddle, screen facing the TV. Swing your forearm.',
+    lines: [
+      'Hold the phone like a paddle: grip the bottom, stand it upright, screen facing the TV. That is your ready pose.',
+      'The paddle copies every rotation of the phone, so turn it for backhand and tilt it to angle the face.',
+      'Swing your forearm to hit (faster = harder). Hold still to block. Your feet move on their own.',
+      'Serve: swing while the ball is up. Tap Recenter any time to reset the ready pose.'
+    ]
+  },
+  begin() { this.captureReady(); },
   enter() {
     Object.assign(this, { score: [0, 0], pointNo: 0, state: 'count', t: 3.4, msg: '', msgT: 0, rally: 0 });
     this.ball = { p: new THREE.Vector3(0, 1, PADDLE_Z), v: new THREE.Vector3(), live: false, last: '', bounceMine: 0, bounceCpu: 0 };

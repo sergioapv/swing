@@ -1,5 +1,5 @@
 // Music: three original synthesized tracks + beat-synced block maps, and beat detection for your own audio files.
-import { AC, master, audio, getNoise } from './core.js?v=8';
+import { AC, master, audio, getNoise } from './core.js?v=9';
 
 export function rng(seed) {
   return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -46,7 +46,7 @@ export function flowNotes(times, level, seed, beat = .5) {
 }
 
 // ---------- synth voices ----------
-function voice(bus, at) {
+export function voice(bus, at) {
   const a = AC;
   return {
     kick(v = 1) {
@@ -143,9 +143,9 @@ class Playback {
 }
 
 export class SynthSong extends Playback {
-  constructor(tr) {
+  constructor(tr, opts = {}) {
     super();
-    this.tr = tr; this.name = tr.name;
+    this.tr = tr; this.name = tr.name; this.opts = opts;
     const spb = 60 / tr.bpm, bar = 4 * spb;
     this.spb = spb;
     const ev = [], cand = [], pulses = [];
@@ -189,7 +189,9 @@ export class SynthSong extends Playback {
       }
     }
     ev.sort((x, y) => x.t - y.t);
-    this.events = ev; this.pulses = pulses;
+    this.events = opts.noDrums ? ev.filter(e => !['kick', 'snare', 'hat', 'crash'].includes(e.k)) : ev;
+    this.pulses = pulses; this.bars = b; this.bar = bar;
+    this.sections = SECTIONS;
     this.duration = b * bar + 1.5;
     this.notes = flowNotes(cand.filter(t => t > 2.5), L, tr.seed, spb);
     this.speed = tr.speed;

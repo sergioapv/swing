@@ -43,14 +43,26 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
+// Every game can describe how to hold the phone (g.howto). It's shown first; pressing A calibrates to the pose
+// you're holding (recentres, then g.begin()) and starts the game.
+let intro = null;
+export const inIntro = () => !!intro;
 export function go(g, ...args) {
   if (cur && cur.exit) cur.exit();
   cur = g; pops.length = 0;
   fitCamera(g);
   if (g.resize) g.resize();
   g.enter(...args);
+  intro = g.howto ? { t: 0 } : null;
+  sendPhone({ t: 'hint', text: g.howto ? g.howto.phone : (g.id === 'menu' ? 'Point at a game and press A' : '') });
   sfx.blip();
 }
+function startFromIntro() {
+  intro = null; recenter();
+  if (cur.begin) cur.begin();
+  sendPhone({ t: 'hint', text: cur.howto.phone });
+}
+export function replayIntro() { if (cur && cur.howto) intro = { t: 0 }; }
 export const current = () => cur;
 
 // ---------- HUD helpers ----------
@@ -234,13 +246,14 @@ export const inp = { mode: null, conn: null, needCal: true,
   mx: view.W / 2, my: view.H / 2, lastMx: view.W / 2, lastMy: view.H / 2, last: 0, latency: 0, onRecenter: null };
 export const PXDEG = () => (view.W / 2) / 26; // screen px per degree of pointing
 let lobbyShown = true;
-export function buzz(ms) {
-  const m = JSON.stringify({ t: 'buzz', ms });
+export function sendPhone(obj) {
+  const m = JSON.stringify(obj);
   try {
     if (inp.conn && inp.conn.open) inp.conn.send(m);
     else if (relay.on) for (const c of mqs) if (c.connected) c.publish(RELAY_TOPIC + code + '/down', m, { qos: 0 });
   } catch (_) {}
 }
+export function buzz(ms) { sendPhone({ t: 'buzz', ms }); }
 // device frame (z up, y north) → Three.js frame (y up, -z forward); and the phone's top edge → local -z
 const Q_W2T = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 const Q_DEV = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
@@ -295,7 +308,10 @@ function sampleAt(out) {
 function setBtn(k, v) {
   if (inp[k] === v) return;
   inp[k] = v;
-  if (v && cur && !lobbyShown && cur.press) cur.press(k);
+  if (!cur || lobbyShown) return;
+  if (intro) { if (v && k === 'a') startFromIntro(); else if (v && k === 'b') go(games.menu); return; }
+  if (v && cur.press) cur.press(k);
+  if (!v && cur.release) cur.release(k);
 }
 function onMsg(raw) {
   let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_) { return; }
@@ -306,6 +322,9 @@ function onMsg(raw) {
     setBtn('a', m.b & 1); setBtn('b', (m.b >> 1) & 1);
   } else if (m.t === 'btn') setBtn(m.k, m.d);
   else if (m.t === 'recenter') { recenter(); toast('Recentered'); }
+  // instant events detected on the phone from its raw sensors (no smoothing delay)
+  else if (m.t === 'hit') { if (cur && !intro && !lobbyShown && cur.onHit) cur.onHit(m.v || 600); }
+  else if (m.t === 'punch') { if (cur && !intro && !lobbyShown && cur.onPunch) cur.onPunch(m); }
 }
 // One Euro filter: smooths small hand tremor when still, stays responsive when moving fast
 class OneEuro {
@@ -332,15 +351,21 @@ function keyStick() {
   inp.jy = (keys.ArrowUp || keys.w ? 1 : 0) - (keys.ArrowDown || keys.s ? 1 : 0);
 }
 addEventListener('keyup', e => { keys[e.key] = false; keyStick(); });
+addEventListener('wheel', e => { inp.reel += e.deltaY * .012; }, { passive: true });   // mouse wheel reels (fishing)
 addEventListener('keydown', e => {
   keys[e.key] = true; keyStick();
   if (lobbyShown || e.repeat) return;
+  if (cur && !intro && cur.onKey) cur.onKey(e.key.toLowerCase());
   if (e.key === 'Escape' || e.key === 'Backspace') { setBtn('b', 1); setBtn('b', 0); }
   if (e.key === ' ' || e.key === 'Enter') { setBtn('a', 1); setBtn('a', 0); }
 });
 function updateInput(dt) {
   const k = PXDEG(), { W, H } = view;
-  if (inp.mode === 'phone') {
+  if (inp.mode === 'raw') {           // tests drive inp.qRaw / inp.speed directly
+    inp.q.copy(inp.qCal).multiply(inp.qRaw);
+    _fw.set(0, 0, -1).applyQuaternion(inp.q); _rt.set(1, 0, 0).applyQuaternion(inp.q);
+    inp.ayaw = Math.atan2(_fw.x, -_fw.z) / D2R; inp.apitch = Math.asin(clamp(_fw.y, -1, 1)) / D2R; inp.sroll = Math.asin(clamp(-_rt.y, -1, 1)) / D2R;
+  } else if (inp.mode === 'phone') {
     const sp = sampleAt(inp.qRaw);
     if (sp != null) {
       inp.speed = sp;
@@ -484,6 +509,89 @@ function host() {
 }
 document.getElementById('mouse').addEventListener('click', () => { audio(); inp.mode = 'mouse'; showLobby(false); onConnect(); });
 
+// ---------- reel: circling the thumbstick on the phone ----------
+// inp.reel accumulates how far you've turned the stick around its centre (radians, clockwise positive)
+inp.reel = 0;
+let reelPrev = null;
+function reelTrack() {
+  const m = Math.hypot(inp.jx, inp.jy);
+  if (m < .45) { reelPrev = null; return; }
+  const a = Math.atan2(-inp.jy, inp.jx);
+  if (reelPrev != null) { let d = a - reelPrev; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; inp.reel += d; }
+  reelPrev = a;
+}
+
+// ---------- "how to hold your phone" screen ----------
+// Side-view diagram: TV on the right, the phone drawn edge-on with its screen side highlighted and its top end marked.
+export function drawPose(pose, cx, cy, s, t = 0) {
+  ctx.save(); ctx.translate(cx, cy);
+  // floor + TV
+  ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-s * 1.1, s * .95); ctx.lineTo(s * 1.25, s * .95); ctx.stroke();
+  ctx.fillStyle = '#2a3e6a'; rrect(s * .98, -s * .55, s * .12, s * .9, 4); ctx.fill();
+  ctx.fillStyle = '#5fb4f0'; ctx.fillRect(s * .98, -s * .5, s * .04, s * .8);
+  ctx.fillStyle = '#2a3e6a'; ctx.fillRect(s * 1.02, s * .35, s * .04, s * .6);
+  text('TV', s * 1.04, -s * .68, s * .12, '#8fb0d6', 'center', 700);
+  // person (simple)
+  ctx.fillStyle = 'rgba(255,255,255,.13)';
+  ctx.beginPath(); ctx.arc(-s * .55, -s * .62, s * .14, 0, 7); ctx.fill();
+  rrect(-s * .68, -s * .46, s * .26, s * .78, s * .1); ctx.fill();
+  rrect(-s * .66, s * .3, s * .09, s * .65, 4); ctx.fill(); rrect(-s * .52, s * .3, s * .09, s * .65, 4); ctx.fill();
+  // pose: [hand x, hand y, phone angle (deg, 0 = pointing at the TV, + = up), screen side (+1 up/forward, -1)]
+  const wob = Math.sin(t * 3) * 6;
+  const P = {
+    remote: [-.1, -.05, 8 + wob * .3, 1], sword: [-.1, -.05, 25 + wob, 1], bow: [-.15, -.15, 2, 1],
+    paddle: [-.05, .0, 90, 1], club: [-.2, .05, -95 + wob, 1], rod: [-.1, -.05, 40 + wob, 1],
+    stick: [-.1, -.05, 12 + wob * 1.6, 1], fist: [-.05, -.15, 4, 1]
+  }[pose] || [-.1, -.05, 8, 1];
+  const [hx, hy, ang, side] = P;
+  ctx.save(); ctx.translate(hx * s, hy * s); ctx.rotate(-ang * D2R);
+  const L = s * .62, Th = s * .07;
+  // phone body (edge-on), screen face highlighted, top end marked with an arrow towards where it points
+  ctx.fillStyle = '#d7deea'; rrect(0, -Th / 2, L, Th, 4); ctx.fill();
+  ctx.fillStyle = '#5fb4f0'; ctx.fillRect(L * .06, side > 0 ? -Th / 2 : Th / 2 - 3, L * .88, 3);
+  ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.moveTo(L + s * .16, 0); ctx.lineTo(L + s * .04, -s * .07); ctx.lineTo(L + s * .04, s * .07); ctx.fill();
+  // hand
+  ctx.fillStyle = '#f1c08f'; ctx.beginPath(); ctx.ellipse(L * .12, 0, s * .1, s * .085, 0, 0, 7); ctx.fill();
+  if (pose === 'fist') { ctx.fillStyle = '#e8503a'; ctx.beginPath(); ctx.arc(L * .12, 0, s * .12, 0, 7); ctx.fill(); }
+  ctx.restore();
+  text('side view', 0, s * 1.12, s * .1, 'rgba(255,255,255,.45)', 'center', 600);
+  ctx.restore();
+}
+function drawIntro(h, t) {
+  const { W, H } = view;
+  ctx.fillStyle = 'rgba(8,10,28,.78)'; ctx.fillRect(0, 0, W, H);
+  const pw = Math.min(W * .86, 1180), ph = Math.min(H * .78, 640), px = (W - pw) / 2, py = (H - ph) / 2;
+  ctx.fillStyle = 'rgba(20,26,60,.96)'; rrect(px, py, pw, ph, 30); ctx.fill();
+  ctx.strokeStyle = h.color || '#ffd84a'; ctx.lineWidth = 3; rrect(px, py, pw, ph, 30); ctx.stroke();
+  text(h.title, px + pw / 2, py + ph * .1, ph * .085, h.color || '#ffd84a', 'center', 800);
+  text('How to hold your phone', px + pw * .27, py + ph * .21, ph * .042, '#fff', 'center', 700);
+  drawPose(h.pose, px + pw * .27, py + ph * .5, Math.min(pw * .18, ph * .25), t);
+  let y = py + ph * .22;
+  const x = px + pw * .52, size = ph * .036, lh = size * 1.32;
+  for (const line of h.lines) {
+    ctx.fillStyle = h.color || '#ffd84a'; ctx.beginPath(); ctx.arc(x, y, ph * .011, 0, 7); ctx.fill();
+    const n = wrapText(line, x + ph * .03, y, pw * .43, size, lh);
+    y += n * lh + size * .75;
+  }
+  const blink = .7 + .3 * Math.sin(t * 4);
+  ctx.globalAlpha = blink;
+  text('Hold it like this, then press A to start', px + pw / 2, py + ph * .9, ph * .05, '#fff', 'center', 800);
+  ctx.globalAlpha = 1;
+  text('B · back to menu', px + pw / 2, py + ph * .96, ph * .03, '#8fb0d6', 'center', 600);
+}
+function wrapText(str, x, y, maxW, size, lh) {
+  ctx.font = `600 ${size}px 'Baloo 2', system-ui, sans-serif`;
+  const words = str.split(' '); let line = '', n = 0;
+  for (const w of words) {
+    const test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width > maxW && line) { text(line, x, y, size, '#e8eefc', 'left', 600); line = w; y += lh; n++; }
+    else line = test;
+  }
+  if (line) { text(line, x, y, size, '#e8eefc', 'left', 600); n++; }
+  return n;
+}
+
 // ---------- adaptive quality ----------
 // If the device can't keep up, drop the expensive extras (bloom, high pixel ratio) so motion stays smooth.
 function trackQuality(ms) {
@@ -502,12 +610,14 @@ function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   updateInput(dt);
   if (cur) {
-    if (!lobbyShown) { swingUpdate(now); cur.update(dt, now / 1000); }
+    if (!lobbyShown && !intro) { swingUpdate(now); cur.update(dt, now / 1000); }
     else if (cur.idle) cur.idle(dt, now / 1000);
+    reelTrack();
     updatePops(dt);
     if (cur.render) cur.render(); else renderer.render(cur.scene, cur.camera);
     ctx.clearRect(0, 0, view.W, view.H);
-    if (!lobbyShown) {
+    if (!lobbyShown && intro) { intro.t += dt; drawIntro(cur.howto, intro.t); }
+    else if (!lobbyShown) {
       cur.draw2d(now / 1000); drawPops();
       if ((!AC || AC.state !== 'running') && cur.id !== 'menu') {
         const w = Math.min(view.W * .62, 760), h = view.H * .048, x = (view.W - w) / 2, y = view.H * .86;

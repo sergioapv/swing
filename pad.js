@@ -42,7 +42,29 @@
     quat = [sX * cY * cZ - cX * sY * sZ, cX * sY * cZ + sX * cY * sZ, cX * cY * sZ + sX * sY * cZ, cX * cY * cZ - sX * sY * sZ];
     sample();   // send every sensor reading as it happens
   }
+  // Instant events detected here from raw sensor data, so they skip the TV's smoothing delay:
+  //   'hit'   a drumstick strike: the top edge whips down fast, then stops
+  //   'punch' a sharp linear acceleration peak (with the rotation at that moment, to tell jab / hook / uppercut)
+  let strikeV = 0, lastHit = 0, punchPeak = null, lastPunch = 0;
+  function detectEvents(e) {
+    const now = performance.now(), r = e.rotationRate || {}, a = e.acceleration || {};
+    const pitchRate = r.beta || 0;                       // + top edge going up, − going down
+    if (pitchRate < -350) strikeV = Math.max(strikeV, -pitchRate);
+    else if (strikeV && pitchRate > -120) {               // the stick stopped: that's the moment it hits the drum
+      if (now - lastHit > 70) { send({ t: 'hit', v: Math.round(strikeV) }); lastHit = now; if (navigator.vibrate) navigator.vibrate(12); }
+      strikeV = 0;
+    }
+    const ax = a.x || 0, ay = a.y || 0, az = a.z || 0, m = Math.hypot(ax, ay, az);
+    if (m > 13 && now - lastPunch > 260) {
+      if (!punchPeak || m > punchPeak.m) punchPeak = { m, a: [ax, ay, az], r: [r.alpha || 0, r.beta || 0, r.gamma || 0], t: now };
+    }
+    if (punchPeak && (m < 7 || now - punchPeak.t > 90)) {
+      send({ t: 'punch', m: Math.round(punchPeak.m), a: punchPeak.a.map(v => Math.round(v * 10) / 10), r: punchPeak.r.map(Math.round) });
+      lastPunch = now; punchPeak = null;
+    }
+  }
   function onMotion(e) {
+    if (via) detectEvents(e);
     const r = e.rotationRate;
     if (r) speed = Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0); // deg/s
   }
@@ -83,6 +105,7 @@
   function onData(d) {
     let m; try { m = JSON.parse(typeof d === 'string' ? d : d.toString()); } catch (_) { return; }
     if (m.t === 'buzz' && navigator.vibrate) navigator.vibrate(m.ms || 30);
+    if (m.t === 'hint') $('hint').textContent = m.text || '';
   }
   // one message per sensor reading (≤ ~120/s), stamped with the phone's clock so the TV can interpolate smoothly
   let lastSend = 0, lastRelay = 0;
