@@ -1,61 +1,60 @@
-# Swing! — Wii-style motion games, phone as the controller
+# Swing! — Wii-style 3D motion games, phone as the controller
 
-Three games on the TV, controlled by swinging your phone:
+Three 3D games on the TV (Three.js), controlled by swinging your phone:
 
-- **Sword · Speed Slice**: fruit drops onto a stump with an arrow. Slash in the arrow's direction. Leave bombs alone. 60 seconds, combos stack.
-- **Tennis · First to 7**: you move automatically, you only swing. Hitting early or late changes the angle, and swing speed sets the power. A soft swing plays a lob.
-- **Whip · Bottle Crack**: aim the circle, flick your wrist to crack. Bottles = 10, sliding cans = 20, flying clay plates = 30.
+- **Beat Slash** (rhythm sword): blocks fly down a neon tunnel in time with the music. Slash each one the way its arrow points (dots can be cut any way) and don't touch the spiky bombs. The saber follows your phone's orientation in 3D. Combos raise your multiplier (x2, x4, x8), misses drain the energy bar, and an empty bar fails the song.
+  - Three original synthesized tracks: *Neon Drive* (Easy, 108 BPM), *Laser Rain* (Normal, 124 BPM), *Overclock* (Hard, 140 BPM). Blocks are generated from the same beat grid as the music, so every block lands on the beat.
+  - **Your own song**: on the song screen, click *Choose an audio file…* on the TV (or drop a file on it). It detects the beats and builds a level from them.
+- **Tennis** (first to 7, win by 2): a 3D stadium. Your player moves automatically, so you only swing. Hitting early or late changes the angle, and swing speed sets the power. A soft swing plays a lob.
+- **Whip** (desert gallery): a physically simulated rope whip. Aim the circle and flick to crack: bottles on the fence = 10, cans sliding on the wire = 20, flying clay plates = 30.
 
-No server, no build step. It's three static files plus CDN libraries: PeerJS (direct phone↔TV link), mqtt.js (relay fallback) and qrcodejs (pairing QR).
+There's no server of your own: it's static files plus CDN libraries (Three.js, PeerJS, mqtt.js, qrcodejs).
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `index.html` + `tv.js` | The TV screen: lobby with QR + code, menu, the three games |
+| `index.html` | TV page: lobby with QR + code, WebGL canvas, HUD canvas |
+| `js/core.js` | Renderer, HUD helpers, audio, phone/mouse input, networking, swing detection, main loop |
+| `js/music.js` | Synth engine, the three tracks, block-map generator, beat detection for your own audio |
+| `js/slash.js` · `js/tennis.js` · `js/whip.js` | The three games |
+| `js/menu.js` · `js/main.js` | Menu and entry point |
 | `pad.html` + `pad.js` | The phone controller: reads the gyroscope and streams it ~60×/s |
 
 ## Deploy (needs HTTPS)
 
-Phones only expose motion sensors on `https://` pages, so host it somewhere with HTTPS. The easiest is GitHub Pages:
+Phones only expose motion sensors on `https://` pages. This repo is set up for GitHub Pages (Settings → Pages → Deploy from branch `main`, `/ (root)`), and it's live at `https://sergioapv.github.io/swing/`. Netlify Drop or Cloudflare Pages work too.
 
-1. Create a repo, push these files to `main`.
-2. Repo → Settings → Pages → Source: *Deploy from a branch*, branch `main`, folder `/`.
-3. Open `https://<you>.github.io/<repo>/` on the TV.
-
-Netlify Drop or Cloudflare Pages work too: just drag the folder in.
-
-For local dev, `python3 -m http.server` works for the TV side, but the phone needs HTTPS. Use a tunnel like `cloudflared tunnel --url http://localhost:8000` or `ngrok http 8000`.
+For local dev, `python3 -m http.server` works for the TV side, but the phone needs HTTPS. Use a tunnel like `cloudflared tunnel --url http://localhost:8000`.
 
 ## Playing
 
-1. On the TV (laptop on HDMI, a Chrome tab cast to the TV, or a smart TV browser), open the site.
-2. Scan the QR with your phone (or open `/pad.html` and type the 4-letter code), then tap **Connect controller**. iPhone will ask for motion access: allow it.
-3. Hold the phone like a Wii Remote: screen up, top edge pointing at the TV.
-4. Point at a game and press **A**. **B** goes back. If the cursor drifts, point at the middle of the TV and tap **Recenter**.
-5. Click the TV page once to turn on sound (browsers block audio until you interact with the page).
+1. Open the site on the TV (laptop on HDMI, a Chrome tab cast to the TV, or a smart TV browser). A GPU makes a big difference for the 3D games.
+2. Scan the QR code with your phone and tap **Connect controller**. iPhone will ask for motion access: allow it.
+3. Hold the phone like a Wii Remote or sword handle: screen up, top edge pointing at the TV.
+4. Point and press **A**. **B** goes back (or pauses a song). If the aim drifts, point at the middle of the TV and tap **Recenter**.
+5. Click the TV page once to turn on sound.
 
-No phone handy? Hit **Try with the mouse** on the TV: moving the mouse fast counts as a swing.
+No phone? **Try with the mouse**: moving the mouse fast counts as a swing.
 
 ## How it works
 
-- `pad.js` turns `deviceorientation` (alpha/beta/gamma) into where the phone's top edge points (yaw, pitch) plus roll, and reads `devicemotion.rotationRate` for swing speed in °/s.
-- The TV maps yaw/pitch to a screen cursor (26° from the centre to the screen edge) and detects a swing when angular speed goes over 330°/s. The cursor's path during the swing gives its direction, which the sword uses.
-- The phone tries two links at once and uses the best one:
-  - **Direct (WebRTC via PeerJS):** pairing goes through PeerJS's free public broker, then data flows phone→TV directly. This is the lowest latency, and on the same Wi-Fi it stays on your LAN.
-  - **Relay (MQTT over WSS):** if the direct link doesn't open within ~2 s, data goes through two free public brokers (HiveMQ and EMQX) at ~30 updates/s instead. The phone publishes on every broker it reaches and the TV listens on both, so it works even if each device can only reach one of them. It's slightly laggier but works on networks that block peer-to-peer. If the direct link opens later, the phone switches to it.
-  - The phone's status line says `(via relay)` when it's on the fallback.
+- `pad.js` turns `deviceorientation` into where the phone's top edge points (yaw, pitch) plus roll, and reads `devicemotion.rotationRate` for swing speed.
+- The TV turns yaw/pitch/roll into a 3D orientation. In Beat Slash that orientation *is* the saber. Hits are found by sweeping the blade between frames, so fast swings can't skip past a block, and the blade tip's velocity gives the cut direction. A contact that's roughly opposite the arrow is treated as a wind-up and ignored.
+- Tennis and Whip use swing timing and the aim point.
+- The phone and TV use two links in parallel and pick the best:
+  - **Direct (WebRTC via PeerJS):** lowest latency. Pairing goes through PeerJS's free public broker.
+  - **Relay (MQTT over WSS):** two free public brokers (HiveMQ and EMQX), used automatically when the direct link can't open. The phone's status line says `(via relay)`.
 
-Tuning knobs are near the top of `tv.js`: `SW_ON` / `SW_OFF` (swing thresholds) and `PXDEG` (pointer sensitivity).
+Tuning knobs: `SW_ON` / `SW_OFF` and `PXDEG` in `js/core.js`, plus `HIT_Z`, `REACH` and track speeds in `js/slash.js` and `js/music.js`.
 
 ## Troubleshooting
 
 Both the phone and the TV lobby show a status line (`Direct: … · Relay: …`) that tells you which link is working or why it isn't.
 
 - **After an update, still seeing old behaviour**: GitHub Pages lets browsers cache pages for up to 10 minutes. Reload both pages. The phone page shows its version next to the title.
-
-- **"No motion data"**: the page isn't on HTTPS, or iOS permission was denied. In Safari, go to aA → Website Settings → Motion & Orientation → Allow, then reload.
-- **Can't connect**: the relay fallback should cover most cases. If even that fails, the network may block WebSockets to outside hosts (strict corporate Wi-Fi). Try a phone hotspot.
-- **Shows "(via relay)" at home**: your router probably isolates Wi-Fi devices from each other (often called AP/client isolation, or a guest network). Turning that off gives you the lower-latency direct link.
-- **Cursor slowly drifts sideways**: without a compass, yaw drifts over time. Tap Recenter.
-- **Vibration on hits** works on Android only. iOS Safari doesn't allow web vibration.
+- **"No motion data"**: the page isn't on HTTPS, or iOS permission was denied. In Safari, go to aA → Website Settings → Motion & Orientation → Allow.
+- **Shows "(via relay)" at home**: your router probably isolates Wi-Fi devices (AP/client isolation, guest network). Turning that off gives you the faster direct link, which matters most for Beat Slash.
+- **Aim slowly drifts sideways**: tap Recenter.
+- **Choppy 3D**: use a laptop or desktop browser with hardware acceleration on. Some smart-TV browsers are slow at WebGL.
+- **Vibration on hits** works on Android only.

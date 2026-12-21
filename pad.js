@@ -32,7 +32,7 @@
   // W3C: R = Rz(alpha) * Rx(beta) * Ry(gamma). We want where the phone's top edge points.
   function onOri(e) {
     if (e.alpha == null && e.beta == null) return;
-    gotOri = true;
+    if (!gotOri) { gotOri = true; if (via) showStatus(); }
     const a = (e.alpha || 0) * D, b = (e.beta || 0) * D, g = (e.gamma || 0) * D;
     const sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b), sg = Math.sin(g);
     const fx = -sa * cb, fy = ca * cb, fz = sb;   // device Y axis in world coords

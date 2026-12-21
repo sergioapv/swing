@@ -1,0 +1,102 @@
+// Main menu: animated 3D backdrop with game cards on the HUD layer.
+import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=5';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0e1640);
+scene.fog = new THREE.Fog(0x0e1640, 8, 40);
+const camera = new THREE.PerspectiveCamera(60, view.W / view.H, .1, 100);
+camera.position.set(0, 0, 10);
+scene.add(new THREE.HemisphereLight(0xb0c8ff, 0x1a0a40, 1));
+const dl = new THREE.DirectionalLight(0xffffff, 1.2); dl.position.set(3, 5, 6); scene.add(dl);
+const shapes = [];
+const geos = [new THREE.IcosahedronGeometry(.8, 0), new THREE.TorusGeometry(.7, .22, 12, 32), new THREE.OctahedronGeometry(.8, 0), new THREE.BoxGeometry(1, 1, 1)];
+const cols = [0xff2d78, 0x2de2ff, 0xffd84a, 0x7ef0a4, 0x9b7bff];
+for (let i = 0; i < 26; i++) {
+  const c = cols[i % cols.length];
+  const m = new THREE.Mesh(geos[i % geos.length], new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: .35, roughness: .4, metalness: .2, flatShading: true }));
+  m.position.set(rand(-14, 14), rand(-8, 8), rand(-18, 2));
+  m.userData = { r: new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)), f: rand(.2, .6), y: m.position.y };
+  scene.add(m); shapes.push(m);
+}
+
+const GAMES = [
+  { id: 'slash', name: 'Beat Slash', sub: 'Rhythm sword', c: '#ff2d78', c2: '#a8124a', how: 'Slash blocks to the music. Cut each one the way its arrow points.' },
+  { id: 'tennis', name: 'Tennis', sub: 'First to 7', c: '#2fa35a', c2: '#1d7a40', how: 'Swing when the ball reaches you. Early or late aims it.' },
+  { id: 'whip', name: 'Whip', sub: 'Desert gallery', c: '#e0901f', c2: '#a8621a', how: 'Aim with the circle, then flick your wrist to crack the whip.' }
+];
+const BEST = { slash: () => Math.max(store.get('slash-drive'), store.get('slash-rain'), store.get('slash-clock')), tennis: () => store.get('tennis'), whip: () => store.get('whip') };
+
+function drawIcon(id, x, y, s, t) {
+  ctx.save(); ctx.translate(x, y);
+  if (id === 'slash') {
+    ctx.rotate(-.6 + Math.sin(t * 2) * .1);
+    ctx.shadowColor = '#ff2d78'; ctx.shadowBlur = 24;
+    ctx.fillStyle = '#ffe6ec'; ctx.fillRect(-s * .04, -s * 1.1, s * .08, s * 1.05);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#2a2a35'; ctx.fillRect(-s * .06, -s * .05, s * .12, s * .4);
+    ctx.rotate(.6 - Math.sin(t * 2) * .1);
+    ctx.fillStyle = '#fff'; ctx.fillRect(s * .25, -s * .5, s * .45, s * .45);
+    ctx.fillStyle = '#ff2d78'; ctx.beginPath(); ctx.moveTo(s * .32, -s * .4); ctx.lineTo(s * .475, -s * .15); ctx.lineTo(s * .63, -s * .4); ctx.fill();
+  } else if (id === 'tennis') {
+    ctx.rotate(.5 + Math.sin(t * 2) * .1);
+    ctx.lineWidth = s * .09; ctx.strokeStyle = '#fff';
+    ctx.beginPath(); ctx.ellipse(0, -s * .35, s * .36, s * .48, 0, 0, 7); ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.6)';
+    for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(i * s * .09, -s * .8); ctx.lineTo(i * s * .09, s * .1); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-s * .4, -s * .35 + i * s * .12); ctx.lineTo(s * .4, -s * .35 + i * s * .12); ctx.stroke(); }
+    ctx.fillStyle = '#10243f'; ctx.fillRect(-s * .06, s * .1, s * .12, s * .5);
+    ctx.rotate(-.5); ctx.fillStyle = '#e6f24a'; ctx.beginPath(); ctx.arc(s * .6, -s * .7, s * .14, 0, 7); ctx.fill();
+  } else {
+    ctx.lineCap = 'round'; ctx.strokeStyle = '#5a3418'; ctx.lineWidth = s * .06;
+    ctx.beginPath(); ctx.moveTo(-s * .4, s * .55);
+    for (let i = 0; i <= 20; i++) { const u = i / 20; ctx.lineTo(-s * .4 + u * s * 1.1, s * .55 - u * s * 1.3 + Math.sin(u * 9 + t * 4) * s * .12 * u); }
+    ctx.stroke();
+    ctx.fillStyle = '#3a2412'; ctx.fillRect(-s * .5, s * .45, s * .16, s * .36);
+    ctx.fillStyle = '#fff'; const sx = s * .7, sy = -s * .75;
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ctx.fillRect(sx + Math.cos(a) * s * .12 - 2, sy + Math.sin(a) * s * .12 - 2, 5, 5); }
+  }
+  ctx.restore();
+}
+
+export const Menu = {
+  id: 'menu', scene, camera,
+  enter() { this.hover = -1; this.t = 0; },
+  rects() {
+    const { W, H } = view, cw = Math.min(W * .27, H * .42), ch = cw * 1.22, gap = cw * .12;
+    const x0 = (W - (cw * 3 + gap * 2)) / 2, y0 = H * .3;
+    return GAMES.map((g, i) => ({ x: x0 + i * (cw + gap), y: y0, w: cw, h: ch }));
+  },
+  anim(dt, t) {
+    for (const m of shapes) { m.rotation.x += m.userData.r.x * dt * .5; m.rotation.y += m.userData.r.y * dt * .5; m.position.y = m.userData.y + Math.sin(t * m.userData.f + m.position.x) * .6; }
+    camera.position.x = Math.sin(t * .15) * 1.5; camera.lookAt(0, 0, -6);
+  },
+  idle(dt, t) { this.anim(dt, t); },
+  update(dt, t) {
+    this.t += dt; this.anim(dt, t);
+    const rs = this.rects(); const h = rs.findIndex(r => inp.x > r.x && inp.x < r.x + r.w && inp.y > r.y && inp.y < r.y + r.h);
+    if (h !== this.hover && h >= 0) sfx.blip();
+    this.hover = h;
+  },
+  press(k) { if (k === 'a' && this.hover >= 0) go(games[GAMES[this.hover].id]); },
+  draw2d(t) {
+    const { W, H } = view;
+    text('Swing!', W / 2, H * .14, H * .13, '#ffd84a', 'center', 800, 14);
+    text('Point at a game and press A', W / 2, H * .235, H * .035, '#cfe0f5', 'center', 600, 6);
+    const rs = this.rects();
+    GAMES.forEach((gm, i) => {
+      const r = rs[i], on = i === this.hover, s = on ? 1.06 : 1;
+      ctx.save(); ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.scale(s, s); ctx.translate(-r.w / 2, -r.h / 2);
+      ctx.fillStyle = gm.c2; rrect(0, 10, r.w, r.h, r.w * .1); ctx.fill();
+      ctx.fillStyle = gm.c; rrect(0, 0, r.w, r.h, r.w * .1); ctx.fill();
+      if (on) { ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; rrect(0, 0, r.w, r.h, r.w * .1); ctx.stroke(); }
+      drawIcon(gm.id, r.w / 2, r.h * .36, r.w * .34, this.t);
+      text(gm.name, r.w / 2, r.h * .72, r.w * .15, '#fff');
+      text(gm.sub, r.w / 2, r.h * .84, r.w * .075, 'rgba(255,255,255,.85)', 'center', 600);
+      const b = BEST[gm.id](); if (b) text('Best ' + b.toLocaleString(), r.w / 2, r.h * .93, r.w * .06, 'rgba(255,255,255,.75)', 'center', 600);
+      ctx.restore();
+    });
+    if (this.hover >= 0) text(GAMES[this.hover].how, W / 2, H * .9, H * .035, '#fff', 'center', 600, 6);
+    else text(inp.mode === 'mouse' ? 'Mouse mode: move to aim, click = A, right-click = B, move fast = swing' : 'B goes back · tap Recenter on your phone if the cursor drifts', W / 2, H * .9, H * .03, '#8fb0d6', 'center', 600, 5);
+    if (!AC || AC.state !== 'running') text('Click this screen once to turn on sound', W / 2, H * .96, H * .026, '#ffd84a', 'center', 600, 5);
+    pointer('#ffd84a');
+  }
+};

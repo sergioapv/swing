@@ -7,25 +7,42 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
 <style>
-html,body{margin:0;height:100%;background:#10243f;overflow:hidden;font-family:'Baloo 2',system-ui,sans-serif;color:#fff}
-canvas{display:block;width:100vw;height:100vh;cursor:none}
-#lobby{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#1d4a80,#10243f 70%)}
+html,body{margin:0;height:100%;background:#0b0820;overflow:hidden;font-family:'Baloo 2',system-ui,sans-serif;color:#fff}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+#hud{pointer-events:none}
+#lobby{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#1d4a80,#10243f 70%);z-index:5}
 #lobby .box{display:flex;gap:6vw;align-items:center;padding:4vw;max-width:1200px}
 #lobby h1{font-size:clamp(56px,9vw,130px);line-height:.9;margin:0;color:#ffd84a;letter-spacing:-2px;text-shadow:0 6px 0 #b8521e}
 #lobby p{font-size:clamp(18px,2vw,28px);margin:.6em 0 0;color:#cfe0f5;max-width:22em;line-height:1.3}
 #code{font-size:clamp(60px,8vw,120px);font-weight:800;letter-spacing:.15em;color:#fff;line-height:1;margin-top:.3em}
 #qr{background:#fff;padding:18px;border-radius:24px;min-width:200px;min-height:200px;display:grid;place-items:center;color:#10243f}
-#qr img,#qr canvas{display:block;width:min(30vw,320px);height:auto}
+#qr img,#qr canvas{position:static;display:block;width:min(30vw,320px);height:auto}
 #url{font-size:clamp(14px,1.4vw,20px);color:#8fb0d6;word-break:break-all;margin-top:.5em}
-#mouse{margin-top:1.2em;font:600 18px 'Baloo 2',system-ui;background:transparent;color:#cfe0f5;border:2px solid #3b5a80;border-radius:12px;padding:8px 16px;cursor:pointer}
 #err{color:#ff9d9d}
 #net{font:600 clamp(12px,1.1vw,16px) system-ui,sans-serif;color:#8fb0d6;margin-top:.6em}
+.btn{margin-top:1.2em;font:600 18px 'Baloo 2',system-ui;background:transparent;color:#cfe0f5;border:2px solid #3b5a80;border-radius:12px;padding:8px 16px;cursor:pointer}
+#songbar{position:fixed;left:50%;bottom:4vh;transform:translateX(-50%);display:none;gap:12px;align-items:center;z-index:4;
+  font:600 18px 'Baloo 2',system-ui;color:#e8dcff;background:rgba(20,8,48,.85);border:2px solid #7a4dff;border-radius:16px;padding:10px 16px}
+#songbar span{white-space:nowrap}
+#songbar label{white-space:nowrap;cursor:pointer;background:#ff2d78;color:#fff;border-radius:10px;padding:6px 14px}
+#songbar input{display:none}
+#loading{position:fixed;inset:0;display:grid;place-items:center;font:800 28px 'Baloo 2',system-ui;color:#cfe0f5;z-index:6;background:#0b0820}
 @media (max-width:800px){#lobby .box{flex-direction:column;text-align:center}}
 </style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }
+</script>
 </head>
 <body>
-<canvas id="c"></canvas>
-<div id="lobby">
+<canvas id="gl"></canvas>
+<canvas id="hud"></canvas>
+<div id="songbar">
+  <span>Play your own song:</span>
+  <label for="songfile">Choose an audio file…</label>
+  <input id="songfile" type="file" accept="audio/*">
+  <span id="songmsg">or drop one on this screen</span>
+</div>
+<div id="lobby" style="display:none">
   <div class="box">
     <div>
       <h1>Swing!</h1>
@@ -34,14 +51,15 @@ canvas{display:block;width:100vw;height:100vh;cursor:none}
       <div id="url"></div>
       <div id="err"></div>
       <div id="net"></div>
-      <button id="mouse">No phone? Try with the mouse</button>
+      <button id="mouse" class="btn">No phone? Try with the mouse</button>
     </div>
     <div id="qr">Loading…</div>
   </div>
 </div>
+<div id="loading">Loading…</div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="tv.js?v=4"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script type="module" src="js/main.js?v=5"></script>
 </body>
 </html>

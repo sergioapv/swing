@@ -1,0 +1,412 @@
+// Core: renderer, HUD overlay, audio, phone/mouse input, networking, swing detection, main loop.
+import * as THREE from 'three';
+export { THREE };
+
+export const PREFIX = 'swing-tv-v1-';
+export const D2R = Math.PI / 180;
+export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const rand = (a, b) => a + Math.random() * (b - a);
+export const pick = a => a[(Math.random() * a.length) | 0];
+export const wrap180 = d => ((d + 540) % 360) - 180;
+export const angDiff = (a, b) => Math.abs(((a - b + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+export const store = {
+  get(k) { try { return +localStorage.getItem('swing-' + k) || 0; } catch (_) { return 0; } },
+  set(k, v) { try { localStorage.setItem('swing-' + k, v); } catch (_) {} }
+};
+
+// ---------- canvases ----------
+const glCanvas = document.getElementById('gl');
+const hud = document.getElementById('hud');
+export const ctx = hud.getContext('2d');
+export const view = { W: innerWidth, H: innerHeight, DPR: 1 };
+export const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, powerPreference: 'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+
+let cur = null;           // current game/scene object
+export const games = {};  // filled by main.js
+function fitCamera(g) { if (g && g.camera) { g.camera.aspect = view.W / view.H; g.camera.updateProjectionMatrix(); } }
+function resize() {
+  view.DPR = Math.min(window.devicePixelRatio || 1, 1.75);
+  view.W = innerWidth; view.H = innerHeight;
+  renderer.setPixelRatio(view.DPR);
+  renderer.setSize(view.W, view.H, false);
+  hud.width = view.W * view.DPR; hud.height = view.H * view.DPR;
+  ctx.setTransform(view.DPR, 0, 0, view.DPR, 0, 0);
+  fitCamera(cur);
+}
+addEventListener('resize', resize); resize();
+
+export function go(g, ...args) {
+  if (cur && cur.exit) cur.exit();
+  cur = g; pops.length = 0;
+  fitCamera(g);
+  g.enter(...args);
+  sfx.blip();
+}
+export const current = () => cur;
+
+// ---------- HUD helpers ----------
+export function text(s, x, y, size, color = '#fff', align = 'center', weight = 800, stroke = 0, strokeColor = 'rgba(10,8,30,.85)') {
+  ctx.font = `${weight} ${size}px 'Baloo 2', system-ui, sans-serif`;
+  ctx.textAlign = align; ctx.textBaseline = 'middle';
+  if (stroke) { ctx.lineWidth = stroke; ctx.strokeStyle = strokeColor; ctx.lineJoin = 'round'; ctx.strokeText(s, x, y); }
+  ctx.fillStyle = color; ctx.fillText(s, x, y);
+}
+export function rrect(x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) { ctx.roundRect(x, y, w, h, r); return; }
+  r = Math.min(r, w / 2, h / 2);
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+export function hudBox(x, y, label, value, align = 'left') {
+  const s = Math.max(16, view.H * .03);
+  text(label, x, y, s * .8, '#ffe9a8', align, 600, 6);
+  text(value, x, y + s * 1.4, s * 2, '#fff', align, 800, 9);
+}
+export function countdown(t) {
+  const n = Math.ceil(t), f = t - Math.floor(t);
+  text(t > 0 ? String(n) : 'GO!', view.W / 2, view.H * .42, view.H * (.22 + f * .1), '#ffd84a', 'center', 800, 14);
+}
+export function results(title, lines, best, accent = '#e8503a') {
+  const { W, H } = view;
+  pops.length = 0;
+  ctx.fillStyle = 'rgba(10,8,30,.7)'; ctx.fillRect(0, 0, W, H);
+  const w = Math.min(W * .7, 760), h = H * .64, x = (W - w) / 2, y = (H - h) / 2;
+  ctx.fillStyle = '#fff'; rrect(x, y, w, h, 36); ctx.fill();
+  text(title, W / 2, y + h * .15, H * .085, '#10243f');
+  lines.forEach((l, i) => text(l, W / 2, y + h * (.34 + i * .11), H * (i ? .038 : .07), i ? '#3b5a80' : accent));
+  if (best) text('New best!', W / 2, y + h * .72, H * .04, '#2fa35a');
+  text('A · play again      B · menu', W / 2, y + h * .88, H * .036, '#10243f', 'center', 600);
+}
+export function pointer(color = '#fff') {
+  const r = Math.max(14, view.H * .022);
+  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(16,36,63,.8)';
+  ctx.beginPath(); ctx.arc(inp.x, inp.y, r, 0, 7); ctx.stroke();
+  ctx.lineWidth = 3; ctx.strokeStyle = color;
+  ctx.beginPath(); ctx.arc(inp.x, inp.y, r, 0, 7); ctx.stroke();
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(inp.x, inp.y, 4, 0, 7); ctx.fill();
+}
+// floating 2D score popups (positions in screen px)
+const pops = [];
+export function pop(x, y, s, c = '#fff', size = 44) { pops.push({ x, y, s, c, life: 1, size }); }
+function updatePops(dt) { for (const p of pops) { p.y -= 70 * dt; p.life -= dt * .9; } for (let i = pops.length - 1; i >= 0; i--) if (pops[i].life <= 0) pops.splice(i, 1); }
+function drawPops() { for (const p of pops) { ctx.globalAlpha = clamp(p.life * 1.5, 0, 1); text(p.s, p.x, p.y, p.size, p.c, 'center', 800, 8); } ctx.globalAlpha = 1; }
+let toastMsg = '', toastT = 0;
+export function toast(s) { toastMsg = s; toastT = 1.8; }
+// project a world position to screen px
+const _v = new THREE.Vector3();
+export function toScreen(pos, camera) {
+  _v.copy(pos).project(camera);
+  return { x: (_v.x + 1) / 2 * view.W, y: (1 - _v.y) / 2 * view.H, behind: _v.z > 1 };
+}
+
+// ---------- 3D particles (instanced) ----------
+export class Particles {
+  constructor(scene, max = 600, additive = false) {
+    this.max = max; this.p = [];
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: additive, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: !additive });
+    this.mesh = new THREE.InstancedMesh(geo, mat, max);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false; this.mesh.count = 0;
+    this.mesh.setColorAt(0, new THREE.Color());
+    scene.add(this.mesh);
+    this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.s = new THREE.Vector3(); this.c = new THREE.Color();
+  }
+  spawn(pos, n, colors, speed = 4, size = .06, gravity = -9, life = 1) {
+    for (let i = 0; i < n; i++) {
+      if (this.p.length >= this.max) this.p.shift();
+      const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(speed * rand(.3, 1));
+      this.p.push({ x: pos.x, y: pos.y, z: pos.z, vx: d.x, vy: d.y + speed * .3, vz: d.z, life: life * rand(.5, 1), max: life, s: size * rand(.5, 1.3), g: gravity,
+        rx: rand(0, 6), ry: rand(0, 6), vr: rand(-12, 12), col: new THREE.Color(pick(colors)) });
+    }
+  }
+  clear() { this.p.length = 0; this.mesh.count = 0; }
+  update(dt, floor = -1e9) {
+    const P = this.p;
+    for (let i = P.length - 1; i >= 0; i--) {
+      const p = P[i];
+      p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.life -= dt; p.rx += p.vr * dt; p.ry += p.vr * dt * .7;
+      if (p.y < floor) { p.y = floor; p.vy *= -.3; p.vx *= .6; p.vz *= .6; }
+      if (p.life <= 0) P.splice(i, 1);
+    }
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i], k = clamp(p.life / p.max * 2, 0, 1) * p.s;
+      this.e.set(p.rx, p.ry, 0); this.q.setFromEuler(this.e); this.s.set(k, k, k);
+      this.m.compose(_v.set(p.x, p.y, p.z), this.q, this.s);
+      this.mesh.setMatrixAt(i, this.m); this.mesh.setColorAt(i, p.col);
+    }
+    this.mesh.count = P.length;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+// canvas → texture helper
+export function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
+  return t;
+}
+
+// ---------- audio ----------
+export let AC = null;
+export let master = null;
+export function audio() {
+  if (!AC) {
+    try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) { return null; }
+    const comp = AC.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = .003; comp.release.value = .15;
+    master = AC.createGain(); master.gain.value = .9;
+    master.connect(comp).connect(AC.destination);
+  }
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+addEventListener('pointerdown', audio); addEventListener('keydown', audio);
+let noiseBuf = null;
+export function getNoise() {
+  if (!noiseBuf && AC) {
+    noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return noiseBuf;
+}
+export function noise(dur, o = {}) {
+  const a = AC; if (!a || a.state !== 'running') return;
+  const t = o.at || a.currentTime, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  s.buffer = getNoise(); f.type = o.type || 'bandpass'; f.Q.value = o.q || 1;
+  f.frequency.setValueAtTime(o.f || 1000, t);
+  if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t + dur);
+  g.gain.setValueAtTime(o.vol || .4, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  s.connect(f).connect(g).connect(o.out || master); s.start(t, Math.random() * .5); s.stop(t + dur);
+}
+export function tone(freq, dur, o = {}) {
+  const a = AC; if (!a || a.state !== 'running') return;
+  const t = (o.at || a.currentTime) + (o.delay || 0), s = a.createOscillator(), g = a.createGain();
+  s.type = o.type || 'sine'; s.frequency.setValueAtTime(freq, t);
+  if (o.f2) s.frequency.exponentialRampToValueAtTime(o.f2, t + dur);
+  g.gain.setValueAtTime(o.vol || .3, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  s.connect(g).connect(o.out || master); s.start(t); s.stop(t + dur);
+}
+export const sfx = {
+  swoosh() { noise(.22, { f: 500, f2: 2600, q: 1.5, vol: .3 }); },
+  cut() { noise(.09, { f: 4000, type: 'highpass', vol: .5 }); tone(1600, .12, { type: 'triangle', vol: .12, f2: 500 }); },
+  bad() { tone(220, .2, { type: 'square', vol: .1, f2: 110 }); },
+  miss() { tone(120, .25, { vol: .25, f2: 60 }); },
+  clang() { tone(1250, .35, { type: 'square', vol: .08 }); tone(1790, .35, { vol: .15 }); },
+  boom() { noise(.8, { f: 300, f2: 40, type: 'lowpass', vol: 1 }); tone(80, .5, { vol: .5, f2: 30 }); },
+  pok() { tone(760, .07, { vol: .5, f2: 260 }); noise(.04, { f: 2200, vol: .35 }); },
+  bounce() { tone(320, .06, { vol: .22, f2: 140 }); },
+  crack() { noise(.04, { f: 5000, type: 'highpass', vol: 1 }); noise(.18, { f: 1400, q: .7, vol: .45 }); },
+  glass() { [2700, 3400, 4200, 5100].forEach((f, i) => tone(f, .2 + i * .06, { vol: .09, delay: i * .015 })); noise(.25, { f: 5500, type: 'highpass', vol: .45 }); },
+  tin() { tone(900, .25, { type: 'triangle', vol: .25, f2: 600 }); tone(1500, .2, { vol: .1 }); },
+  blip() { tone(900, .07, { type: 'square', vol: .05 }); },
+  cheer() { noise(1.4, { f: 1100, q: .4, vol: .25 }); },
+  buzzer() { tone(150, .45, { type: 'sawtooth', vol: .12 }); },
+  beep(hi) { tone(hi ? 1320 : 660, .14, { type: 'square', vol: .07 }); }
+};
+
+// ---------- input ----------
+// ayaw/apitch: where the controller points, in degrees, relative to the calibrated centre.
+export const inp = { mode: null, conn: null, yaw: 0, pitch: 0, roll: 0, y0: 0, p0: 0, needCal: true,
+  ayaw: 0, apitch: 0, sroll: 0, rx: 0, ry: 0, x: view.W / 2, y: view.H / 2, speed: 0, a: 0, b: 0,
+  mx: view.W / 2, my: view.H / 2, lastMx: view.W / 2, lastMy: view.H / 2, last: 0 };
+export const PXDEG = () => (view.W / 2) / 26; // screen px per degree of pointing
+let lobbyShown = true;
+export function buzz(ms) {
+  const m = JSON.stringify({ t: 'buzz', ms });
+  try {
+    if (inp.conn && inp.conn.open) inp.conn.send(m);
+    else if (relay.on) for (const c of mqs) if (c.connected) c.publish(RELAY_TOPIC + code + '/down', m, { qos: 0 });
+  } catch (_) {}
+}
+function recenter() { inp.y0 = inp.yaw; inp.p0 = inp.pitch; }
+function setBtn(k, v) {
+  if (inp[k] === v) return;
+  inp[k] = v;
+  if (v && cur && !lobbyShown && cur.press) cur.press(k);
+}
+function onMsg(raw) {
+  let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_) { return; }
+  if (m.t === 's') {
+    inp.yaw = m.o[0]; inp.pitch = m.o[1]; inp.roll = m.o[2]; inp.speed = m.s; inp.last = performance.now();
+    if (inp.needCal) { recenter(); inp.needCal = false; }
+    setBtn('a', m.b & 1); setBtn('b', (m.b >> 1) & 1);
+  } else if (m.t === 'btn') setBtn(m.k, m.d);
+  else if (m.t === 'recenter') { recenter(); toast('Recentered'); }
+}
+// mouse/keyboard fallback
+addEventListener('pointermove', e => { inp.mx = e.clientX; inp.my = e.clientY; });
+glCanvas.addEventListener('pointerdown', e => { if (inp.mode === 'mouse') { inp.mx = e.clientX; inp.my = e.clientY; if (e.button === 2) setBtn('b', 1); else setBtn('a', 1); } });
+addEventListener('pointerup', () => { if (inp.mode === 'mouse') { setBtn('a', 0); setBtn('b', 0); } });
+glCanvas.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+  if (lobbyShown || e.repeat) return;
+  if (e.key === 'Escape' || e.key === 'Backspace') { setBtn('b', 1); setBtn('b', 0); }
+  if (e.key === ' ' || e.key === 'Enter') { setBtn('a', 1); setBtn('a', 0); }
+});
+function updateInput(dt) {
+  const k = PXDEG(), { W, H } = view;
+  let ty, tp, tr = 0;
+  if (inp.mode === 'mouse') {
+    const v = Math.hypot(inp.mx - inp.lastMx, inp.my - inp.lastMy) / Math.max(dt, .001);
+    inp.speed = lerp(inp.speed, v / k * 5, .5);        // a mouse flick is much smaller than an arm swing, so scale it up
+    inp.lastMx = inp.mx; inp.lastMy = inp.my;
+    ty = (inp.mx - W / 2) / k; tp = -(inp.my - H / 2) / k;
+  } else if (inp.mode === 'phone') {
+    ty = wrap180(inp.yaw - inp.y0); tp = inp.pitch - inp.p0; tr = inp.roll;
+  } else { ty = inp.ayaw; tp = inp.apitch; tr = inp.sroll; }
+  inp.rx = W / 2 + ty * k; inp.ry = H / 2 - tp * k;
+  const sm = inp.mode === 'mouse' ? 1 : Math.min(1, dt * 30);
+  inp.ayaw = lerp(inp.ayaw, ty, sm); inp.apitch = lerp(inp.apitch, tp, sm); inp.sroll = lerp(inp.sroll, tr, sm);
+  inp.x = clamp(W / 2 + inp.ayaw * k, 10, W - 10); inp.y = clamp(H / 2 - inp.apitch * k, 10, H - 10);
+}
+
+// ---------- swing detection ----------
+export const SW_ON = 330, SW_OFF = 150; // deg/s
+export const sw = { on: false, pts: [], t0: 0, peak: 0, end: 0, committed: false };
+function swingUpdate(now) {
+  const s = inp.speed;
+  if (!sw.on) {
+    if (s > SW_ON && now - sw.end > 160) {
+      sw.on = true; sw.t0 = now; sw.pts = [[inp.rx, inp.ry]]; sw.peak = s; sw.committed = false;
+      cur.swingStart && cur.swingStart(s);
+    }
+    return;
+  }
+  sw.pts.push([inp.rx, inp.ry]);
+  sw.peak = Math.max(sw.peak, s);
+  const p0 = sw.pts[0], dx = inp.rx - p0[0], dy = inp.ry - p0[1];
+  const ending = s < SW_OFF || now - sw.t0 > 700;
+  if (!sw.committed && (Math.hypot(dx, dy) > Math.min(view.W, view.H) * .2 || ending)) {
+    sw.committed = true;
+    cur.swing && cur.swing({ dx, dy, peak: sw.peak, pts: sw.pts.slice() });
+  }
+  if (ending) { sw.on = false; sw.end = now; }
+}
+
+// ---------- lobby / networking ----------
+const lobby = document.getElementById('lobby');
+export const isLobby = () => lobbyShown;
+function showLobby(v, msg = '') { lobbyShown = v; lobby.style.display = v ? 'grid' : 'none'; document.getElementById('err').textContent = msg; }
+const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const RELAYS = window.MQTT_URLS || ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+const RELAY_TOPIC = 'swing-tv-v1/';
+let peer = null, code = '', mqs = [];
+const relay = { on: false, last: 0, primary: -1, primaryLast: 0 };
+const net = { direct: '–', relay: '–' };
+function netDiag(k, v) {
+  net[k] = v;
+  const el = document.getElementById('net');
+  if (el) el.textContent = 'Direct link: ' + net.direct + '  ·  Relay: ' + net.relay;
+}
+const linkUp = () => !!(inp.conn && inp.conn.open) || relay.on;
+let onConnect = () => {};
+export function setOnConnect(f) { onConnect = f; }
+function phoneConnected(via) {
+  if (inp.mode === 'phone') { if (via === 'direct') toast('Switched to direct connection'); return; }
+  inp.mode = 'phone'; inp.needCal = true;
+  showLobby(false); toast(via === 'direct' ? 'Controller connected' : 'Controller connected (via relay)');
+  onConnect();
+}
+function phoneLost() {
+  if (linkUp()) return;
+  inp.mode = null; setBtn('a', 0); setBtn('b', 0);
+  showLobby(true, 'Controller disconnected — reconnect from the phone.');
+  if (cur && cur.pause) cur.pause();
+}
+setInterval(() => { if (relay.on && performance.now() - relay.last > 4000) { relay.on = false; relay.primary = -1; phoneLost(); } }, 1000);
+
+function hostRelay() {
+  mqs.forEach(c => { try { c.end(true); } catch (_) {} });
+  mqs = [];
+  if (!window.mqtt) { netDiag('relay', 'library failed to load'); return; }
+  const myCode = code, state = RELAYS.map(() => 'connecting');
+  const upd = () => { const ok = state.filter(x => x === 'up').length; netDiag('relay', ok ? ok + '/' + RELAYS.length + ' brokers up' : state.includes('connecting') ? 'connecting…' : 'unreachable'); };
+  upd();
+  RELAYS.forEach((url, i) => {
+    const c = mqtt.connect(url, { clientId: 'swtv_' + Math.random().toString(16).slice(2, 10), clean: true, reconnectPeriod: 3000, connectTimeout: 8000, keepalive: 20 });
+    mqs.push(c);
+    c.on('connect', () => { state[i] = 'up'; upd(); c.subscribe(RELAY_TOPIC + myCode + '/up', { qos: 0 }); });
+    c.on('offline', () => { state[i] = 'down'; upd(); });
+    c.on('error', () => { state[i] = 'down'; upd(); });
+    c.on('message', (t, payload) => {
+      if (myCode !== code) return;
+      if (inp.conn && inp.conn.open) return; // direct link wins
+      const now = performance.now();
+      // the phone publishes on every broker; take samples from one so they stay in order
+      if (relay.primary !== i && now - relay.primaryLast < 600) {
+        const m = payload.toString();
+        if (m.indexOf('"t":"s"') !== -1) return;
+        relay.last = now; onMsg(m); return;
+      }
+      relay.primary = i; relay.primaryLast = relay.last = now;
+      if (!relay.on) { relay.on = true; phoneConnected('relay'); }
+      onMsg(payload.toString());
+    });
+  });
+}
+function host() {
+  code = Array.from({ length: 4 }, () => pick(ALPHA.split(''))).join('');
+  document.getElementById('code').textContent = code;
+  const url = new URL('pad.html#' + code, location.href).href;
+  document.getElementById('url').textContent = url.replace(/^https?:\/\//, '');
+  const qr = document.getElementById('qr'); qr.innerHTML = '';
+  if (window.QRCode) new QRCode(qr, { text: url, width: 320, height: 320, correctLevel: QRCode.CorrectLevel.M });
+  else qr.textContent = 'QR unavailable — type the link';
+  hostRelay();
+  if (peer) { try { peer.destroy(); } catch (_) {} peer = null; }
+  if (!window.Peer) { netDiag('direct', 'library failed to load'); return; }
+  netDiag('direct', 'contacting pairing server…');
+  peer = new Peer(PREFIX + code, window.PEER_OPTS || {});
+  peer.on('open', () => netDiag('direct', 'ready'));
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id') { host(); return; }
+    netDiag('direct', { network: 'pairing server unreachable', 'server-error': 'pairing server error', 'browser-incompatible': 'not supported in this browser' }[e.type] || e.type);
+  });
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch (_) {} });
+  peer.on('connection', c => {
+    c.on('open', () => {
+      if (inp.conn && inp.conn !== c) try { inp.conn.close(); } catch (_) {}
+      inp.conn = c; relay.on = false; relay.primary = -1;
+      netDiag('direct', 'connected');
+      phoneConnected('direct');
+    });
+    c.on('data', onMsg);
+    c.on('close', () => { if (inp.conn === c) { inp.conn = null; phoneLost(); } });
+  });
+}
+document.getElementById('mouse').addEventListener('click', () => { audio(); inp.mode = 'mouse'; showLobby(false); onConnect(); });
+
+// ---------- main loop ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  updateInput(dt);
+  if (cur) {
+    if (!lobbyShown) { swingUpdate(now); cur.update(dt, now / 1000); }
+    else if (cur.idle) cur.idle(dt, now / 1000);
+    updatePops(dt);
+    renderer.render(cur.scene, cur.camera);
+    ctx.clearRect(0, 0, view.W, view.H);
+    if (!lobbyShown) { cur.draw2d(now / 1000); drawPops(); }
+    if (toastT > 0) { toastT -= dt; ctx.globalAlpha = clamp(toastT, 0, 1); text(toastMsg, view.W / 2, view.H * .965, view.H * .03, '#7ef0a4', 'center', 700, 6); ctx.globalAlpha = 1; }
+  }
+  requestAnimationFrame(frame);
+}
+export function start(first) {
+  document.getElementById('loading').style.display = 'none';
+  showLobby(true);
+  host();
+  go(first);
+  requestAnimationFrame(frame);
+}
