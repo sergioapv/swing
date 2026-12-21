@@ -1,11 +1,12 @@
 # Swing! — Wii-style 3D motion games, phone as the controller
 
-Three 3D games on the TV (Three.js), controlled by swinging your phone:
+Four 3D games on the TV (Three.js), controlled by swinging your phone:
 
 - **Beat Slash** (rhythm sword): blocks fly down a neon tunnel in time with the music. Slash each one the way its arrow points (dots can be cut any way) and don't touch the spiky bombs. The saber follows your phone's orientation in 3D. Combos raise your multiplier (x2, x4, x8), misses drain the energy bar, and an empty bar fails the song.
   - Three original synthesized tracks: *Neon Drive* (Easy, 108 BPM), *Laser Rain* (Normal, 124 BPM), *Overclock* (Hard, 140 BPM). Blocks are generated from the same beat grid as the music, so every block lands on the beat.
   - **Your own song**: on the song screen, click *Choose an audio file…* on the TV (or drop a file on it). It detects the beats and builds a level from them.
-- **Tennis** (first to 7, win by 2): a 3D stadium. Your player moves automatically, so you only swing. Hitting early or late changes the angle, and swing speed sets the power. A soft swing plays a lob.
+- **Tennis** (first to 7, win by 2): a 3D stadium with real-time shadows. **Your racket arm follows your phone**, and where the racket points when you hit aims the shot. Swing upward (or softly) for a lob. You **move your player with the thumbstick** on the phone (arrow keys/WASD in mouse mode). A yellow ring marks where the ball will bounce, and a white ring shows your reach.
+- **Ping Pong** (first to 11, win by 2): **the paddle tracks your phone**. Turning moves it side to side, tilting moves it up and down, and roll and turn angle the face. The ball bounces off the paddle with real reflection physics plus the paddle's own speed, so hold still to block and swing to drive. A light aim assist (`ASSIST` in `js/pingpong.js`, 0–1) pulls near-misses onto the table and lifts shots that would just clip the net. Wild shots still miss.
 - **Whip** (desert gallery): a physically simulated rope whip. Aim the circle and flick to crack: bottles on the fence = 10, cans sliding on the wire = 20, flying clay plates = 30.
 
 There's no server of your own: it's static files plus CDN libraries (Three.js, PeerJS, mqtt.js, qrcodejs).
@@ -17,9 +18,9 @@ There's no server of your own: it's static files plus CDN libraries (Three.js, P
 | `index.html` | TV page: lobby with QR + code, WebGL canvas, HUD canvas |
 | `js/core.js` | Renderer, HUD helpers, audio, phone/mouse input, networking, swing detection, main loop |
 | `js/music.js` | Synth engine, the three tracks, block-map generator, beat detection for your own audio |
-| `js/slash.js` · `js/tennis.js` · `js/whip.js` | The three games |
+| `js/slash.js` · `js/tennis.js` · `js/pingpong.js` · `js/whip.js` | The four games |
 | `js/menu.js` · `js/main.js` | Menu and entry point |
-| `pad.html` + `pad.js` | The phone controller: reads the gyroscope and streams it ~60×/s |
+| `pad.html` + `pad.js` | The phone controller: gyroscope, A/B buttons, a thumbstick for moving, Recenter |
 
 ## Deploy (needs HTTPS)
 
@@ -33,7 +34,7 @@ For local dev, `python3 -m http.server` works for the TV side, but the phone nee
 2. Scan the QR code with your phone and tap **Connect controller**. iPhone will ask for motion access: allow it.
 3. Hold the phone like a Wii Remote or sword handle: screen up, top edge pointing at the TV.
 4. Point and press **A**. **B** goes back (or pauses a song). If the aim drifts, point at the middle of the TV and tap **Recenter**.
-5. Click the TV page once to turn on sound.
+5. **Click the TV page (or press a key on it) once to turn on sound.** Browsers block sound until the page itself gets a click or keypress, and phone buttons don't count. The games run without sound until then (a yellow banner reminds you), and the music joins in sync as soon as you click.
 
 No phone? **Try with the mouse**: moving the mouse fast counts as a swing.
 
@@ -41,7 +42,9 @@ No phone? **Try with the mouse**: moving the mouse fast counts as a swing.
 
 - `pad.js` turns `deviceorientation` into where the phone's top edge points (yaw, pitch) plus roll, and reads `devicemotion.rotationRate` for swing speed.
 - The TV turns yaw/pitch/roll into a 3D orientation. In Beat Slash that orientation *is* the saber. Hits are found by sweeping the blade between frames, so fast swings can't skip past a block, and the blade tip's velocity gives the cut direction. A contact that's roughly opposite the arrow is treated as a wind-up and ignored.
-- Tennis and Whip use swing timing and the aim point.
+- **Tennis**: the racket arm mirrors the phone, the swing spike times the hit, and the racket angle aims it.
+- **Ping Pong**: the paddle pose comes from the phone, the paddle velocity from its recent motion plus swing speed, and contact is a swept test against the paddle face.
+- **Whip**: aim point plus swing timing.
 - The phone and TV use two links in parallel and pick the best:
   - **Direct (WebRTC via PeerJS):** lowest latency. Pairing goes through PeerJS's free public broker.
   - **Relay (MQTT over WSS):** two free public brokers (HiveMQ and EMQX), used automatically when the direct link can't open. The phone's status line says `(via relay)`.
@@ -49,6 +52,8 @@ No phone? **Try with the mouse**: moving the mouse fast counts as a swing.
 Tuning knobs: `SW_ON` / `SW_OFF` and `PXDEG` in `js/core.js`, plus `HIT_Z`, `REACH` and track speeds in `js/slash.js` and `js/music.js`.
 
 ## Troubleshooting
+
+- **Beat Slash stuck on "Get ready" / no music**: fixed in v6. The game no longer waits for audio. Click the TV page once to hear the music.
 
 Both the phone and the TV lobby show a status line (`Direct: … · Relay: …`) that tells you which link is working or why it isn't.
 

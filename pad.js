@@ -18,6 +18,7 @@
   let mqs = [];                       // one client per relay broker
   let yaw = 0, pitch = 0, roll = 0, speed = 0, gotOri = false;
   const btn = { a: 0, b: 0 };
+  const stick = { x: 0, y: 0 };
   const D = Math.PI / 180;
 
   // ---------- diagnostics ----------
@@ -87,7 +88,7 @@
   function startStream() {
     clearInterval(timer);
     timer = setInterval(() => {
-      send({ t: 's', o: [+yaw.toFixed(2), +pitch.toFixed(2), +roll.toFixed(2)], s: Math.round(speed), b: btn.a | (btn.b << 1) });
+      send({ t: 's', o: [+yaw.toFixed(2), +pitch.toFixed(2), +roll.toFixed(2)], s: Math.round(speed), b: btn.a | (btn.b << 1), j: [+stick.x.toFixed(2), +stick.y.toFixed(2)] });
       $('bar').style.width = Math.min(100, speed / 15) + '%';
     }, 16);
     setTimeout(() => { if (!gotOri) status('Linked, but no motion data. This phone may lack a gyroscope, or motion access is blocked.', 'err'); }, 2500);
@@ -198,5 +199,21 @@
   }
   hold($('A'), 'a');
   hold($('B'), 'b');
+  // thumbstick (moves your player in Tennis / Ping Pong)
+  (() => {
+    const el = $('stick'), knob = $('knob');
+    let id = null;
+    const set = e => {
+      const r = el.getBoundingClientRect(), R = r.width / 2;
+      let x = (e.clientX - r.left - R) / (R * .7), y = (e.clientY - r.top - R) / (R * .7);
+      const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+      stick.x = x; stick.y = -y;                      // up = forward
+      knob.style.transform = `translate(${x * R * .7}px,${y * R * .7}px)`;
+    };
+    el.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); set(e); });
+    el.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+    const end = e => { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; knob.style.transform = ''; };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  })();
   $('rc').addEventListener('click', () => { send({ t: 'recenter' }); if (navigator.vibrate) navigator.vibrate(20); });
 })();

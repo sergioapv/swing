@@ -1,7 +1,7 @@
 // Beat Slash: 3D rhythm sword game. Blocks fly at you on the beat; cut each one in its arrow's direction.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pointer, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=5';
-import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=5';
+  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=6';
+import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=6';
 
 const HIT_Z = -1.6;                       // where a block sits when its beat lands
 const LANE_X = [-.78, -.26, .26, .78];
@@ -176,7 +176,7 @@ export const Slash = {
     for (const h of this.halves || []) scene.remove(h.obj);
     this.live = []; this.halves = []; sparks.clear(); shards.clear();
   },
-  stopSong() { if (this.song) { this.song.stop(); this.song = null; } if (AC && AC.state === 'suspended') AC.resume(); },
+  stopSong() { if (this.song) { this.song.stop(); this.song = null; } },
   cards() {
     const items = TRACKS.map(t => ({ kind: 'synth', tr: t, name: t.name, sub: t.bpm + ' BPM · ' + t.label, color: t.color, best: store.get('slash-' + t.id) }));
     items.push(this.custom
@@ -217,15 +217,15 @@ export const Slash = {
       if (it.kind === 'none') { songmsg.textContent = 'Use the button here on the TV (mouse/remote) or drop a file'; return; }
       audio(); this.begin(it);
     } else if (s === 'play') {
-      if (k === 'b') { this.state = 'paused'; if (AC) AC.suspend(); }
+      if (k === 'b') { this.state = 'paused'; this.song.pause(); }
     } else if (s === 'paused') {
-      if (k === 'a') { this.state = 'play'; if (AC) AC.resume(); }
+      if (k === 'a') { this.state = 'play'; this.song.resume(); }
       else { this.stopSong(); this.enter(); }
     } else if (s === 'over') {
       if (k === 'a') this.enter(); else go(games.menu);
     }
   },
-  pause() { if (this.state === 'play') { this.state = 'paused'; if (AC) AC.suspend(); } },
+  pause() { if (this.state === 'play') { this.state = 'paused'; this.song.pause(); } },
   resume() {},
   swingStart() {},
   // ---- per frame ----
@@ -235,7 +235,12 @@ export const Slash = {
     this.qCur.setFromEuler(_e);
     saber.quaternion.copy(this.qCur);
     const tip = bladeDir(this.qCur, _d).multiplyScalar(BLADE1).add(HAND);
-    this.tipVel.subVectors(tip, this.tipPrev).divideScalar(Math.max(dt, 1e-3));
+    // tip velocity over the last ~0.1 s: steadier than one frame, and still right when samples arrive at 30/s over the relay
+    const tn = performance.now() / 1000, H = this.tipHist || (this.tipHist = []);
+    H.push({ t: tn, p: tip.clone() });
+    while (H.length > 2 && tn - H[1].t > .1) H.shift();
+    const o = H[0], span = tn - o.t;
+    if (span > .012) this.tipVel.subVectors(tip, o.p).divideScalar(span); else this.tipVel.set(0, 0, 0);
     this.tipPrev.copy(tip);
     bladeLight.position.copy(bladeDir(this.qCur, _d).multiplyScalar(.8).add(HAND));
     // trail

@@ -24,6 +24,8 @@ export const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: t
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 let cur = null;           // current game/scene object
 export const games = {};  // filled by main.js
@@ -218,7 +220,7 @@ export const sfx = {
 // ---------- input ----------
 // ayaw/apitch: where the controller points, in degrees, relative to the calibrated centre.
 export const inp = { mode: null, conn: null, yaw: 0, pitch: 0, roll: 0, y0: 0, p0: 0, needCal: true,
-  ayaw: 0, apitch: 0, sroll: 0, rx: 0, ry: 0, x: view.W / 2, y: view.H / 2, speed: 0, a: 0, b: 0,
+  ayaw: 0, apitch: 0, sroll: 0, jx: 0, jy: 0, rx: 0, ry: 0, x: view.W / 2, y: view.H / 2, speed: 0, a: 0, b: 0,
   mx: view.W / 2, my: view.H / 2, lastMx: view.W / 2, lastMy: view.H / 2, last: 0 };
 export const PXDEG = () => (view.W / 2) / 26; // screen px per degree of pointing
 let lobbyShown = true;
@@ -239,6 +241,7 @@ function onMsg(raw) {
   let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_) { return; }
   if (m.t === 's') {
     inp.yaw = m.o[0]; inp.pitch = m.o[1]; inp.roll = m.o[2]; inp.speed = m.s; inp.last = performance.now();
+    if (m.j) { inp.jx = m.j[0]; inp.jy = m.j[1]; }
     if (inp.needCal) { recenter(); inp.needCal = false; }
     setBtn('a', m.b & 1); setBtn('b', (m.b >> 1) & 1);
   } else if (m.t === 'btn') setBtn(m.k, m.d);
@@ -249,7 +252,15 @@ addEventListener('pointermove', e => { inp.mx = e.clientX; inp.my = e.clientY; }
 glCanvas.addEventListener('pointerdown', e => { if (inp.mode === 'mouse') { inp.mx = e.clientX; inp.my = e.clientY; if (e.button === 2) setBtn('b', 1); else setBtn('a', 1); } });
 addEventListener('pointerup', () => { if (inp.mode === 'mouse') { setBtn('a', 0); setBtn('b', 0); } });
 glCanvas.addEventListener('contextmenu', e => e.preventDefault());
+const keys = {};
+function keyStick() {
+  if (inp.mode !== 'mouse') return;
+  inp.jx = (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0);
+  inp.jy = (keys.ArrowUp || keys.w ? 1 : 0) - (keys.ArrowDown || keys.s ? 1 : 0);
+}
+addEventListener('keyup', e => { keys[e.key] = false; keyStick(); });
 addEventListener('keydown', e => {
+  keys[e.key] = true; keyStick();
   if (lobbyShown || e.repeat) return;
   if (e.key === 'Escape' || e.key === 'Backspace') { setBtn('b', 1); setBtn('b', 0); }
   if (e.key === ' ' || e.key === 'Enter') { setBtn('a', 1); setBtn('a', 0); }
@@ -398,7 +409,14 @@ function frame(now) {
     updatePops(dt);
     renderer.render(cur.scene, cur.camera);
     ctx.clearRect(0, 0, view.W, view.H);
-    if (!lobbyShown) { cur.draw2d(now / 1000); drawPops(); }
+    if (!lobbyShown) {
+      cur.draw2d(now / 1000); drawPops();
+      if ((!AC || AC.state !== 'running') && cur.id !== 'menu') {
+        const w = Math.min(view.W * .62, 760), h = view.H * .048, x = (view.W - w) / 2, y = view.H * .86;
+        ctx.fillStyle = 'rgba(255,216,74,.95)'; rrect(x, y, w, h, h / 2); ctx.fill();
+        text('Sound is off: click this TV screen or press any key on it once', view.W / 2, y + h / 2, h * .48, '#10243f', 'center', 800);
+      }
+    }
     if (toastT > 0) { toastT -= dt; ctx.globalAlpha = clamp(toastT, 0, 1); text(toastMsg, view.W / 2, view.H * .965, view.H * .03, '#7ef0a4', 'center', 700, 6); ctx.globalAlpha = 1; }
   }
   requestAnimationFrame(frame);

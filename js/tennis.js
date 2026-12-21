@@ -1,7 +1,7 @@
 // Tennis: 3D court, you swing, your player moves automatically. First to 7 (win by 2).
 // Physics uses court coordinates: x across, y up, z from your baseline (0) to the far baseline (23.77).
 // In Three.js the far side is -z, so a court point (x, y, z) sits at (x, y, -z).
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, store, clamp, lerp, rand, pick } from './core.js?v=5';
+import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R } from './core.js?v=6';
 
 const CT = { hw: 4.115, len: 23.77, net: 11.885, netH: .914, G: 9.8 };
 const P = (x, y, z) => new THREE.Vector3(x, y, -z);
@@ -12,10 +12,14 @@ scene.background = new THREE.Color(0x8fd0f7);
 scene.fog = new THREE.Fog(0xa9dcf7, 45, 140);
 const camera = new THREE.PerspectiveCamera(48, view.W / view.H, .1, 400);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x3f7a4a, 1.1));
-const sunL = new THREE.DirectionalLight(0xfff4e0, 1.7); sunL.position.set(-12, 25, 8); scene.add(sunL);
+const sunL = new THREE.DirectionalLight(0xfff4e0, 1.7); sunL.position.set(-10, 22, 4); scene.add(sunL);
+sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048);
+Object.assign(sunL.shadow.camera, { left: -16, right: 16, top: 20, bottom: -20, near: 1, far: 70 });
+sunL.shadow.bias = -.0006;
+sunL.target.position.set(0, 0, -CT.net); scene.add(sunL.target);
 
 const flat = c => new THREE.MeshStandardMaterial({ color: c, roughness: .9 });
-function plane(w, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); scene.add(m); return m; }
+function plane(w, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m; }
 plane(260, 260, flat(0x4f9a5c), 0, 0, -12);
 plane(19, 42, flat(0x2f6fb0), 0, .002, -CT.net);
 plane(CT.hw * 2, CT.len, flat(0x3d86cc), 0, .004, -CT.net);
@@ -121,18 +125,47 @@ function makePlayer(shirt, hairC) {
   strings.scale.y = 1.3; strings.position.y = -.47; racket.add(strings);
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(.45, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .28, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = .012; g.add(shadow);
+  g.traverse(o => { if (o.isMesh && o !== shadow && o !== strings) o.castShadow = true; });
+  pivot.rotation.order = 'YXZ';
   scene.add(g);
-  return { g, pivot };
+  return { g, pivot, frame };
 }
 const meM = makePlayer(0x2f8fe0, 0x3a2412);
 const cpuM = makePlayer(0xe8503a, 0x1a1a1a);
 meM.g.rotation.y = Math.PI;   // faces the far court
 
 const ball = new THREE.Mesh(new THREE.SphereGeometry(.075, 20, 16), new THREE.MeshStandardMaterial({ color: 0xe6f24a, emissive: 0x4a5200, roughness: .6 }));
-scene.add(ball);
+ball.castShadow = true; scene.add(ball);
 const ballShadow = new THREE.Mesh(new THREE.CircleGeometry(.09, 16), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .35, depthWrite: false }));
 ballShadow.rotation.x = -Math.PI / 2; scene.add(ballShadow);
+// umpire chair
+{
+  const m = new THREE.MeshStandardMaterial({ color: 0x1d6b45, roughness: .6 });
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(.9, 2.2, .9), m); legs.position.set(-6.6, 1.1, -CT.net); legs.castShadow = true; scene.add(legs);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(1, .12, 1), new THREE.MeshStandardMaterial({ color: 0xffffff })); seat.position.set(-6.6, 2.26, -CT.net); scene.add(seat);
+  const ump = new THREE.Mesh(new THREE.CapsuleGeometry(.2, .45, 4, 10), new THREE.MeshStandardMaterial({ color: 0x24476e })); ump.position.set(-6.6, 2.7, -CT.net); ump.castShadow = true; scene.add(ump);
+  const uh = new THREE.Mesh(new THREE.SphereGeometry(.15, 16, 12), new THREE.MeshStandardMaterial({ color: 0xf1c08f })); uh.position.set(-6.6, 3.1, -CT.net); scene.add(uh);
+}
+// ball trail
+const TRAIL = 12, trailBalls = [];
+for (let i = 0; i < TRAIL; i++) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(.06, 10, 8), new THREE.MeshBasicMaterial({ color: 0xf4ff8a, transparent: true, opacity: .35 * (1 - i / TRAIL), depthWrite: false }));
+  m.scale.setScalar(1 - i / TRAIL * .7); scene.add(m); trailBalls.push(m);
+}
+const trailPts = [];
+// landing marker + reach ring
+const marker = new THREE.Mesh(new THREE.RingGeometry(.22, .3, 32), new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: .9, depthWrite: false }));
+marker.rotation.x = -Math.PI / 2; scene.add(marker);
+const reach = new THREE.Mesh(new THREE.RingGeometry(1.72, 1.8, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .25, depthWrite: false }));
+reach.rotation.x = -Math.PI / 2; scene.add(reach);
+const sparks = new Particles(scene, 200, true);
+const REACH = 1.8;
 
+// the racket arm mirrors the phone: pointing it at the TV holds the racket forward,
+// turning it sweeps the racket across, tilting it raises or lowers it
+function poseFromPhone(m) {
+  m.pivot.rotation.set(-Math.PI / 2 - clamp(inp.apitch, -80, 80) * D2R, -clamp(inp.ayaw, -110, 110) * D2R, -inp.sroll * D2R * .6);
+}
 function poseArm(m, swing, side, ready) {
   // swing: 0 idle → 1 follow-through (time-based)
   const s = swing > 0 ? 1 - swing / .35 : 0;
@@ -152,7 +185,7 @@ export const Tennis = {
   server() { return Math.floor(this.pointNo / 2) % 2 === 0 ? 'me' : 'cpu'; },
   startPoint() {
     const b = this.ball; b.live = false; b.bounces = 0; this.rally = 0;
-    this.me.x = 1.2; this.cpu.x = -1.2;
+    this.me.x = 1.2; this.me.z = -.6; this.cpu.x = -1.2;
     if (this.server() === 'me') { this.state = 'serve'; b.tossing = false; }
     else { this.state = 'cpuServe'; this.t = 1.4; }
     Object.assign(b, { x: this.server() === 'me' ? this.me.x + .5 : this.cpu.x - .5, y: 1, z: this.server() === 'me' ? -.4 : 24.3, vx: 0, vy: 0, vz: 0 });
@@ -187,10 +220,9 @@ export const Tennis = {
     if (k === 'b') go(games.menu);
     if (k === 'a' && this.state === 'serve' && !this.ball.tossing) this.toss();
   },
-  toss() { const b = this.ball; b.tossing = true; b.x = this.me.x + .5; b.z = -.3; b.y = 1.1; b.vy = 5.2; b.vx = b.vz = 0; },
+  toss() { const b = this.ball; b.tossing = true; b.x = this.me.x + .5; b.z = this.me.z + .3; b.y = 1.1; b.vy = 5.2; b.vx = b.vz = 0; },
   swingStart(speed) {
     const me = this.me, b = this.ball;
-    me.swing = .35; me.side = b.x >= me.x ? 1 : -1;
     sfx.swoosh();
     if (this.state === 'serve') {
       if (!b.tossing) { this.toss(); return; }
@@ -198,36 +230,66 @@ export const Tennis = {
         sfx.pok(); buzz(40);
         const p = clamp((speed - 300) / 1100, 0, 1);
         this.state = 'rally';
-        this.launch(b.x, b.y, b.z, rand(-2.5, 2.5), rand(15.5, 17.8), lerp(1.25, .72, p), 'me');
+        this.launch(b.x, b.y, b.z, clamp(this.aimX(), -3.8, 3.8), rand(15.5, 17.8), lerp(1.25, .72, p), 'me');
+        this.hitFx(b);
       }
       return;
     }
     if (this.state !== 'rally' || !b.live || b.last !== 'cpu') return;
-    if (b.z < -1.6 || b.z > 4.8 || b.y > 3.2) return; // whiff
-    const e = (b.z - 1.4) / Math.max(4, -b.vz); // seconds early (+) / late (-)
+    const dz = b.z - me.z, dx = b.x - me.x;
+    if (Math.abs(dx) > REACH || dz < -1 || dz > 4.4 || b.y > 3.2) return; // out of reach: whiff
+    const e = (dz - 1.6) / Math.max(4, -b.vz);          // seconds early (+) / late (-)
     const p = clamp((speed - 300) / 1100, 0, 1);
-    const tx = -e * 22 * me.side + rand(-.5, .5);
-    const T = speed < 420 ? 1.9 : lerp(1.45, .78, p);
+    // the racket's angle aims the shot; timing nudges it a little
+    const tx = this.aimX() - e * 6 + rand(-.3, .3);
+    let T = lerp(1.45, .78, p), tz = rand(17.5, 22.3);
+    if (inp.apitch > 22 || speed < 420) { T = 1.9; tz = rand(19, 22.5); this.msg = 'Lob'; this.msgT = .6; }
+    else if (inp.apitch < -15) T *= .85;
     sfx.pok(); buzz(40);
-    this.launch(b.x, Math.max(.6, b.y), b.z, tx, rand(17.5, 22.3), T, 'me');
-    if (Math.abs(e) < .03) { this.msg = 'Perfect!'; this.msgT = .8; }
+    this.launch(b.x, Math.max(.6, b.y), b.z, tx, tz, T, 'me');
+    this.hitFx(b);
+    if (Math.abs(e) < .03 && Math.abs(tx) < CT.hw) { this.msg = 'Perfect!'; this.msgT = .8; }
+  },
+  aimX() { return clamp(inp.ayaw * .14, -5.5, 5.5); },   // where the racket points → where the ball goes
+  hitFx(b) { sparks.spawn(new THREE.Vector3(b.x, b.y, -b.z), 16, ['#ffffff', '#f4ff8a', '#ffd84a'], 3, .035, -4, .35); },
+  // predicted bounce point of the ball (first time it reaches the ground)
+  landing() {
+    const b = this.ball, g = CT.G, y = b.y - .075;
+    const t = (b.vy + Math.sqrt(b.vy * b.vy + 2 * g * Math.max(0, y))) / g;
+    return { x: b.x + b.vx * t, z: b.z + b.vz * t };
   },
   update(dt) {
     const me = this.me, cpu = this.cpu, b = this.ball;
-    me.swing = Math.max(0, me.swing - dt); cpu.swing = Math.max(0, cpu.swing - dt);
+    cpu.swing = Math.max(0, cpu.swing - dt);
     this.msgT -= dt;
-    this.camX = lerp(this.camX, me.x * .55, Math.min(1, dt * 3));
+    // you move yourself with the thumbstick (arrow keys / WASD with the mouse)
+    if (this.state !== 'count' && this.state !== 'over') {
+      me.x = clamp(me.x + inp.jx * 6.5 * dt, -7, 7);
+      me.z = clamp(me.z + inp.jy * 5 * dt, -3.5, 10);
+    }
     this.sim(dt);
+    this.camX = lerp(this.camX, me.x * .7, Math.min(1, dt * 4));
+    this.camZ = lerp(this.camZ ?? me.z, me.z, Math.min(1, dt * 3));
     // sync meshes
     meM.g.position.set(me.x, 0, -me.z); cpuM.g.position.set(cpu.x, 0, -cpu.z);
-    poseArm(meM, me.swing, me.side, b.live && b.last === 'cpu');
+    poseFromPhone(meM);
     poseArm(cpuM, cpu.swing, -1, false);
     const show = b.live || this.state === 'serve' || this.state === 'cpuServe';
     ball.visible = ballShadow.visible = show;
     ball.position.set(b.x, b.y, -b.z); ballShadow.position.set(b.x, .015, -b.z);
     ballShadow.scale.setScalar(1 + b.y * .25);
-    camera.position.set(this.camX, 3.3, 8.2);
-    camera.lookAt(this.camX * .6, .4, -10);
+    // trail
+    trailPts.unshift(ball.position.clone()); if (trailPts.length > TRAIL) trailPts.pop();
+    const moving = b.live && Math.hypot(b.vx, b.vz) > 8;
+    trailBalls.forEach((m, i) => { m.visible = show && moving && i < trailPts.length; if (m.visible) m.position.copy(trailPts[i]); });
+    // landing marker for balls coming your way
+    marker.visible = b.live && b.last === 'cpu' && b.bounces === 0;
+    if (marker.visible) { const L = this.landing(); marker.position.set(L.x, .02, -L.z); marker.scale.setScalar(1 + Math.sin(performance.now() / 120) * .08); }
+    reach.position.set(me.x, .018, -me.z - 1.2);
+    reach.visible = this.state === 'rally' || this.state === 'serve';
+    sparks.update(dt);
+    camera.position.set(this.camX, 3.4, -this.camZ + 8.6);
+    camera.lookAt(this.camX * .6, .4, -this.camZ - 10);
   },
   idle() { this.update(0); },
   sim(dt) {
@@ -237,7 +299,7 @@ export const Tennis = {
     if (this.state === 'over') return;
     if (this.state === 'serve') {
       if (b.tossing) { b.vy -= CT.G * dt; b.y += b.vy * dt; if (b.y < .3) { b.tossing = false; b.y = 1; } }
-      else { b.x = me.x + .5; b.z = -.3; b.y = 1 + Math.sin(performance.now() / 200) * .05; }
+      else { b.x = me.x + .5; b.z = me.z + .3; b.y = 1 + Math.sin(performance.now() / 200) * .05; }
       return;
     }
     if (this.state === 'cpuServe') {
@@ -270,11 +332,6 @@ export const Tennis = {
         }
       }
     }
-    if (b.live && b.last === 'cpu' && b.vz < 0) {
-      const t = (b.z - 1.4) / -b.vz, px = b.x + b.vx * t;
-      const want = px - .75 * (px >= me.x ? 1 : -1);
-      me.x += clamp(want - me.x, -7 * dt, 7 * dt);
-    } else me.x += clamp(0 - me.x, -2 * dt, 2 * dt);
     const lvl = Math.min(this.score[0] * .25, 1.5);
     if (b.live && b.last === 'me' && b.vz > 0) {
       const t = (23 - b.z) / b.vz, px = clamp(b.x + b.vx * t * .9, -6, 6);
@@ -297,12 +354,13 @@ export const Tennis = {
     text(this.score[0] + '  –  ' + this.score[1], W / 2, H * .07, H * .055, '#fff');
     text('CPU', sx + sbw * .84, H * .07, H * .035, '#ff9d8a');
     text('First to 7', W / 2, H * .14, H * .028, '#fff', 'center', 700, 6);
-    if (this.state === 'serve') text(this.ball.tossing ? 'Swing!' : 'Press A (or swing) to toss the ball', W / 2, H * .3, H * .045, '#fff', 'center', 800, 8);
+    if (this.state === 'serve') text(this.ball.tossing ? 'Swing!' : 'Press A (or swing) to toss · point the racket where you want it to go', W / 2, H * .3, H * .04, '#fff', 'center', 800, 8);
+    if (this.state === 'rally' && this.ball.last === 'cpu' && this.ball.bounces === 0 && this.ball.z < 14) text('Get to the yellow ring', W / 2, H * .93, H * .03, '#ffd84a', 'center', 700, 6);
     if (this.msgT > 0) text(this.msg, W / 2, H * .36, H * .08, '#ffd84a', 'center', 800, 12);
     if (this.state === 'count') {
       const t = this.t - .4, n = Math.ceil(t);
       text(t > 0 ? String(n) : 'GO!', W / 2, H * .42, H * .22, '#ffd84a', 'center', 800, 14);
-      text('Swing as the ball reaches you. Early or late changes the angle.', W / 2, H * .62, H * .035, '#fff', 'center', 700, 8);
+      text('Move with the thumbstick on your phone. Your racket follows your hand: point it where you want the ball to go.', W / 2, H * .62, H * .032, '#fff', 'center', 700, 8);
     }
     if (this.state === 'over') results(this.won ? 'You win!' : 'CPU wins', [this.score[0] + ' – ' + this.score[1], this.won ? 'Game, set, match' : 'Have another go'], this.isBest, '#2f8fe0');
   }

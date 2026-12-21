@@ -1,5 +1,5 @@
 // Main menu: animated 3D backdrop with game cards on the HUD layer.
-import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=5';
+import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=6';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0e1640);
@@ -22,9 +22,10 @@ for (let i = 0; i < 26; i++) {
 const GAMES = [
   { id: 'slash', name: 'Beat Slash', sub: 'Rhythm sword', c: '#ff2d78', c2: '#a8124a', how: 'Slash blocks to the music. Cut each one the way its arrow points.' },
   { id: 'tennis', name: 'Tennis', sub: 'First to 7', c: '#2fa35a', c2: '#1d7a40', how: 'Swing when the ball reaches you. Early or late aims it.' },
+  { id: 'pong', name: 'Ping Pong', sub: 'First to 11', c: '#2f6fd8', c2: '#1d4a9a', how: 'The paddle follows your hand. Swing to drive, hold still to block.' },
   { id: 'whip', name: 'Whip', sub: 'Desert gallery', c: '#e0901f', c2: '#a8621a', how: 'Aim with the circle, then flick your wrist to crack the whip.' }
 ];
-const BEST = { slash: () => Math.max(store.get('slash-drive'), store.get('slash-rain'), store.get('slash-clock')), tennis: () => store.get('tennis'), whip: () => store.get('whip') };
+const BEST = { slash: () => Math.max(store.get('slash-drive'), store.get('slash-rain'), store.get('slash-clock')), tennis: () => store.get('tennis'), pong: () => store.get('pong'), whip: () => store.get('whip') };
 
 function drawIcon(id, x, y, s, t) {
   ctx.save(); ctx.translate(x, y);
@@ -45,6 +46,13 @@ function drawIcon(id, x, y, s, t) {
     for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(i * s * .09, -s * .8); ctx.lineTo(i * s * .09, s * .1); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-s * .4, -s * .35 + i * s * .12); ctx.lineTo(s * .4, -s * .35 + i * s * .12); ctx.stroke(); }
     ctx.fillStyle = '#10243f'; ctx.fillRect(-s * .06, s * .1, s * .12, s * .5);
     ctx.rotate(-.5); ctx.fillStyle = '#e6f24a'; ctx.beginPath(); ctx.arc(s * .6, -s * .7, s * .14, 0, 7); ctx.fill();
+  } else if (id === 'pong') {
+    ctx.rotate(-.4 + Math.sin(t * 2.4) * .12);
+    ctx.fillStyle = '#c89a5a'; ctx.fillRect(-s * .07, s * .1, s * .14, s * .45);
+    ctx.fillStyle = '#d8233a'; ctx.beginPath(); ctx.ellipse(0, -s * .25, s * .4, s * .44, 0, 0, 7); ctx.fill();
+    ctx.lineWidth = s * .04; ctx.strokeStyle = '#8a1424'; ctx.stroke();
+    ctx.rotate(.4 - Math.sin(t * 2.4) * .12);
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s * .55, -s * .75 + Math.abs(Math.sin(t * 3)) * s * .3, s * .1, 0, 7); ctx.fill();
   } else {
     ctx.lineCap = 'round'; ctx.strokeStyle = '#5a3418'; ctx.lineWidth = s * .06;
     ctx.beginPath(); ctx.moveTo(-s * .4, s * .55);
@@ -61,8 +69,8 @@ export const Menu = {
   id: 'menu', scene, camera,
   enter() { this.hover = -1; this.t = 0; },
   rects() {
-    const { W, H } = view, cw = Math.min(W * .27, H * .42), ch = cw * 1.22, gap = cw * .12;
-    const x0 = (W - (cw * 3 + gap * 2)) / 2, y0 = H * .3;
+    const { W, H } = view, n = GAMES.length, cw = Math.min(W * .84 / (n + (n - 1) * .1), H * .42), ch = cw * 1.22, gap = cw * .1;
+    const x0 = (W - (cw * n + gap * (n - 1))) / 2, y0 = H * .3;
     return GAMES.map((g, i) => ({ x: x0 + i * (cw + gap), y: y0, w: cw, h: ch }));
   },
   anim(dt, t) {

@@ -1,5 +1,5 @@
 // Music: three original synthesized tracks + beat-synced block maps, and beat detection for your own audio files.
-import { AC, master, audio, getNoise } from './core.js?v=5';
+import { AC, master, audio, getNoise } from './core.js?v=6';
 
 export function rng(seed) {
   return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -110,25 +110,43 @@ function voice(bus, at) {
   };
 }
 
-// ---------- a playable song (synth or file) with a shared clock ----------
+// ---------- a playable song (synth or file) ----------
+// The game runs on its own clock (performance.now), so it plays even when the TV browser blocks sound
+// until someone clicks it. Audio attaches in sync whenever the AudioContext is running.
+const now = () => performance.now() / 1000;
 class Playback {
-  constructor() { this.t0 = 0; this.playing = false; this.duration = 0; }
-  time() { return this.playing ? AC.currentTime - this.t0 : -99; }
-  makeBus() {
-    this.bus = AC.createGain(); this.bus.gain.value = 1; this.bus.connect(master);
+  constructor() { this.playing = false; this.paused = false; this.p0 = 0; this.pausedAt = 0; this.audioOn = false; this.duration = 0; }
+  time() { if (!this.playing) return -99; return this.paused ? this.pausedAt : now() - this.p0; }
+  hasSound() { return this.audioOn; }
+  acAt(t) { return AC.currentTime + (t - this.time()); }      // song time → AudioContext time
+  start(delay = .8) {
+    audio();
+    this.p0 = now() + delay; this.playing = true; this.paused = false;
+    this.tick(); this.timer = setInterval(() => this.tick(), 40);
   }
-  stop() {
-    this.playing = false; clearInterval(this.timer);
-    if (this.bus) { const b = this.bus; try { b.gain.setTargetAtTime(0, AC.currentTime, .05); setTimeout(() => b.disconnect(), 400); } catch (_) {} }
-    if (this.src) { try { this.src.stop(AC.currentTime + .3); } catch (_) {} }
+  tick() {
+    if (!this.playing) return;
+    const ok = AC && AC.state === 'running' && !this.paused;
+    if (ok && !this.audioOn) { this.audioOn = true; this.attach(); }
+    else if (!ok && this.audioOn) { this.audioOn = false; this.detach(); }
+    if (this.audioOn) this.pump();
   }
+  makeBus() { this.bus = AC.createGain(); this.bus.gain.value = 1; this.bus.connect(master); }
+  dropBus() {
+    const b = this.bus; this.bus = null;
+    if (b) { try { b.gain.setTargetAtTime(0, AC.currentTime, .03); setTimeout(() => b.disconnect(), 300); } catch (_) {} }
+  }
+  pause() { if (!this.playing || this.paused) return; this.pausedAt = this.time(); this.paused = true; this.tick(); }
+  resume() { if (!this.paused) return; this.p0 = now() - this.pausedAt; this.paused = false; this.tick(); }
+  stop() { if (this.audioOn) this.detach(); this.audioOn = false; this.playing = false; clearInterval(this.timer); }
+  pump() {}
 }
 
 export class SynthSong extends Playback {
   constructor(tr) {
     super();
     this.tr = tr; this.name = tr.name;
-    const spb = 60 / tr.bpm, bar = 4 * spb, R = rng(tr.seed);
+    const spb = 60 / tr.bpm, bar = 4 * spb;
     this.spb = spb;
     const ev = [], cand = [], pulses = [];
     let b = 0;
@@ -139,7 +157,6 @@ export class SynthSong extends Playback {
         const last = i === nb - 1;
         if (i === 0 && (sec === 'drop' || sec === 'outro')) ev.push({ t: t0, k: 'crash' });
         if (i === 0 && sec === 'build') ev.push({ t: t0, k: 'riser', d: nb * bar });
-        // pad
         if (sec !== 'drop') ev.push({ t: t0, k: 'pad', ms: ch.map(c => tr.root - 12 + c), d: bar });
         for (let beat = 0; beat < 4; beat++) {
           const tb = t0 + beat * spb;
@@ -154,19 +171,15 @@ export class SynthSong extends Playback {
             ev.push({ t: tb + spb / 2, k: 'bass', m: root - 24, d: spb * .45 });
             if (tr.level === 2 && beat % 2 === 0) ev.push({ t: tb + spb * .75, k: 'bass', m: root - 12, d: spb * .2 });
           }
-          // snare roll on the last bar of a build
           if (sec === 'build' && last) for (let s = 0; s < 4; s++) ev.push({ t: tb + s * spb / 4, k: 'snare', v: .25 + .75 * (beat * 4 + s) / 16 });
-          // arpeggio
           if (sec !== 'outro') {
             const tones = [ch[0], ch[1], ch[2], ch[0] + 12, ch[2], ch[1], ch[0] + 12, ch[1] + 12];
             for (let s = 0; s < 4; s++) {
-              const n = tones[(beat * 4 + s) % 8];
-              const vol = sec === 'intro' ? .5 : sec === 'break' ? .8 : 1;
               if (sec === 'intro' && s % 2) continue;
-              ev.push({ t: tb + s * spb / 4, k: 'arp', m: tr.root + n, d: spb * .3, v: vol });
+              const vol = sec === 'intro' ? .5 : sec === 'break' ? .8 : 1;
+              ev.push({ t: tb + s * spb / 4, k: 'arp', m: tr.root + tones[(beat * 4 + s) % 8], d: spb * .3, v: vol });
             }
           }
-          // block candidates
           const every = { intro: 0, build: L === 0 ? 4 : 2, drop: L === 0 ? 2 : 1, break: L === 0 ? 4 : 2, outro: 0 }[sec];
           if (sec === 'build' && nb <= 2 && L > 0) cand.push(tb);
           else if (every && (b * 4 + beat) % every === 0 && !(sec === 'build' && last && beat === 3)) cand.push(tb);
@@ -181,23 +194,25 @@ export class SynthSong extends Playback {
     this.notes = flowNotes(cand.filter(t => t > 2.5), L, tr.seed, spb);
     this.speed = tr.speed;
   }
-  start(delay = .8) {
-    audio(); this.makeBus();
-    // feedback delay for the arpeggio
+  attach() {
+    this.makeBus();
     const d = AC.createDelay(1), fb = AC.createGain(), wet = AC.createGain();
     d.delayTime.value = this.spb * .75; fb.gain.value = .32; wet.gain.value = .35;
     d.connect(fb).connect(d); d.connect(wet).connect(this.bus);
     this.send = d;
-    this.t0 = AC.currentTime + delay; this.i = 0; this.playing = true;
-    this.pump(); this.timer = setInterval(() => this.pump(), 40);
+    // skip to "now"; a pad or riser already sounding is restarted part-way through by scheduling it immediately
+    const t = this.time();
+    this.i = 0;
+    while (this.i < this.events.length && this.events[this.i].t < t - .02) this.i++;
   }
+  detach() { this.dropBus(); }
   pump() {
-    if (!this.playing) return;
-    const until = AC.currentTime - this.t0 + .3;
+    const t = this.time(), until = t + .3;
     while (this.i < this.events.length && this.events[this.i].t < until) {
-      const e = this.events[this.i++], at = this.t0 + e.t;
-      if (at < AC.currentTime - .05) continue;
-      const v = voice(this.bus, at);
+      const e = this.events[this.i++];
+      const at = this.acAt(e.t);
+      if (at < AC.currentTime - .02) continue;
+      const v = voice(this.bus, Math.max(at, AC.currentTime));
       if (e.k === 'arp') v.arp(e.m, e.d, this.send, e.v);
       else if (e.k === 'bass') v.bass(e.m, e.d);
       else if (e.k === 'pad') v.pad(e.ms, e.d);
@@ -217,11 +232,14 @@ export class FileSong extends Playback {
     this.notes = flowNotes(times, level, 99, .4);
     this.speed = [8, 10, 11][level];
   }
-  start(delay = .8) {
-    audio(); this.makeBus();
+  attach() {
+    this.makeBus();
+    const t = this.time();
+    if (t >= this.buffer.duration) return;
     this.src = AC.createBufferSource(); this.src.buffer = this.buffer; this.src.connect(this.bus);
-    this.t0 = AC.currentTime + delay; this.src.start(this.t0); this.playing = true;
+    if (t < 0) this.src.start(this.acAt(0)); else this.src.start(AC.currentTime, t);
   }
+  detach() { if (this.src) { try { this.src.stop(); } catch (_) {} this.src = null; } this.dropBus(); }
 }
 
 // ---------- beat detection for the player's own audio ----------
