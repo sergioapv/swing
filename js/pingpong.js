@@ -2,7 +2,8 @@
 // on time = straight and fast, early = pulled cross-court, late = pushed the other way. Swing speed = pace,
 // brushing up = topspin (dips), chopping down = slice (floats). First to 11, win by 2.
 // Table coordinates: centre at the origin, your end at +z, the CPU's end at -z, y up.
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, setRecenterHook, toast } from './core.js?v=16';
+import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, setRecenterHook, toast, fx } from './core.js?v=17';
+import { glow, reflections, crowd as makeCrowd, beam, face, motes, Rings } from './look.js?v=17';
 
 const T = { hl: 1.37, hw: .7625, top: .76, netH: .1525 };
 const R = .02, G = 9.8;
@@ -13,31 +14,29 @@ const WIN_EARLY = .42, WIN_LATE = .09;   // swing-start window around that (s)
 
 // ---------- scene ----------
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x14182e);
-scene.fog = new THREE.Fog(0x14182e, 9, 26);
+scene.background = new THREE.Color(0x070a18);
+scene.fog = new THREE.Fog(0x070a18, 9, 24);
 const camera = new THREE.PerspectiveCamera(52, view.W / view.H, .05, 100);
 camera.position.set(0, 1.5, 2.85);
 camera.lookAt(0, .78, -.9);
 scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2238, .55));
-const spot = new THREE.SpotLight(0xffffff, 60, 14, .7, .45, 1.2);
+const spot = new THREE.SpotLight(0xffffff, 48, 14, .7, .45, 1.2);
 spot.position.set(0, 4.2, .4); spot.target.position.set(0, .76, 0); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.bias = -.0005;
 scene.add(spot, spot.target);
 const fill = new THREE.DirectionalLight(0x9fb4ff, .5); fill.position.set(-3, 3, 4); scene.add(fill);
 
 // floor + surroundings
 const floorTex = canvasTex(256, 256, (c, w, h) => {
-  c.fillStyle = '#8a3b2c'; c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#93412f' : '#7f3628'; c.fillRect(0, i * 32, w, 31); }
+  c.fillStyle = '#7a1f2c'; c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 900; i++) { c.fillStyle = Math.random() < .5 ? 'rgba(0,0,0,.05)' : 'rgba(255,160,150,.05)'; c.fillRect(rand(0, w), rand(0, h), 3, 3); }
 }, [6, 6]);
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ map: floorTex, roughness: .8 }));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ map: floorTex, roughness: .42 }));
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 {
   const bm = new THREE.MeshStandardMaterial({ map: canvasTex(512, 64, (c, w, h) => { c.fillStyle = '#1b3f8a'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = '800 34px "Baloo 2", system-ui'; c.textBaseline = 'middle'; for (let x = 20; x < w; x += 250) c.fillText('SWING! PONG', x, h / 2); }) });
   for (const [x, z, ry] of [[0, -4.2, 0], [-3.4, -1, Math.PI / 2], [3.4, -1, -Math.PI / 2]]) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(6.5, .7, .05), bm); b.position.set(x, .35, z); b.rotation.y = ry; scene.add(b);
   }
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(30, 10), new THREE.MeshStandardMaterial({ color: 0x1c2140, roughness: 1 }));
-  wall.position.set(0, 5, -7); scene.add(wall);
   // hanging lamps
   for (const x of [-2.2, 2.2]) {
     const l = new THREE.Mesh(new THREE.ConeGeometry(.35, .3, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0x222633, side: THREE.DoubleSide }));
@@ -45,9 +44,13 @@ floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(.09, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff2c8 })); bulb.position.set(x, 3.5, -1); scene.add(bulb);
   }
 }
+const crowdM = makeCrowd(scene, { rows: 7, per: 38, z: -5.4, width: 17, y: .35, rise: .5, tint: .42 });
+reflections(scene, { top: 0x2a3560, mid: 0x141a34, ground: 0x5a1c26, lampPower: 10, intensity: .55 });
+beam(scene, [-3.2, 5.5, -3], [-.2, .7, -.4], 0x7fb0ff, 1.2, .07); beam(scene, [3.2, 5.5, -3], [.2, .7, -.4], 0xff9fc0, 1.2, .07);
+motes(scene, 140, [-3, 3, .4, 3, -4, 2], { size: .012, opacity: .3 });
 // table
 {
-  const top = new THREE.Mesh(new THREE.BoxGeometry(T.hw * 2, .03, T.hl * 2), new THREE.MeshStandardMaterial({ color: 0x1f5fa8, roughness: .45 }));
+  const top = new THREE.Mesh(new THREE.BoxGeometry(T.hw * 2, .03, T.hl * 2), new THREE.MeshStandardMaterial({ color: 0x155a9e, roughness: .28 }));
   top.position.y = T.top - .015; top.receiveShadow = true; top.castShadow = true; scene.add(top);
   const lm = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const ln = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, .002, d), lm); m.position.set(x, T.top + .001, z); scene.add(m); };
@@ -79,18 +82,31 @@ const cpuBody = new THREE.Group();
 {
   const shirt = new THREE.MeshStandardMaterial({ color: 0x2fa35a }), skin = new THREE.MeshStandardMaterial({ color: 0xf1c08f });
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.2, .45, 6, 12), shirt); torso.position.y = 1.15; cpuBody.add(torso);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.15, 18, 14), skin); head.position.y = 1.68; cpuBody.add(head);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.15, 24, 18), skin); head.position.y = 1.68; cpuBody.add(head); face(head, .15);
+  const sleeve = new THREE.SphereGeometry(.1, 14, 10); for (const x of [-.22, .22]) { const o = new THREE.Mesh(sleeve, shirt); o.position.set(x, 1.36, 0); cpuBody.add(o); }
+  const bandM = new THREE.Mesh(new THREE.TorusGeometry(.147, .018, 8, 28), new THREE.MeshStandardMaterial({ color: 0xffffff })); bandM.rotation.x = Math.PI / 2; bandM.position.y = 1.735; cpuBody.add(bandM);
   const hair = new THREE.Mesh(new THREE.SphereGeometry(.155, 18, 10, 0, Math.PI * 2, 0, Math.PI * .5), new THREE.MeshStandardMaterial({ color: 0x3a2412 })); hair.position.y = 1.7; cpuBody.add(hair);
   for (const x of [-.1, .1]) { const l = new THREE.Mesh(new THREE.CapsuleGeometry(.08, .6, 4, 8), new THREE.MeshStandardMaterial({ color: 0x223 })); l.position.set(x, .45, 0); cpuBody.add(l); }
   cpuBody.traverse(o => { if (o.isMesh) o.castShadow = true; });
   cpuBody.position.z = -2.1; scene.add(cpuBody);
 }
 // ball
-const ballM = new THREE.Mesh(new THREE.SphereGeometry(.024, 20, 14), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x444444, roughness: .4 }));
+const ballM = new THREE.Mesh(new THREE.SphereGeometry(.024, 20, 14), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x777777, roughness: .4 }));
 ballM.castShadow = true; scene.add(ballM);
 const TRAIL = 10, trail = [];
 for (let i = 0; i < TRAIL; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(.02, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff6d0, transparent: true, opacity: .4 * (1 - i / TRAIL), depthWrite: false })); m.scale.setScalar(1 - i / TRAIL * .6); scene.add(m); trail.push(m); }
 const trailPts = [];
+// timing cue: a ring that closes in on the spot where you'll meet the ball. Swing as it turns green.
+const cue = new THREE.Mesh(new THREE.RingGeometry(.9, 1, 48), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, side: THREE.DoubleSide, depthTest: false })), cueIn = cue.clone();
+cueIn.material = cue.material.clone(); cueIn.scale.setScalar(.075); scene.add(cue, cueIn);
+const rings = new Rings(scene, 6);
+function updateCue(P) {
+  const c = P.contact, on = c && c.t < .75 && !P.sw;
+  if (!on) { cue.material.opacity = cueIn.material.opacity = 0; return; }
+  const early = c.t - IDEAL, good = Math.abs(early) < .07;
+  for (const m of [cue, cueIn]) { m.position.copy(c.p); m.quaternion.copy(camera.quaternion); m.material.color.set(good ? 0x7ef0a4 : 0xffffff); }
+  cue.scale.setScalar(.075 + Math.max(0, early) * .55); cue.material.opacity = clamp((.75 - c.t) * 4, 0, .9); cueIn.material.opacity = good ? .9 : .35;
+}
 const sparks = new Particles(scene, 200, true);
 
 const sfxP = {
@@ -203,9 +219,9 @@ export const Pong = {
   // ---- per frame ----
   updatePaddle(dt) {
     const P = this.pad, B = this.body, b = this.ball;
-    // the paddle turns with the phone (a bit damped, so it looks like a stroke rather than a twitch)
-    qRel.copy(inp.qsRaw).multiply(refInv);
-    _qn.identity().slerp(qRel, .65);
+    // the paddle is the phone: same rotation, 1:1, no damping
+    qRel.copy(inp.qRaw).multiply(refInv);
+    _qn.copy(qRel);
     P.q.copy(_qn).multiply(PAD_REST);
     // where will the ball meet you?
     this.contact = (this.state === 'rally' && b.live && b.last === 'cpu') ? predict(b, CONTACT_Z) : null;
@@ -257,6 +273,7 @@ export const Pong = {
     }
     else if (this.state === 'between') { this.t -= dt; if (this.t <= 0) this.startPoint(); }
     this.updatePaddle(dt);
+    updateCue(this); rings.update(dt); crowdM.update(dt, performance.now() / 1000);
     if (this.lateT > 0) { this.lateT -= dt; if (this.lateT <= 0 && this.state === 'rally' && this.ball.last === 'cpu') this.point('cpu', this.sw ? 'Too late' : 'Swing as it reaches you!'); }
     if (this.sw && this.sw.t > .7) this.sw = null;
     if (this.state === 'serve') {
@@ -352,6 +369,9 @@ export const Pong = {
     sfxP.paddle(spd); buzz(perfect ? 45 : 25);
     sparks.spawn(b.p, perfect ? 22 : 10, perfect ? ['#ffd84a', '#ffffff'] : ['#ffffff', '#ffd0d8'], 2.5, .02, -3, .3);
     if (perfect) this.perfects++;
+    fx.hit(.25 + power * .5 + (perfect ? .3 : 0), { dir: [clamp(tx, -1, 1), .3], stop: perfect ? .06 : .035 });
+    rings.spawn(b.p, { color: perfect ? 0xffd84a : 0xffffff, r: perfect ? .22 : .12, d: .25, quat: camera.quaternion }); if (perfect || power > .7) crowdM.excite(.4);
+    noise(.05, { f: 900, vol: .3 * (.5 + power) });
     this.msg = power > .8 && perfect ? 'Smash!' : perfect ? 'Perfect!' : e > .14 ? 'Early' : e < -.06 ? 'Late' : 'Good';
     if (spin > 0) this.msg += ' · topspin'; else if (spin < 0) this.msg += ' · slice';
     this.msgT = .8;
@@ -396,3 +416,4 @@ export const Pong = {
     if (this.state === 'over') results(this.won ? 'You win!' : 'CPU wins', [this.score[0] + ' – ' + this.score[1], this.won ? 'Table tennis champion' : 'Have another go'], this.isBest, '#d8233a');
   }
 };
+glow(Pong, { strength: 0.18, radius: .35, threshold: 1.1, vignette: 0.4, sat: 1.14 });

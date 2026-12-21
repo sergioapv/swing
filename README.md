@@ -79,3 +79,10 @@ Both the phone and the TV lobby show a status line (`Direct: … · Relay: …`)
 - **Aim slowly drifts sideways**: tap Recenter.
 - **Choppy 3D**: use a laptop or desktop browser with hardware acceleration on. Some smart-TV browsers are slow at WebGL.
 - **Vibration on hits** works on Android only.
+
+## Look and feel
+
+- `js/look.js`: sky with moving clouds, baked reflections, glow + grading, crowds, trees, grass, light beams, water ripples.
+- `fx` in `js/core.js`: impact freeze, camera kick and slow motion. It only slows the game's own time, never the phone tracking or the music.
+- Every held object (paddle, club, rod, stick, glove, whip handle) follows the phone 1:1, like the sabers. Only the archery sight and the whip's aim circle are steadied.
+- Slow TVs step down automatically: first no glow, then lower resolution with no shadows, reflections, beams or grass.

@@ -1,8 +1,8 @@
 // Saber Duel: your saber copies the phone 1:1. The enemy winds up a strike (a ghost arc shows its path):
 // put your blade across that path to block. A block staggers them: then hit their body. Five hits wins the round.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, AC, master, audio, renderer, quality, tone, noise } from './core.js?v=16';
-import { makeSaber, segSeg, Hum } from './saber.js?v=16';
+  store, clamp, lerp, rand, pick, D2R, AC, master, audio, renderer, quality, tone, noise } from './core.js?v=17';
+import { makeSaber, segSeg, Hum } from './saber.js?v=17';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';

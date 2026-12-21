@@ -32,7 +32,7 @@ let cur = null;           // current game/scene object
 export const games = {};  // filled by main.js
 function fitCamera(g) { if (g && g.camera) { g.camera.aspect = view.W / view.H; g.camera.updateProjectionMatrix(); } }
 function resize() {
-  view.DPR = Math.min(window.devicePixelRatio || 1, quality.high ? 1.75 : 1);
+  view.DPR = quality.min ? .7 : Math.min(window.devicePixelRatio || 1, quality.high ? 1.75 : 1);
   view.W = innerWidth; view.H = innerHeight;
   renderer.setPixelRatio(view.DPR);
   renderer.setSize(view.W, view.H, false);
@@ -49,8 +49,10 @@ let intro = null;
 export const inIntro = () => !!intro;
 export function go(g, ...args) {
   if (cur && cur.exit) cur.exit();
+  fx.reset(); fadeIn = 1;
   cur = g; pops.length = 0;
   fitCamera(g);
+  if (quality.min) lighten(g.scene);
   if (g.resize) g.resize();
   g.enter(...args);
   intro = g.howto ? { t: 0 } : null;
@@ -734,12 +736,20 @@ function wrapText(str, x, y, maxW, size, lh) {
 
 // ---------- adaptive quality ----------
 // If the device can't keep up, drop the expensive extras (bloom, high pixel ratio) so motion stays smooth.
+function lighten(scene) {          // for slow devices: no reflections, no shadows, no see-through light beams
+  if (scene.userData.light) return; scene.userData.light = true;
+  if (scene.environment) { scene.environment = null; scene.traverse(o => { if (o.isHemisphereLight) o.intensity *= 1.7; }); }
+  scene.traverse(o => { if (o.userData.fancy) o.visible = false; if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
+}
 function trackQuality(ms) {
   quality.avg = lerp(quality.avg, ms, .02);
   if (quality.high && quality.avg > 30) {
     quality.high = false; quality.avg = 16;
     view.DPR = 1; renderer.setPixelRatio(1); if (cur && cur.resize) cur.resize();
     toast('Lowered graphics quality to keep things smooth');
+  } else if (!quality.high && !quality.min && quality.avg > 30) {   // still slow (many TVs): fewer pixels, no shadows
+    quality.min = true; quality.avg = 16; view.DPR = .7; renderer.setPixelRatio(.7); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.enabled = false;
+    if (cur) lighten(cur.scene);
   }
 }
 
@@ -756,19 +766,47 @@ function drawRoster() {
   });
 }
 
+// ---------- impact feel ----------
+// fx.hit(strength, {dir:[x,y], stop}) : a few frames of freeze, a camera kick in a direction and a slight zoom punch.
+// The freeze only slows the game's own time (never the phone tracking or the music).
+export const fx = {
+  stopT: 0, slowT: 0, slowK: 1, k: 0, dx: 0, dy: 0, z: 0,
+  hit(s = 1, { dir = [0, -1], stop = .05 } = {}) { this.stopT = Math.max(this.stopT, stop * s); this.k = Math.max(this.k, s); this.dx = dir[0]; this.dy = dir[1]; this.z = Math.max(this.z, s); },
+  slow(t, k = .3) { this.slowT = t; this.slowK = k; },
+  scale(dt) { if (this.stopT > 0) { this.stopT -= dt; return dt * .04; } if (this.slowT > 0) { this.slowT -= dt; return dt * this.slowK; } return dt; },
+  reset() { this.stopT = this.slowT = this.k = this.z = 0; }
+};
+const _cp = new THREE.Vector3(), _cq = new THREE.Quaternion(), _kq = new THREE.Quaternion(), _ke = new THREE.Euler();
+function renderWithKick(g, dt, now) {
+  const cam = g.camera, on = (fx.k > .002 || fx.z > .002) && cam;
+  let fov;
+  if (on) {
+    _cp.copy(cam.position); _cq.copy(cam.quaternion); fov = cam.fov;
+    const j = Math.sin(now * .09) * .35;
+    cam.quaternion.multiply(_kq.setFromEuler(_ke.set((fx.dy + j * .4) * fx.k * .022, -(fx.dx + j) * fx.k * .022, -fx.dx * fx.k * .02)));
+    cam.fov = fov * (1 - fx.z * .035); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  }
+  if (g.render) g.render(); else renderer.render(g.scene, g.camera);
+  if (on) { cam.position.copy(_cp); cam.quaternion.copy(_cq); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }
+  fx.k *= Math.exp(-dt * 11); fx.z *= Math.exp(-dt * 9);
+}
+let fadeIn = 1;
+
 // ---------- main loop ----------
 let last = performance.now();
 function frame(now) {
+  requestAnimationFrame(frame);          // first, so one bad frame never freezes the game
   trackQuality(now - last);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   updateInput(dt);
   if (cur) {
-    if (!lobbyShown && !intro) { swingUpdate(now); cur.update(dt, now / 1000); }
+    if (!lobbyShown && !intro) { swingUpdate(now); cur.update(fx.scale(dt), now / 1000); }
     else if (cur.idle) cur.idle(dt, now / 1000);
     reelTrack();
     updatePops(dt);
-    if (cur.render) cur.render(); else renderer.render(cur.scene, cur.camera);
+    renderWithKick(cur, dt, now);
     ctx.clearRect(0, 0, view.W, view.H);
+    if (fadeIn > 0) { ctx.fillStyle = `rgba(8,10,26,${fadeIn})`; ctx.fillRect(0, 0, view.W, view.H); fadeIn -= dt * 3; }
     if (!lobbyShown && intro) { intro.t += dt; drawIntro(cur.howto, intro.t); }
     else if (!lobbyShown) {
       cur.draw2d(now / 1000); drawPops();
@@ -786,7 +824,6 @@ function frame(now) {
     if (errs.length) errs.slice(-3).forEach((m, i) => text('Error: ' + m, 14, view.H - 16 - i * 20, 14, '#ff8c8c', 'left', 600, 4));
     if (toastT > 0) { toastT -= dt; ctx.globalAlpha = clamp(toastT, 0, 1); text(toastMsg, view.W / 2, view.H * .965, view.H * .03, '#7ef0a4', 'center', 700, 6); ctx.globalAlpha = 1; }
   }
-  requestAnimationFrame(frame);
 }
 setInterval(() => { if ((lobbyShown || (cur && cur.id === 'menu')) && window.swingCheckUpdate) window.swingCheckUpdate(); }, 60000);
 export function start(first) {

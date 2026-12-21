@@ -1,17 +1,15 @@
 // Whip: 3D desert shooting gallery. Aim with the circle, flick to crack. 60 seconds.
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, hudBox, results, toScreen, pop, Particles, canvasTex, store, clamp, lerp, rand, pick } from './core.js?v=16';
+import { THREE, view, ctx, inp, sfx, buzz, go, games, text, hudBox, results, toScreen, pop, Particles, canvasTex, store, clamp, lerp, rand, pick, tone, noise, fx } from './core.js?v=17';
+import { glow, reflections, sky, motes, Rings } from './look.js?v=17';
 
 const scene = new THREE.Scene();
-scene.background = canvasTex(4, 256, (c, w, h) => {
-  const g = c.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#1f2f6e'); g.addColorStop(.45, '#c8566a'); g.addColorStop(.7, '#f39a5c'); g.addColorStop(1, '#ffd08a');
-  c.fillStyle = g; c.fillRect(0, 0, w, h);
-});
-scene.fog = new THREE.Fog(0xf0a074, 30, 160);
+scene.fog = new THREE.Fog(0xf09a68, 35, 210);
+sky(scene, { top: 0x23306e, mid: 0xd0607a, low: 0xffb264, sun: 0xffc070, sunDir: [-.18, .1, -.98], clouds: .5, cloudCol: 0xffa58c, sunSize: 7 });
+reflections(scene, { top: 0x4a4a8c, mid: 0xffa070, ground: 0xb8683a, lamp: 0xffd0a0, lampPower: 3, intensity: .5 });
 const camera = new THREE.PerspectiveCamera(55, view.W / view.H, .05, 500);
 camera.position.set(0, 1.6, 1.2);
 camera.lookAt(0, 1.35, -8);
-scene.add(new THREE.HemisphereLight(0xffd6b0, 0x7a4022, 1.05));
+scene.add(new THREE.HemisphereLight(0xffd6b0, 0x7a4022, .7));
 const sunL = new THREE.DirectionalLight(0xffb070, 1.8); sunL.position.set(-25, 14, -30); scene.add(sunL);
 const fill = new THREE.DirectionalLight(0x8fa8ff, .5); fill.position.set(10, 8, 10); scene.add(fill);
 
@@ -23,8 +21,6 @@ const sandTex = canvasTex(256, 256, (c, w, h) => {
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ map: sandTex, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.position.z = -100; scene.add(ground);
 // sun + mesas
-const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(14, 48), new THREE.MeshBasicMaterial({ color: 0xffe9a8, fog: false }));
-sunDisc.position.set(-40, 18, -230); scene.add(sunDisc);
 const mesaMat = new THREE.MeshStandardMaterial({ color: 0xa8483a, roughness: 1, flatShading: true });
 for (const [x, z, r, h] of [[30, -110, 16, 22], [55, -140, 12, 30], [-60, -150, 20, 18], [-20, -170, 10, 26], [90, -120, 9, 14], [-95, -110, 14, 20]]) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r * .8, r * 1.15, h, 7), mesaMat); m.position.set(x, h / 2, z); scene.add(m);
@@ -65,7 +61,11 @@ const plateMat = new THREE.MeshStandardMaterial({ color: 0xf28a1d, roughness: .6
 const stringMat = new THREE.LineBasicMaterial({ color: 0x2a1a10 });
 
 const shards = new Particles(scene, 600, false);
-const sparks = new Particles(scene, 200, true);
+const sparks = new Particles(scene, 200, true), rings = new Rings(scene, 6);
+motes(scene, 140, [-8, 8, .1, 3.5, -14, 0], { size: .03, opacity: .5, color: 0xffd8a0 });
+// tumbleweed: a rolling ball of twigs, worth 50
+const weedMat = new THREE.MeshStandardMaterial({ color: 0xb98a4a, roughness: 1 });
+function makeWeed() { const g = new THREE.Group(); for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(new THREE.TorusGeometry(rand(.22, .36), .009, 4, 14, rand(3, 5.5)), weedMat); m.rotation.set(rand(0, 6), rand(0, 6), rand(0, 6)); g.add(m); } scene.add(g); return g; }
 
 // ---------- whip ----------
 const N = 30, SEG = .28;
@@ -96,7 +96,7 @@ export const Whip = {
     const tx = inp.mode === 'mouse' ? inp.x : view.W / 2 + inp.sayaw * k;
     const ty = inp.mode === 'mouse' ? inp.y : view.H / 2 - (inp.sapitch - inp.pitch0) * k;
     const still = clamp(1 - inp.angSpeed / 300, 0, 1);
-    const a = 1 - Math.exp(-dt * lerp(16, 7, still));
+    const a = 1 - Math.exp(-dt * lerp(24, 12, still));
     this.ax = clamp(lerp(this.ax || view.W / 2, tx, a), 10, view.W - 10);
     this.ay = clamp(lerp(this.ay || view.H / 2, ty, a), 10, view.H - 10);
     const now = performance.now();
@@ -111,14 +111,15 @@ export const Whip = {
       'Hold the phone like a whip handle: grip the bottom, screen up, top edge pointing at the TV.',
       'The circle shows where you’re aiming. Point it at a bottle, can or flying plate.',
       'Flick your wrist sharply to crack the whip at the circle.',
-      '60 seconds. Bottles 10, cans 20, plates 30.'
+      '60 seconds. Bottles 10, cans 20, plates 30, tumbleweeds 50. Hit 4 in a row for x2, 8 for x3.'
     ]
   },
   enter() {
     for (const s of this.slots || []) if (s.mesh) scene.remove(s.mesh);
     for (const c of this.cans || []) scene.remove(c.mesh);
     for (const p of this.plates || []) scene.remove(p.mesh);
-    Object.assign(this, { score: 0, time: 60, state: 'count', t: 3.4, cracks: 0, hits: 0, crack: null, cool: 0, cans: [], plates: [], canIn: 1.5, plateIn: 4, flash: null });
+    for (const w of this.weeds || []) scene.remove(w.mesh);
+    Object.assign(this, { score: 0, time: 60, state: 'count', t: 3.4, cracks: 0, hits: 0, crack: null, cool: 0, cans: [], plates: [], weeds: [], weedIn: 8, streak: 0, best: 0, canIn: 1.5, plateIn: 4, flash: null });
     this.slots = [];
     for (let i = 0; i < 7; i++) this.slots.push({ x: -3.6 + i * 1.2, mesh: null, wait: rand(0, .5) });
     shards.clear(); sparks.clear();
@@ -133,11 +134,13 @@ export const Whip = {
     this.crack = { t: 0, sx, sy, at: aimPoint(new THREE.Vector3(), sx, sy), hit: false };
     this.cool = .38; sfx.swoosh();
   },
+  mult() { return this.streak >= 8 ? 3 : this.streak >= 4 ? 2 : 1; },
   targets() {
     const list = [];
     for (const s of this.slots) if (s.mesh) list.push({ kind: 'bottle', ref: s, pos: s.mesh.position.clone().setY(RAIL_Y + .3) });
     for (const c of this.cans) if (!c.dead) list.push({ kind: 'can', ref: c, pos: c.mesh.position.clone() });
     for (const p of this.plates) if (!p.dead) list.push({ kind: 'plate', ref: p, pos: p.mesh.position.clone() });
+    for (const w of this.weeds) if (!w.dead) list.push({ kind: 'weed', ref: w, pos: w.mesh.position.clone() });
     return list;
   },
   resolve(c) {
@@ -145,27 +148,32 @@ export const Whip = {
     this.flash = { x: c.sx, y: c.sy, t: .18 };
     sparks.spawn(c.at, 10, ['#fff6d0', '#ffd08a'], 2.5, .03, 0, .3);
     if (this.state !== 'play') return;
-    const R = view.H * .075; let got = 0;
+    rings.spawn(c.at, { color: 0xfff0c0, r: .9, d: .22, quat: camera.quaternion });
+    const mult = this.mult(), R = view.H * .075; let got = 0; const say = (n, s, col, sz) => { this.score += n * mult; pop(s.x, s.y - 50, '+' + n * mult, col, sz); };
     for (const tg of this.targets()) {
       const s = toScreen(tg.pos, camera);
       const r = R + (tg.kind === 'plate' ? 10 : 0);
       if (s.behind || Math.hypot(s.x - c.sx, s.y - c.sy) > r) continue;
       got++;
       if (tg.kind === 'bottle') {
-        this.score += 10; pop(s.x, s.y - 50, '+10');
+        say(10, s);
         shards.spawn(tg.pos, 28, ['#7fd18b', '#b9f0c2', '#3f8f4a', '#ffffff'], 3.5, .04, -9.8, 1.4); sfx.glass();
         scene.remove(tg.ref.mesh); tg.ref.mesh = null; tg.ref.wait = rand(.8, 1.8);
       } else if (tg.kind === 'can') {
-        this.score += 20; pop(s.x, s.y - 50, '+20', '#ffd84a');
+        say(20, s, '#ffd84a');
         tg.ref.dead = true; tg.ref.v = new THREE.Vector3(rand(-2, 2), 4.5, -rand(1, 3)); tg.ref.w = rand(-14, 14); sfx.tin();
         scene.remove(tg.ref.line);
+      } else if (tg.kind === 'weed') {
+        say(50, s, '#ffe27a', 58); tg.ref.dead = true; scene.remove(tg.ref.mesh); shards.spawn(tg.pos, 40, ['#b98a4a', '#8a6230', '#e0b878'], 4, .035, -5, 1.2); noise(.3, { f: 1800, q: .6, vol: .5 });
       } else {
-        this.score += 30; pop(s.x, s.y - 50, '+30', '#ff9d8a', 52);
+        say(30, s, '#ff9d8a', 52);
         tg.ref.dead = true; scene.remove(tg.ref.mesh);
         shards.spawn(tg.pos, 30, ['#f28a1d', '#ffb347', '#8b4a1a'], 4, .05, -9.8, 1.4); sfx.glass();
       }
     }
-    if (got) { this.hits++; if (got > 1) pop(c.sx, c.sy + 60, 'Double!', '#7ef0a4', 50); }
+    if (got) { const before = this.mult(); this.hits++; this.streak++; this.best = Math.max(this.best, this.streak); if (this.mult() > before) { pop(view.W / 2, view.H * .3, 'x' + this.mult() + ' streak!', '#7ef0a4', 64); tone(1200, .12, { vol: .2 }); tone(1600, .15, { vol: .2, delay: .1 }); }
+      fx.hit(.6 + got * .2, { dir: [clamp((c.sx - view.W / 2) / view.W * 2, -1, 1), .4], stop: .055 }); buzz(60); if (got > 1) pop(c.sx, c.sy + 60, 'Double!', '#7ef0a4', 50); }
+    else { this.streak = 0; fx.hit(.2, { stop: 0 }); }
   },
   update(dt) {
     this.updateAim(dt);
@@ -207,7 +215,9 @@ export const Whip = {
       p.v.y -= 9.8 * dt; p.mesh.position.addScaledVector(p.v, dt); p.mesh.rotation.y += 12 * dt; p.mesh.rotation.z = .25;
       if (p.dead || p.mesh.position.y < -.5) { scene.remove(p.mesh); this.plates.splice(i, 1); }
     }
-    shards.update(dt, .02); sparks.update(dt);
+    if (this.state === 'play' && (this.weedIn -= dt) <= 0) { this.weedIn = rand(7, 12); const dir = Math.random() < .5 ? 1 : -1, mesh = makeWeed(); mesh.position.set(-dir * 9, .35, rand(-6, -4.5)); this.weeds.push({ mesh, vx: dir * rand(2.6, 3.8), t: 0 }); }
+    for (let i = this.weeds.length - 1; i >= 0; i--) { const w = this.weeds[i]; w.t += dt; w.mesh.position.x += w.vx * dt; w.mesh.position.y = .35 + Math.abs(Math.sin(w.t * 3.2)) * .35; w.mesh.rotation.z -= w.vx * dt * 2.6; if (w.dead || Math.abs(w.mesh.position.x) > 9.5) { scene.remove(w.mesh); this.weeds.splice(i, 1); } }
+    rings.update(dt); shards.update(dt, .02); sparks.update(dt);
     if (this.flash) { this.flash.t -= dt; if (this.flash.t <= 0) this.flash = null; }
     this.ropeStep(dt);
   },
@@ -217,7 +227,7 @@ export const Whip = {
     _dir.subVectors(aim, HAND).normalize();
     // handle points along the aim, tilted up a little
     // the handle is the phone: same orientation (its top edge is the whip's direction)
-    const hd = new THREE.Vector3(0, 0, -1).applyQuaternion(inp.qs);
+    const hd = new THREE.Vector3(0, 0, -1).applyQuaternion(inp.q);
     handle.position.copy(HAND); handle.quaternion.setFromUnitVectors(UP, hd);
     const tipH = HAND.clone().addScaledVector(hd, .34);
     rope[0].p.copy(tipH); rope[0].o.copy(tipH);
@@ -275,10 +285,12 @@ export const Whip = {
     ctx.beginPath(); ctx.moveTo(this.ax - R * .4, this.ay); ctx.lineTo(this.ax + R * .4, this.ay); ctx.moveTo(this.ax, this.ay - R * .4); ctx.lineTo(this.ax, this.ay + R * .4); ctx.stroke();
     hudBox(W * .04, H * .06, 'Score', String(this.score));
     hudBox(W * .96, H * .06, 'Time', String(Math.ceil(this.time)), 'right');
+    if (this.streak > 1) text(this.streak + ' in a row' + (this.mult() > 1 ? ' · x' + this.mult() : ''), W / 2, H * .08, H * .04, '#7ef0a4', 'center', 800, 8);
     if (this.state === 'count') {
       const t = this.t - .4; text(t > 0 ? String(Math.ceil(t)) : 'GO!', W / 2, H * .42, H * .22, '#ffd84a', 'center', 800, 14);
       text('Aim with the circle, flick your wrist to crack', W / 2, H * .62, H * .04, '#fff', 'center', 700, 8);
     }
-    if (this.state === 'over') results('Time!', [this.score + ' points', this.hits + ' of ' + this.cracks + ' cracks hit'], this.isBest, '#e0901f');
+    if (this.state === 'over') results('Time!', [this.score + ' points', this.hits + ' of ' + this.cracks + ' cracks hit · best streak ' + this.best], this.isBest, '#e0901f');
   }
 };
+glow(Whip, { strength: 0.16, radius: .35, threshold: 1.2, vignette: 0.32, sat: 1.14 });

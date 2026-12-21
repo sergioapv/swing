@@ -1,7 +1,8 @@
 // Golf: the phone is the club. Address the ball (phone pointing at the floor, hold still), then swing across your
 // body from right to left while facing the TV. Clubhead speed = distance, path = direction, face twist = curve.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=16';
+  store, clamp, lerp, rand, pick, D2R, tone, noise, fx } from './core.js?v=17';
+import { glow, reflections, sky, grass, trees, motes, rippleNormals, Rings, dot } from './look.js?v=17';
 
 const CLUBS = [
   { name: 'Driver', loft: 13, k: 4.3, max: 66 },
@@ -35,11 +36,12 @@ const SURF = {
 
 // ---------- scene ----------
 const scene = new THREE.Scene();
-scene.background = canvasTex(4, 256, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#4f9be0'); g.addColorStop(.7, '#bfe3f7'); g.addColorStop(1, '#e8f4d8'); c.fillStyle = g; c.fillRect(0, 0, w, h); });
-scene.fog = new THREE.Fog(0xcfe6f2, 80, 420);
+scene.fog = new THREE.Fog(0xbcd8ea, 90, 430);
+sky(scene, { top: 0x2467b8, mid: 0x79b4e4, low: 0xdcebf0, sunDir: [-.45, .55, -.7], clouds: .52 });
+reflections(scene, { top: 0x4f94d8, mid: 0xcfe4f0, ground: 0x4a7a34, lampPower: 3, intensity: .45 });
 const camera = new THREE.PerspectiveCamera(55, view.W / view.H, .05, 1000);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x4a7a3a, 1.05));
-const sun = new THREE.DirectionalLight(0xfff2d8, 1.5); sun.position.set(-30, 50, 20); sun.castShadow = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x4a7a3a, .6));
+const sun = new THREE.DirectionalLight(0xffe9c4, 2.1); sun.position.set(-30, 50, 20); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 150 }); sun.shadow.bias = -.0005;
 scene.add(sun, sun.target);
 const world = new THREE.Group(); scene.add(world);     // the hole (rebuilt per hole)
@@ -62,6 +64,19 @@ const head = new THREE.Mesh(new THREE.BoxGeometry(.1, .05, .06), new THREE.MeshS
 const aimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: .4, gapSize: .3, transparent: true, opacity: .8 }));
 scene.add(aimLine);
 const dust = new Particles(scene, 300, false);
+const rings = new Rings(scene, 5);
+motes(scene, 60, [-6, 6, .3, 3, -10, 4], { size: .03, opacity: .5, color: 0xfff6d8 });
+// glowing tracer behind the ball
+const TR_N = 260, tracer = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ map: dot(), color: 0xffe890, size: .34, transparent: true, opacity: .75, depthWrite: false, blending: THREE.AdditiveBlending }));
+tracer.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TR_N * 3), 3)); tracer.frustumCulled = false; tracer.geometry.setDrawRange(0, 0); scene.add(tracer);
+let trN = 0; const trLast = new THREE.Vector3();
+function trace(p, reset) {
+  if (reset) { trN = 0; trLast.copy(p); }
+  const d = trLast.distanceTo(p); if (d < .35 && !reset) return;
+  const k = Math.min(12, Math.ceil(d / .5));
+  for (let i = 1; i <= k && trN < TR_N; i++) tracer.geometry.attributes.position.setXYZ(trN++, lerp(trLast.x, p.x, i / k), lerp(trLast.y, p.y, i / k) + .07, lerp(trLast.z, p.z, i / k));
+  trLast.copy(p); tracer.geometry.attributes.position.needsUpdate = true; tracer.geometry.setDrawRange(0, trN);
+}
 
 function paintHole(h) {
   while (world.children.length) world.remove(world.children[0]);
@@ -85,20 +100,17 @@ function paintHole(h) {
   g.rotation.x = -Math.PI / 2; g.position.set((X0 + X1) / 2, 0, (Z0 + Z1) / 2); g.receiveShadow = true; world.add(g);
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.MeshStandardMaterial({ color: 0x4a8232, roughness: 1 }));
   outer.rotation.x = -Math.PI / 2; outer.position.set(0, -.02, -120); world.add(outer);
-  for (const wv of h.water) { const m = new THREE.Mesh(new THREE.CircleGeometry(wv[2], 40), new THREE.MeshStandardMaterial({ color: 0x3a8fe0, roughness: .1, metalness: .3, transparent: true, opacity: .85 })); m.rotation.x = -Math.PI / 2; m.position.set(wv[0], .02, wv[1]); world.add(m); }
+  for (const wv of h.water) { const m = new THREE.Mesh(new THREE.CircleGeometry(wv[2], 40), new THREE.MeshStandardMaterial({ color: 0x1f5f96, roughness: .08, metalness: .55, normalMap: rippleNormals(), normalScale: new THREE.Vector2(.35, .35), envMapIntensity: 2 })); m.rotation.x = -Math.PI / 2; m.position.set(wv[0], .02, wv[1]); world.add(m); }
   // flag
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, 2.3, 8), new THREE.MeshStandardMaterial({ color: 0xffffff })); pole.position.set(h.pin[0], 1.15, h.pin[1]); pole.castShadow = true; world.add(pole);
   const flag = new THREE.Mesh(new THREE.PlaneGeometry(.6, .4), new THREE.MeshStandardMaterial({ color: 0xe8302a, side: THREE.DoubleSide })); flag.position.set(h.pin[0] + .3, 2.08, h.pin[1]); world.add(flag);
   const cup = new THREE.Mesh(new THREE.CircleGeometry(.11, 20), new THREE.MeshBasicMaterial({ color: 0x111111 })); cup.rotation.x = -Math.PI / 2; cup.position.set(h.pin[0], .012, h.pin[1]); world.add(cup);
-  // trees along the sides
-  const leaf = new THREE.MeshStandardMaterial({ color: 0x2f6a34, flatShading: true }), trunk = new THREE.MeshStandardMaterial({ color: 0x5a3b22 });
-  for (let i = 0; i < 70; i++) {
-    const z = -rand(0, 270), x = (i % 2 ? 1 : -1) * rand(32, 80);
-    if (surface(h, x, z) !== 'rough') continue;
-    const s = rand(.8, 1.4);
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(.2 * s, .3 * s, 3 * s, 6), trunk); t.position.set(x, 1.5 * s, z); world.add(t);
-    const c2 = new THREE.Mesh(new THREE.SphereGeometry(2.4 * s, 8, 6), leaf); c2.position.set(x, 4.2 * s, z); c2.castShadow = true; world.add(c2);
-  }
+  // trees along the sides, grass in the rough and a short cut around the tee
+  const spots = [];
+  for (let i = 0; i < 90; i++) { const z = -rand(0, 270), x = (i % 2 ? 1 : -1) * rand(30, 80); if (surface(h, x, z) === 'rough') spots.push([x, z, rand(.9, 1.7)]); }
+  trees(world, spots);
+  grass(world, 2600, () => { const x = rand(-24, 24), z = rand(-45, 7), s = surface(h, x, z); return s === 'rough' ? [x, z] : null; }, { h: .32, a: 0x3a7228, b: 0x86b84a });
+  grass(world, 1500, () => { const x = rand(-9, 9), z = rand(-14, 6); return Math.hypot(x, z) < 1.2 || surface(h, x, z) !== 'fairway' ? null : [x, z]; }, { h: .07, a: 0x5aa03a, b: 0x8fd05a });
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -162,7 +174,8 @@ export const Golf = {
     this.msgT -= dt;
     const b = this.ball, c = CLUBS[this.club];
     qAim.setFromAxisAngle(UP, -this.aim);
-    this.pivot = b.p.clone().add(new THREE.Vector3(-.45, .9, 0).applyQuaternion(qAim));
+    this.swT = Math.max(0, (this.swT || 0) - dt);
+    this.pivot = (this.swT > 0 ? b.last : b.p).clone().add(new THREE.Vector3(-.45, .9, 0).applyQuaternion(qAim));
     if (this.state === 'address') {
       // aim + club with the thumbstick
       this.aim += inp.jx * .7 * dt;
@@ -176,7 +189,7 @@ export const Golf = {
       if (!this.ready && this.still > .45) { refInv.copy(inp.qsRaw).invert(); this.setTh0(); this.ready = true; this.hist = []; tone(990, .08, { type: 'square', vol: .06 }); }
       if (this.ready && down && inp.speed < 30 && this.still > 1.4 && !this.backSide) { refInv.copy(inp.qsRaw).invert(); this.setTh0(); this.still = .5; }   // re-address if you settle again
       if (this.ready) {
-        const ch = this.clubAt(inp.qsRaw, new THREE.Vector3());
+        const ch = this.clubAt(inp.qRaw, new THREE.Vector3());      // the club is the phone, 1:1
         // the swing is a pendulum in front of you: track the club's angle from straight down (left/right of you).
         // Back-swing to one side, then come back through the address point: that's the strike.
         const dir = _w.set(0, 0, -1).applyQuaternion(inp.q);
@@ -201,14 +214,15 @@ export const Golf = {
         this.relPrev = rel;
         this.drawClub(ch);
       } else this.drawClub(this.pivot.clone().add(new THREE.Vector3(.45, -.9, 0).applyQuaternion(qAim)));
-    } else this.drawClub(this.pivot.clone().add(new THREE.Vector3(-.6, .1, .3).applyQuaternion(qAim)));
-    if (this.state === 'flight' || this.state === 'roll') this.simulate(dt);
+    } else this.drawClub(inp.mode === 'mouse' ? this.pivot.clone().add(new THREE.Vector3(.35, .55, -.75).multiplyScalar(1 - this.swT * .6).applyQuaternion(qAim)) : this.clubAt(inp.qRaw, new THREE.Vector3()));   // follow-through
+    if (this.state === 'flight' || this.state === 'roll') { this.simulate(dt); if (this.state === 'flight') trace(b.p); }
+    tracer.material.opacity = this.state === 'address' ? 0 : .75; rings.update(dt);
     if (this.state === 'rest') { this.t -= dt; if (this.t <= 0) this.afterShot(); }
     // visuals
     ballM.position.copy(b.p).add(new THREE.Vector3(0, .07, 0));
     ballShadow.position.set(b.p.x, .015, b.p.z); ballShadow.visible = b.p.y > .05;
-    golfer.position.copy(b.p).add(new THREE.Vector3(-.75, 0, 0).applyQuaternion(qAim)); golfer.quaternion.copy(qAim);
-    golfer.visible = this.state === 'address';
+    golfer.position.copy(this.swT > 0 ? b.last : b.p).add(new THREE.Vector3(-.75, 0, 0).applyQuaternion(qAim)); golfer.quaternion.copy(qAim);
+    golfer.visible = this.state === 'address' || this.swT > 0;
     dust.update(dt, .02);
     // aim line on putts and short shots
     aimLine.visible = this.state === 'address';
@@ -224,8 +238,8 @@ export const Golf = {
     const mid = p.clone().add(ch).multiplyScalar(.5);
     shaft.position.copy(mid); shaft.scale.y = p.distanceTo(ch); shaft.quaternion.setFromUnitVectors(UP, ch.clone().sub(p).normalize());
     head.position.copy(ch); head.quaternion.copy(shaft.quaternion);
-    shaft.visible = head.visible = armL.visible = armR.visible = this.state === 'address';
-    const sh = this.ball.p.clone().add(new THREE.Vector3(-.62, 1.35, 0).applyQuaternion(qAim));
+    shaft.visible = head.visible = armL.visible = armR.visible = this.state === 'address' || this.swT > 0;
+    const sh = (this.swT > 0 ? this.ball.last : this.ball.p).clone().add(new THREE.Vector3(-.62, 1.35, 0).applyQuaternion(qAim));
     for (const [arm, off] of [[armL, .1], [armR, -.1]]) {
       const s = sh.clone().add(new THREE.Vector3(0, 0, off).applyQuaternion(qAim));
       arm.position.copy(s).add(p).multiplyScalar(.5); arm.scale.y = s.distanceTo(p) / .6;
@@ -235,7 +249,7 @@ export const Golf = {
   launch(speed, pathAng, curve) {
     const c = CLUBS[this.club], b = this.ball;
     this.strokes[this.hole]++;
-    b.last.copy(b.p);
+    b.last.copy(b.p); this.swT = this.club === 3 ? .35 : .6; trace(b.p, true);
     const dir = new THREE.Vector3(Math.sin(pathAng), 0, -Math.cos(pathAng)).applyQuaternion(qAim);
     if (this.club === 3) { b.v.copy(dir).multiplyScalar(speed); this.state = 'roll'; b.spin = 0; }
     else {
@@ -245,6 +259,8 @@ export const Golf = {
     }
     const strength = speed / c.max;
     tone(this.club === 3 ? 900 : 380, .06, { vol: .5, f2: 200 }); noise(.05, { f: 3000, vol: .4 }); buzz(30 + strength * 40);
+    if (this.club !== 3) { fx.hit(.35 + strength * .75, { dir: [.3, .4], stop: .045 + strength * .04 }); tone(1500, .05, { vol: .25 * strength, f2: 700 }); noise(.3, { f: 500, f2: 2200, q: 1, vol: .3 * strength });
+      rings.spawn(b.p.clone().setY(.1), { color: 0xfff0b0, r: .5 + strength * .6, d: .3, flat: true }); dust.spawn(b.p, 10 + strength * 18, ['#5f9a3a', '#86b84e', '#6a4a2a'], 2.2 + strength * 2, .035, -9, .8); }
     this.shotStart = b.p.clone();
     this.msg = speed < 1 ? '' : (strength > .92 ? 'Crushed it!' : strength > .7 ? 'Nice strike' : this.club === 3 ? '' : 'Soft one'); this.msgT = 1.2;
   },
@@ -317,7 +333,9 @@ export const Golf = {
   updateCamera(dt) {
     const b = this.ball;
     let pos, look;
-    if (this.state === 'address' || this.state === 'over') {
+    if (this.swT > .15 && this.state !== 'address') {          // stay and watch the strike, then chase the ball
+      pos = b.last.clone().add(new THREE.Vector3(.5, this.club === 3 ? 1.3 : 1.75, this.club === 3 ? 2.6 : 4.3).applyQuaternion(qAim)); look = b.p.clone();
+    } else if (this.state === 'address' || this.state === 'over') {
       const putt = this.club === 3;
       pos = b.p.clone().add(new THREE.Vector3(.2, putt ? 1.3 : 1.75, putt ? 2.6 : 4.3).applyQuaternion(qAim));
       look = b.p.clone().add(new THREE.Vector3(0, putt ? 0 : .6, putt ? -6 : -14).applyQuaternion(qAim));
@@ -354,3 +372,4 @@ export const Golf = {
     }
   }
 };
+glow(Golf, { strength: 0.08, radius: .35, threshold: 1.4, vignette: 0.25, sat: 1.14 });

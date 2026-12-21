@@ -1,22 +1,24 @@
 // Archery: the phone is your sight. Hold A to draw, aim by pointing, release A to shoot.
 // Arrows fly with gravity and wind. 3 ends × 5 arrows at 15, 25 and 35 m (the last one moves), plus balloons.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=16';
+  store, clamp, lerp, rand, pick, D2R, tone, noise, fx } from './core.js?v=17';
+import { glow, reflections, sky, grass, trees, motes, Rings } from './look.js?v=17';
 
 const scene = new THREE.Scene();
-scene.background = canvasTex(4, 256, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5aa8e8'); g.addColorStop(.6, '#bfe0f5'); g.addColorStop(1, '#f6e2b8'); c.fillStyle = g; c.fillRect(0, 0, w, h); });
-scene.fog = new THREE.Fog(0xcfe3ef, 40, 160);
+scene.fog = new THREE.Fog(0xe6d2b4, 45, 175);
+sky(scene, { top: 0x2f6fb4, mid: 0x9cc4dc, low: 0xf6dcae, sun: 0xffdf9a, sunDir: [-.5, .28, -.8], clouds: .5, cloudCol: 0xfff2e2, sunSize: 1.6 });
+reflections(scene, { top: 0x5a94c8, mid: 0xf0dcb8, ground: 0x4a6a2a, lamp: 0xffe2b0, lampPower: 3, intensity: .45 });
 const camera = new THREE.PerspectiveCamera(50, view.W / view.H, .05, 400);
 const EYE = new THREE.Vector3(0, 1.6, 0);
 camera.position.copy(EYE); camera.lookAt(0, 1.4, -30);
 const CAM_Q = camera.quaternion.clone();
-scene.add(new THREE.HemisphereLight(0xfff2dc, 0x4a6a2a, 1.1));
-const sun = new THREE.DirectionalLight(0xfff0d0, 1.6); sun.position.set(-20, 30, 10); sun.castShadow = true;
+scene.add(new THREE.HemisphereLight(0xfff2dc, 0x4a6a2a, .6));
+const sun = new THREE.DirectionalLight(0xffdca8, 2.3); sun.position.set(-20, 30, 10); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 10, bottom: -50, near: 1, far: 100 });
 sun.target.position.set(0, 0, -25); scene.add(sun, sun.target);
 
-const grass = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#5f9a3c'; c.fillRect(0, 0, w, h); for (let i = 0; i < 3000; i++) { c.fillStyle = Math.random() < .5 ? 'rgba(40,90,30,.35)' : 'rgba(150,200,90,.3)'; c.fillRect(Math.random() * w, Math.random() * h, 1.5, 3); } }, [60, 60]);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ map: grass, roughness: 1 }));
+const turf = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#5f9a3c'; c.fillRect(0, 0, w, h); for (let i = 0; i < 3000; i++) { c.fillStyle = Math.random() < .5 ? 'rgba(40,90,30,.35)' : 'rgba(150,200,90,.3)'; c.fillRect(Math.random() * w, Math.random() * h, 1.5, 3); } }, [60, 60]);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ map: turf, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.position.z = -60; ground.receiveShadow = true; scene.add(ground);
 // shooting line + lane markers
 const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -26,11 +28,13 @@ for (const d of [15, 25, 35]) {
   const s = new THREE.Mesh(new THREE.PlaneGeometry(.8, .4), new THREE.MeshBasicMaterial({ map: sign })); s.position.set(-3.2, .5, -d); scene.add(s);
 }
 // trees + hills
-const leaf = new THREE.MeshStandardMaterial({ color: 0x2f6a34, roughness: .9, flatShading: true }), trunk = new THREE.MeshStandardMaterial({ color: 0x5a3b22 });
-for (let i = 0; i < 46; i++) {
-  const side = i % 2 ? 1 : -1, x = side * rand(7, 30), z = -rand(5, 95), h = rand(5, 11);
-  const t = new THREE.Mesh(new THREE.CylinderGeometry(.18, .25, h * .35, 6), trunk); t.position.set(x, h * .17, z); scene.add(t);
-  const c = new THREE.Mesh(new THREE.ConeGeometry(h * .28, h * .8, 7), leaf); c.position.set(x, h * .55, z); c.castShadow = true; scene.add(c);
+{
+  const spots = [];
+  for (let i = 0; i < 54; i++) spots.push([(i % 2 ? 1 : -1) * rand(7.5, 32), -rand(6, 100), rand(.8, 1.7)]);
+  trees(scene, spots, { leaf: [0x4a7a2c, 0xc88a34] });
+  const inLane = (x, z) => Math.abs(x) < 2.2 && z < 0;
+  grass(scene, 4200, () => { const x = rand(-16, 16), z = rand(-44, -1); return inLane(x, z) ? null : [x, z]; }, { h: .34, a: 0x4a7a2a, b: 0xb8b850 });
+  motes(scene, 120, [-6, 6, .3, 4, -18, -1], { size: .03, opacity: .6, color: 0xffeebb });
 }
 const hill = new THREE.MeshStandardMaterial({ color: 0x6f9a5a, roughness: 1, flatShading: true });
 for (const [x, z, r] of [[-40, -150, 40], [30, -170, 55], [90, -140, 40], [-100, -130, 45]]) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), hill); m.position.set(x, -r * .35, z); scene.add(m); }
@@ -87,6 +91,7 @@ function makeArrow() {
   return g;
 }
 const nocked = makeArrow(); bow.add(nocked);
+const rings = new Rings(scene, 5), straw = new Particles(scene, 200, false);
 // balloons
 const balloonGeo = new THREE.SphereGeometry(.22, 16, 12); balloonGeo.scale(1, 1.2, 1);
 
@@ -162,7 +167,7 @@ export const Archery = {
     const p = EYE.clone().addScaledVector(dir, .6).add(new THREE.Vector3(0, -.08, 0));
     this.arrows.push({ obj, p, v: dir.multiplyScalar(speed), live: true, t: 0 });
     this.shot++; this.draw = 0;
-    tone(180, .12, { type: 'triangle', vol: .3, f2: 90 }); noise(.08, { f: 2500, vol: .3 }); buzz(25);
+    fx.hit(.4, { dir: [0, .5], stop: 0 }); noise(.25, { f: 900, f2: 3200, q: 2, vol: .22 }); tone(180, .12, { type: 'triangle', vol: .3, f2: 90 }); noise(.08, { f: 2500, vol: .3 }); buzz(25);
     this.state = this.bonus ? 'aim' : 'flying';
   },
   ringScore(local) {
@@ -171,6 +176,7 @@ export const Archery = {
   },
   update(dt, t) {
     this.msgT -= dt;
+    straw.update(dt, .02);
     // draw the bow
     if (this.drawing) this.draw = Math.min(1, this.draw + dt / (this.bonus ? .45 : .9));
     camera.fov = lerp(camera.fov, 50 - this.draw * 12, Math.min(1, dt * 6)); camera.updateProjectionMatrix();
@@ -178,6 +184,7 @@ export const Archery = {
     this.updateAim(dt);
     const AQ = this.aimQ;
     _f.set(0, 0, -1).applyQuaternion(AQ); _r.set(1, 0, 0).applyQuaternion(AQ); _u.set(0, 1, 0).applyQuaternion(AQ);
+    rings.update(dt);
     bow.position.copy(EYE).addScaledVector(_f, .62).addScaledVector(_r, -.26).addScaledVector(_u, -.2);
     bow.quaternion.copy(AQ); bow.rotateZ(.35); bow.scale.setScalar(.7);   // canted, off to the left like a real bow hold
     const pull = .03 + this.draw * .36;
@@ -210,7 +217,9 @@ export const Archery = {
             const pts = this.scored(sc);
             this.score += pts; this.ends[this.end].push(sc);
             if (this.chase) { this.chase.hit = hit.clone(); this.chase.k = 0; }
-            tone(140, .1, { vol: .5, f2: 70 }); noise(.06, { f: 900, vol: .4 }); buzz(sc >= 9 ? 120 : 40);
+            fx.hit(sc >= 9 ? .9 : .45, { stop: sc >= 9 ? .08 : .04, dir: [0, .3] }); rings.spawn(hit.clone().setZ(hit.z + .03), { color: sc >= 9 ? 0xffd82a : 0xffffff, r: sc >= 9 ? .7 : .35, d: .4 });
+            straw.spawn(hit, sc >= 9 ? 26 : 12, ['#e8c870', '#d8b25a', '#fff0b0'], 1.8, .02, -6, .7);
+            tone(140, .1, { vol: .5, f2: 70 }); noise(.06, { f: 900, vol: .4 }); tone(70, .16, { vol: .5, f2: 45 }); buzz(sc >= 9 ? 120 : 40);
             const s2 = toScreen(hit, camera);
             pop(s2.x, s2.y - 40, (sc ? (sc === 10 ? '10! Bullseye' : String(sc)) : 'Miss') + (pts > sc ? '  ×' + pts / sc : ''), sc >= 9 ? '#ffd82a' : '#ffffff', sc === 10 ? 56 : 46);
             if (sc === 10) sfx.cheer();
@@ -358,3 +367,4 @@ export const Archery = {
     if (this.state === 'over') results('Range complete', [this.score + ' points', this.ends.map(e => e.reduce((a, b) => a + b, 0)).join(' · ') + ' by end · Rapid Fire ' + this.bonusScore], this.isBest, '#e8302a');
   }
 };
+glow(Archery, { strength: 0.12, radius: .35, threshold: 1.25, vignette: 0.32, sat: 1.14 });

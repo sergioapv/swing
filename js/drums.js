@@ -1,8 +1,9 @@
 // Air Drums: the phone is a drumstick. Point it at a drum and strike down; A is the kick pedal.
 // Strikes are detected on the phone itself (instant). Rhythm mode: rings shrink onto the drum to hit, on the beat.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, AC, master, audio, getNoise } from './core.js?v=16';
-import { SynthSong } from './music.js?v=16';
+  store, clamp, lerp, rand, pick, D2R, AC, master, audio, getNoise, fx } from './core.js?v=17';
+import { glow, reflections, crowd as makeCrowd, beam, motes, Rings } from './look.js?v=17';
+import { SynthSong } from './music.js?v=17';
 
 const GROOVE = { id: 'groove', name: 'Backbeat', bpm: 96, level: 1, root: 57, color: '#ff7a3a', seed: 5, speed: 8, prog: [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]] };
 
@@ -13,7 +14,7 @@ scene.fog = new THREE.Fog(0x0d0a18, 6, 20);
 const camera = new THREE.PerspectiveCamera(60, view.W / view.H, .05, 100);
 camera.position.set(0, 1.5, .75); camera.lookAt(0, .85, -.8);
 scene.add(new THREE.HemisphereLight(0xb8a8ff, 0x140a20, .7));
-const key = new THREE.SpotLight(0xffffff, 40, 10, .6, .5, 1.2); key.position.set(0, 4, 1); key.target.position.set(0, .8, -.7); scene.add(key, key.target);
+const key = new THREE.SpotLight(0xffffff, 20, 10, .6, .5, 1.2); key.position.set(0, 4, 1); key.target.position.set(0, .8, -.7); scene.add(key, key.target);
 const colorLights = [0xff3a7a, 0x3ac8ff, 0xffd84a].map((c, i) => { const l = new THREE.PointLight(c, 0, 8, 1.5); l.position.set(-2 + i * 2, 3, -2.5); scene.add(l); return l; });
 // stage
 const stage = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, .2, 48), new THREE.MeshStandardMaterial({ color: 0x241a38, roughness: .5, metalness: .3 }));
@@ -24,9 +25,23 @@ rug.rotation.x = -Math.PI / 2; rug.position.set(0, .01, -.6); scene.add(rug);
 for (const x of [-2.2, 2.2]) { const a = new THREE.Mesh(new THREE.BoxGeometry(1, 1.3, .6), new THREE.MeshStandardMaterial({ color: 0x15121c, roughness: .6 })); a.position.set(x, .65, -2.6); scene.add(a); const g = new THREE.Mesh(new THREE.PlaneGeometry(.8, .9), new THREE.MeshStandardMaterial({ color: 0x302838, roughness: 1 })); g.position.set(x, .7, -2.29); scene.add(g); }
 const truss = new THREE.Mesh(new THREE.BoxGeometry(7, .15, .15), new THREE.MeshStandardMaterial({ color: 0x777788, metalness: .8 })); truss.position.set(0, 3.2, -2.5); scene.add(truss);
 
+// the audience in front of you, moving light beams and an LED wall that reacts to your playing
+const crowdM = makeCrowd(scene, { rows: 7, per: 36, z: -4.4, width: 13, y: -.9, rise: .16, curve: .03, tint: .3 });
+reflections(scene, { top: 0x2a1a4a, mid: 0x1a1030, ground: 0x1a0a14, lamp: 0xffd8f0, lampPower: 9, intensity: .75 });
+const BC = [0xff3a7a, 0x3ac8ff, 0xffb02a, 0x9a5aff, 0x3affb0], beams = BC.map((c, i) => beam(scene, [-3 + i * 1.5, 3.2, -2.6], [-3 + i * 1.5, -1, -5], c, .7, .14));
+motes(scene, 180, [-3, 3, .2, 3.2, -4, .4], { size: .013, opacity: .45, color: 0xffd8ff });
+const BARS = 25, wall = new THREE.InstancedMesh(new THREE.BoxGeometry(.3, 1, .05), new THREE.MeshBasicMaterial(), BARS), _wo = new THREE.Object3D(), _wc = new THREE.Color(); wall.position.set(0, .4, -10.2); wall.frustumCulled = false; scene.add(wall);
+const bars = Array.from({ length: BARS }, () => .2);
+const rings = new Rings(scene, 10);
+function stageShow(dt, t, energy) {
+  crowdM.update(dt, t); rings.update(dt);
+  beams.forEach((b, i) => { b.cone.rotation.set(.35 + Math.sin(t * .7 + i) * .25, 0, Math.sin(t * .9 + i * 1.7) * .45); b.set(.05 + energy * .16); });
+  for (let i = 0; i < BARS; i++) { bars[i] = Math.max(.25, bars[i] - dt * 6); const h = bars[i] + Math.abs(Math.sin(t * 2 + i * .8)) * .4; _wo.position.set((i - (BARS - 1) / 2) * .46, 1 + h / 2, 0); _wo.scale.set(1, h, 1); _wo.updateMatrix(); wall.setMatrixAt(i, _wo.matrix); wall.setColorAt(i, _wc.setHSL((.92 + i / BARS * .5) % 1, .9, .32 + energy * .25)); }
+  wall.instanceMatrix.needsUpdate = true; wall.instanceColor.needsUpdate = true;
+}
 // ---------- drum kit ----------
 const shellM = c => new THREE.MeshStandardMaterial({ color: c, roughness: .35, metalness: .4, emissive: 0x000000 });
-const headM = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: .8 });
+const headM = new THREE.MeshStandardMaterial({ color: 0xc9c4ba, roughness: .75 });
 const chrome = new THREE.MeshStandardMaterial({ color: 0xd0d4dc, metalness: 1, roughness: .2 });
 const brass = () => new THREE.MeshStandardMaterial({ color: 0xd8a83a, metalness: 1, roughness: .25, emissive: 0x000000 });
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -52,7 +67,8 @@ for (const d of DRUMS) {
     d.mat = shellM(0x8a1a2a);
     const depth = d.id === 'floor' ? .34 : d.id === 'snare' ? .14 : .2;
     const shell = new THREE.Mesh(new THREE.CylinderGeometry(d.r, d.r, depth, 32, 1, true), d.mat); shell.position.y = -depth / 2; g.add(shell);
-    const top = new THREE.Mesh(new THREE.CircleGeometry(d.r, 32), headM); top.rotation.x = -Math.PI / 2; g.add(top);
+    d.head = headM.clone(); d.head.emissive.set(d.col); d.head.emissiveIntensity = 0;
+    const top = new THREE.Mesh(new THREE.CircleGeometry(d.r, 32), d.head); top.rotation.x = -Math.PI / 2; g.add(top);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(d.r, .008, 6, 40), chrome); rim.rotation.x = Math.PI / 2; g.add(rim);
     g.rotation.x = d.id === 'snare' || d.id === 'floor' ? .12 : .35;
   }
@@ -95,7 +111,7 @@ function play(id, vel = 1) {
 }
 
 const _f = V(0, 0, 0), _d = V(0, 0, 0);
-const _qh = new THREE.Quaternion();
+const _qh = new THREE.Quaternion(), _qh2 = new THREE.Quaternion();
 export const Drums = {
   id: 'drums', scene, camera,
   howto: {
@@ -163,7 +179,7 @@ export const Drums = {
   },
   onKey(k) { if (k === 'k' && this.state === 'play') this.strike('kick', 1); },
   // which drum the stick points at
-  aimedDrum(q = inp.qs) {
+  aimedDrum(q = inp.q) {
     const f = _f.set(0, 0, -1).applyQuaternion(q), h = this.hand || HAND0;
     let best = null, ba = 1e9;
     for (const d of DRUMS) {
@@ -179,14 +195,16 @@ export const Drums = {
     // aim with the newest reading from the phone (the moment the stick stopped), not the smoothed playback,
     // which still shows the stick on its way down
     const B = inp.sb && inp.sb.buf, last = B && B[B.length - 1];
-    const q = last ? _qh.copy(inp.qCal).multiply(last.q) : inp.qs;
+    const q = last ? _qh.copy(inp.qCal).multiply(last.q) : inp.q;
     const d = this.aimedDrum(q);
     if (d) this.strike(d.id, clamp(v / 1100, .45, 1.2));
   },
   strike(id, vel) {
     play(id, vel); buzz(id === 'kick' ? 25 : 10);
     const d = DRUMS.find(x => x.id === id);
-    if (d) { d.wob = 1; sparks.spawn(d.pos.clone().add(V(0, .03, 0)), 8, [d.col, '#ffffff'], 1.6, .02, -3, .35); }
+    fx.hit((id === 'kick' ? .5 : .28) * vel, { dir: [0, id === 'kick' ? 1 : -1], stop: 0 }); crowdM.excite(.12 + vel * .12);
+    { const c = d ? clamp(Math.round((d.pos.x + 1) / 2 * (BARS - 1)), 0, BARS - 1) : BARS >> 1, w = d ? 4 : 12; for (let i = 0; i < BARS; i++) bars[i] = Math.max(bars[i], (3.4 * vel) * Math.max(0, 1 - Math.abs(i - c) / w)); }
+    if (d) { d.wob = 1; rings.spawn(d.pos.clone().add(V(0, .02, 0)), { color: d.col, r: d.r * 1.9, d: .35, quat: _qh2.setFromEuler(new THREE.Euler(d.g.rotation.x - Math.PI / 2, 0, 0)) }); sparks.spawn(d.pos.clone().add(V(0, .03, 0)), 8, [d.col, '#ffffff'], 1.6, .02, -3, .35); }
     else { this.kickT = 1; }
     this.flash = Math.max(this.flash, .6 * vel);
     colorLights.forEach(l => { l.intensity = Math.max(l.intensity, 18 * vel); });
@@ -206,13 +224,13 @@ export const Drums = {
   },
   update(dt, t) {
     // stick: same feel as the saber, hand drifts towards where you point
-    const f = _f.set(0, 0, -1).applyQuaternion(inp.qs);
+    const f = _f.set(0, 0, -1).applyQuaternion(inp.q);
     this.hand = V(HAND0.x + clamp(f.x, -1, 1) * .22, HAND0.y + clamp(f.y, -.8, .8) * .14, HAND0.z);
-    stick.position.copy(this.hand); stick.quaternion.copy(inp.qs);
+    stick.position.copy(this.hand); stick.quaternion.copy(inp.q); stageShow(dt, t, this.flash || 0);
     const aimed = this.state === 'play' || this.state === 'select' ? this.aimedDrum() : null;
     for (const d of DRUMS) {
       d.wob = Math.max(0, d.wob - dt * 5);
-      d.g.scale.setScalar(1 + d.wob * .05);
+      d.g.scale.setScalar(1 + d.wob * .05); if (d.head) d.head.emissiveIntensity = d.wob * 1.4 + (d === aimed ? .18 : 0);
       if (d.mat.emissive) d.mat.emissive.setHex(d === aimed ? (d.cym ? 0x553300 : 0x55101a) : 0x000000);
       if (d.cym) d.g.rotation.z = Math.sin(t * 30) * d.wob * .08;
     }
@@ -285,3 +303,4 @@ export const Drums = {
     }
   }
 };
+glow(Drums, { strength: 0.26, radius: .35, threshold: 1.0, vignette: 0.4, sat: 1.14 });
