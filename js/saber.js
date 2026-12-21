@@ -1,5 +1,5 @@
 // Shared lightsaber model + helpers (Beat Slash look), used by the duel.
-import { THREE } from './core.js?v=17';
+import { THREE } from './core.js?v=18';
 
 export function makeSaber(color, len = 1.22) {
   const g = new THREE.Group();

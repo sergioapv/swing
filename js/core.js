@@ -56,7 +56,7 @@ export function go(g, ...args) {
   if (g.resize) g.resize();
   g.enter(...args);
   intro = g.howto ? { t: 0 } : null;
-  for (const p of players) p.send({ t: 'hint', text: g.howto ? g.howto.phone : (g.id === 'menu' ? (p.n ? 'Player ' + (p.n + 1) + ': Player 1 picks the game' : 'Point at a game and press A') : '') });
+  for (const p of players) p.send({ t: 'hint', pad: g.pad || '', text: g.howto ? g.howto.phone : (g.id === 'menu' ? (p.n ? 'Player ' + (p.n + 1) + ': Player 1 picks the game' : 'Point at a game and press A') : '') });
   sfx.blip();
 }
 function startFromIntro() {
@@ -65,7 +65,7 @@ function startFromIntro() {
   intro = null; recenter(pointing);
   for (const p of players) if (p.n && p.active) p.recenter(pointing);   // everyone recentres on their own pose
   if (cur.begin) cur.begin();
-  for (const p of players) p.send({ t: 'hint', text: cur.howto.phone });
+  for (const p of players) p.send({ t: 'hint', pad: cur.pad || '', text: cur.howto.phone });
 }
 export function replayIntro() { if (cur && cur.howto) intro = { t: 0 }; }
 export const current = () => cur;
@@ -102,7 +102,7 @@ export function results(title, lines, best, accent = '#e8503a') {
   text(title, W / 2, y + h * .15, H * .085, '#10243f');
   lines.forEach((l, i) => text(l, W / 2, y + h * (.34 + i * .11), H * (i ? .038 : .07), i ? '#3b5a80' : accent));
   if (best) text('New best!', W / 2, y + h * .72, H * .04, '#2fa35a');
-  text('A · play again      B · menu', W / 2, y + h * .88, H * .036, '#10243f', 'center', 600);
+  text(cur.pad === 'yoke' ? 'Power · next flight      Menu · back' : 'A · play again      B · menu', W / 2, y + h * .88, H * .036, '#10243f', 'center', 600);
 }
 export function pointer(color = '#fff') {
   const r = Math.max(14, view.H * .022);
@@ -273,7 +273,7 @@ class Player {
     Object.assign(this, { n, color: PCOLORS[n], mode: null, conn: null, id: null, viaRelay: false, relayLast: 0, relayPrimary: -1, relayPrimaryLast: 0,
       needCal: true, q: new THREE.Quaternion(), qRaw: new THREE.Quaternion(), qCal: new THREE.Quaternion(),
       qs: new THREE.Quaternion(), qsRaw: new THREE.Quaternion(), qAim: new THREE.Quaternion(), sayaw: 0, sapitch: 0, ssroll: 0, pitch0: 0, angSpeed: 0,
-      ayaw: 0, apitch: 0, sroll: 0, jx: 0, jy: 0, rx: 0, ry: 0, x: view.W / 2, y: view.H / 2, speed: 0, a: 0, b: 0,
+      ayaw: 0, apitch: 0, sroll: 0, jx: 0, jy: 0, rx: 0, ry: 0, x: view.W / 2, y: view.H / 2, speed: 0, a: 0, b: 0, c: 0, v: 0,
       mx: view.W / 2, my: view.H / 2, lastMx: view.W / 2, lastMy: view.H / 2, last: 0, latency: 0, onRecenter: null, reel: 0 });
     this.sb = { buf: [], offs: [], offMin: 0, jit: 20, lastJit: 0, rt: null, rtLast: 0 };
     this.fx = new OneEuro(1, .005); this.fy = new OneEuro(1, .005);
@@ -356,7 +356,7 @@ class Player {
       this.last = performance.now();
       if (m.q && m.ts != null) this.pushSample(m);
       if (m.j) { this.jx = m.j[0]; this.jy = m.j[1]; }
-      this.setBtn('a', m.b & 1); this.setBtn('b', (m.b >> 1) & 1);
+      this.setBtn('a', m.b & 1); this.setBtn('b', (m.b >> 1) & 1); this.setBtn('c', (m.b >> 2) & 1); this.setBtn('v', (m.b >> 3) & 1);
     } else if (m.t === 'btn') this.setBtn(m.k, m.d);
     else if (m.t === 'recenter') { this.recenter(true); toast((this.n ? 'Player ' + (this.n + 1) + ': ' : '') + (this.onRecenter ? 'Recentered' : 'Recentered: pointing here is now the middle of the screen')); }
     // instant events detected on the phone from its raw sensors (no smoothing delay)
@@ -504,7 +504,7 @@ function slotFor(id, via) {
 function welcome(p) {
   if (!p.welcome) return; p.welcome = false;
   p.send({ t: 'you', n: p.n + 1, color: p.color });
-  if (cur) p.send({ t: 'hint', text: cur.howto ? cur.howto.phone : (cur.id === 'menu' ? (p.n ? 'Player ' + (p.n + 1) + ': Player 1 picks the game' : 'Point at a game and press A') : '') });
+  if (cur) p.send({ t: 'hint', pad: cur.pad || '', text: cur.howto ? cur.howto.phone : (cur.id === 'menu' ? (p.n ? 'Player ' + (p.n + 1) + ': Player 1 picks the game' : 'Point at a game and press A') : '') });
 }
 function playerLost(p) {
   if (p.active) return;
@@ -665,7 +665,22 @@ function reelTrack() {
 
 // ---------- "how to hold your phone" screen ----------
 // Side-view diagram: TV on the right, the phone drawn edge-on with its screen side highlighted and its top end marked.
+function drawYokePose(cx, cy, s, t) {
+  // seen from behind you: phone sideways in both hands, turning like a wheel, then tilting
+  const k = t % 6 < 3, w = Math.sin(t * 2.1) * (k ? .45 : 0), p = k ? 1 : .72 + Math.sin(t * 2.1) * .28;
+  ctx.save(); ctx.translate(cx, cy - s * .1);
+  ctx.save(); ctx.rotate(w); ctx.scale(1, p);
+  ctx.fillStyle = '#d7deea'; rrect(-s * .72, -s * .36, s * 1.44, s * .72, s * .1); ctx.fill();
+  ctx.fillStyle = '#24476e'; rrect(-s * .64, -s * .29, s * 1.28, s * .58, s * .05); ctx.fill();
+  ctx.fillStyle = '#7ef0a4'; rrect(-s * .6, -s * .25, s * .42, s * .5, s * .05); ctx.fill(); ctx.fillStyle = '#ffb03a'; rrect(s * .18, -s * .25, s * .42, s * .5, s * .05); ctx.fill();
+  text('Power', -s * .39, 0, s * .12, '#10243f', 'center', 800); text('Slow', s * .39, 0, s * .12, '#10243f', 'center', 800);
+  ctx.fillStyle = '#f1c08f'; for (const x of [-.74, .74]) { ctx.beginPath(); ctx.ellipse(x * s, s * .06, s * .13, s * .24, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(x * s * .8, -s * .02, s * .14, s * .065, x > 0 ? .3 : -.3, 0, 7); ctx.fill(); }
+  ctx.restore();
+  text(k ? 'Turn like a wheel: bank left / right' : 'Lean the top away: down · towards you: up', 0, s * .85, s * .12, '#ffd84a', 'center', 700);
+  ctx.restore();
+}
 export function drawPose(pose, cx, cy, s, t = 0) {
+  if (pose === 'yoke') return drawYokePose(cx, cy, s, t);
   ctx.save(); ctx.translate(cx, cy);
   // floor + TV
   ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 2;
@@ -684,7 +699,7 @@ export function drawPose(pose, cx, cy, s, t = 0) {
   const P = {
     remote: [-.1, -.05, 8 + wob * .3, 1], sword: [-.1, -.05, 25 + wob, 1], bow: [-.15, -.15, 2, 1],
     paddle: [-.05, .0, 90, 1], club: [-.2, .05, -95 + wob, 1], rod: [-.1, -.05, 40 + wob, 1],
-    stick: [-.1, -.05, 12 + wob * 1.6, 1], fist: [-.05, -.15, 4, 1]
+    stick: [-.1, -.05, 12 + wob * 1.6, 1], wand: [-.1, -.05, 12 + wob * 1.2, 1], baton: [-.1, -.1, 20 + wob * 2.4, 1], fist: [-.05, -.15, 4, 1]
   }[pose] || [-.1, -.05, 8, 1];
   const [hx, hy, ang, side] = P;
   ctx.save(); ctx.translate(hx * s, hy * s); ctx.rotate(-ang * D2R);
@@ -718,9 +733,9 @@ function drawIntro(h, t) {
   }
   const blink = .7 + .3 * Math.sin(t * 4);
   ctx.globalAlpha = blink;
-  text('Hold it like this, then press A to start', px + pw / 2, py + ph * .9, ph * .05, '#fff', 'center', 800);
+  text(cur.pad === 'yoke' ? 'Hold it like this, then press Power to start' : 'Hold it like this, then press A to start', px + pw / 2, py + ph * .9, ph * .05, '#fff', 'center', 800);
   ctx.globalAlpha = 1;
-  text('B · back to menu', px + pw / 2, py + ph * .96, ph * .03, '#8fb0d6', 'center', 600);
+  text(cur.pad === 'yoke' ? 'Menu · back' : 'B · back to menu', px + pw / 2, py + ph * .96, ph * .03, '#8fb0d6', 'center', 600);
 }
 function wrapText(str, x, y, maxW, size, lh) {
   ctx.font = `600 ${size}px 'Baloo 2', system-ui, sans-serif`;

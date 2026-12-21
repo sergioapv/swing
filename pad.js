@@ -17,7 +17,7 @@
   let code = '', via = '', relayTick = 0, sensorsOn = false;
   let mqs = [];                       // one client per relay broker
   let yaw = 0, pitch = 0, roll = 0, speed = 0, gotOri = false;
-  const btn = { a: 0, b: 0 };
+  const btn = { a: 0, b: 0, c: 0, v: 0 };
   // a stable id per phone tab, so the TV can tell players apart (and a reload keeps your player slot)
   let myId = ''; try { myId = sessionStorage.getItem('swing-id') || ''; } catch (_) {}
   if (!myId) { myId = Math.random().toString(36).slice(2, 10); try { sessionStorage.setItem('swing-id', myId); } catch (_) {} }
@@ -121,7 +121,7 @@
     if (m.t === 'buzz' && navigator.vibrate) navigator.vibrate(m.ms || 30);
     if (m.t === 'you') { const y = $('you'); y.textContent = 'Player ' + m.n; y.style.background = m.color; y.style.display = 'block'; document.documentElement.style.setProperty('--pc', m.color); }
     if (m.t === 'full') status('This TV already has 4 players.', 'err');
-    if (m.t === 'hint') $('hint').textContent = m.text || '';
+    if (m.t === 'hint') { $('hint').textContent = m.text || ''; if (m.pad != null) $('yoke').style.display = m.pad === 'yoke' ? 'flex' : 'none'; }
   }
   // one message per sensor reading (≤ ~120/s), stamped with the phone's clock so the TV can interpolate smoothly
   let lastSend = 0, lastRelay = 0;
@@ -132,7 +132,7 @@
     const direct = conn && conn.open;
     if (!direct && !force && now - lastRelay < 28) return;   // ~35/s over the relay
     lastSend = now; if (!direct) lastRelay = now;
-    send({ t: 's', ts: Math.round(now * 10) / 10, q: quat.map(v => Math.round(v * 1e4) / 1e4), s: Math.round(speed), b: btn.a | (btn.b << 1), j: [+stick.x.toFixed(2), +stick.y.toFixed(2)] });
+    send({ t: 's', ts: Math.round(now * 10) / 10, q: quat.map(v => Math.round(v * 1e4) / 1e4), s: Math.round(speed), b: btn.a | (btn.b << 1) | (btn.c << 2) | (btn.v << 3), j: [+stick.x.toFixed(2), +stick.y.toFixed(2)] });
     $('bar').style.width = Math.min(100, speed / 15) + '%';
   }
   function startStream() {
@@ -246,6 +246,8 @@
   }
   hold($('A'), 'a');
   hold($('B'), 'b');
+  hold($('yA'), 'a'); hold($('yC'), 'c'); hold($('yB'), 'b'); hold($('yV'), 'v');
+  $('yR').addEventListener('click', () => { send({ t: 'recenter' }); if (navigator.vibrate) navigator.vibrate(20); });
   // thumbstick (moves your player in Tennis / Ping Pong)
   (() => {
     const el = $('stick'), knob = $('knob');

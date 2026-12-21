@@ -34,12 +34,19 @@ button:active{transform:scale(.97)}
 #rc{background:#1f3a5c;color:#fff;font-size:17px}
 #meter{height:10px;border-radius:5px;background:#0a1a2e;overflow:hidden}
 #bar{height:100%;width:0;background:#7ef0a4;transition:width .05s}
+#yoke{display:none;position:fixed;inset:0;z-index:5;background:#10243f;padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));gap:10px;flex-direction:column}
+#yoke button{display:grid;place-items:center;font-size:34px}
+#yoke button span{writing-mode:vertical-rl}
+#yA{flex:5;background:#7ef0a4}#yC{flex:5;background:#ffb03a}#yA.on,#yC.on{background:#fff}
+#ymid{flex:2.2;display:flex;flex-direction:row-reverse;gap:8px}#yoke #ymid button{flex:1;padding:4px;font-size:16px;background:#3b5a80;color:#fff}
+@media (orientation:landscape){#yoke{flex-direction:row}#yoke button span{writing-mode:horizontal-tb}#ymid{flex-direction:column}}
 small{color:#7f93ad;font-size:13px;text-align:center}
 </style>
 </head>
 <body>
+<div id="yoke"><button id="yA"><span>Power</span></button><div id="ymid"><button id="yV"><span>View</span></button><button id="yR"><span>Level</span></button><button id="yB"><span>Menu</span></button></div><button id="yC"><span>Slow</span></button></div>
 <div id="app">
-  <h1>Swing!<small style="font-size:12px;color:#7f93ad"> v17</small></h1>
+  <h1>Swing!<small style="font-size:12px;color:#7f93ad"> v18</small></h1>
   <div id="status">Enter the code shown on the TV.</div>
   <div id="you"></div>
   <div id="hint"></div>
@@ -83,6 +90,6 @@ swingCheckUpdate();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="pad.js?v=17"></script>
+<script src="pad.js?v=18"></script>
 </body>
 </html>

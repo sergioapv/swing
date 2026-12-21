@@ -1,5 +1,5 @@
 // Main menu: animated 3D backdrop with game cards on the HUD layer.
-import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=17';
+import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=18';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0e1640);
@@ -24,6 +24,9 @@ const GAMES = [
   { id: 'versus', name: 'Saber Versus', sub: '2 players', c: '#b8306a', c2: '#7a1a48', how: '2 phones. Split screen. Swing through the other player to score.' },
   { id: 'online', name: 'Online Versus', sub: 'vs a friend\u2019s TV', c: '#7a3ad8', c2: '#4a1a9a', how: 'Saber Versus against a friend on another TV, anywhere. Host or join with a code.' },
   { id: 'duel', name: 'Saber Duel', sub: 'Block & counter', c: '#2f7fd8', c2: '#1d4a9a', how: 'Hold like a sword handle. Block their strikes, then counter.' },
+  { id: 'wizard', name: 'Wizard Duel', sub: 'Solo or 1 v 1', c: '#5a3ad0', c2: '#371f96', how: 'The phone is your wand. Hold A and draw a shape in the air to cast its spell.' },
+  { id: 'plane', name: 'Sky Pilot', sub: 'Fly & land', c: '#2f8fe0', c2: '#1c5c9c', how: 'Hold the phone sideways like a yoke. Turn to bank, tilt to climb or dive, then land.' },
+  { id: 'conductor', name: 'Conductor', sub: 'Lead an orchestra', c: '#a8323a', c2: '#701c24', how: 'The phone is your baton. The orchestra follows your beat, faster or slower.' },
   { id: 'archery', name: 'Archery', sub: '3 ends + Rapid Fire', c: '#d8a020', c2: '#9a6a10', how: 'Point at the TV to aim. Hold A to draw, let go to shoot.' },
   { id: 'golf', name: 'Golf', sub: '3 holes', c: '#2f9a4a', c2: '#1d6a30', how: 'Phone pointing at the floor like a club. Swing right to left.' },
   { id: 'pong', name: 'Ping Pong', sub: 'First to 11', c: '#3a6ad8', c2: '#24449a', how: 'Hold it like a paddle, screen facing the TV. Swing your forearm.' },
@@ -33,7 +36,7 @@ const GAMES = [
   { id: 'whip', name: 'Whip', sub: 'Desert gallery', c: '#c88a2a', c2: '#8a5a14', how: 'Aim with the circle, then flick your wrist to crack the whip.' }
 ];
 const BEST = {
-  versus: () => 0, online: () => 0, slash: () => Math.max(store.get('slash-drive'), store.get('slash-rain'), store.get('slash-clock')), duel: () => store.get('duel'), archery: () => store.get('archery'),
+  wizard: () => store.get('wizard'), plane: () => store.get('plane'), conductor: () => store.get('conductor'), versus: () => 0, online: () => 0, slash: () => Math.max(store.get('slash-drive'), store.get('slash-rain'), store.get('slash-clock')), duel: () => store.get('duel'), archery: () => store.get('archery'),
   golf: () => store.get('golf') ? store.get('golf') + ' strokes' : 0, pong: () => store.get('pong'), fishing: () => store.get('fishing') ? store.get('fishing') + ' kg' : 0,
   drums: () => store.get('drums'), boxing: () => store.get('boxing'), whip: () => store.get('whip')
 };
@@ -69,6 +72,19 @@ function drawIcon(id, x, y, s, t) {
     for (const r of [.35, .55, .75]) { ctx.beginPath(); ctx.arc(0, s * .1, s * r, -Math.PI * .75, -Math.PI * .25); ctx.stroke(); }
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, s * .1, s * .09, 0, 7); ctx.fill();
     for (const [c, x, r] of [['#ff3a5a', -s * .55, -.4], ['#3fa9ff', s * .55, .4]]) { ctx.save(); ctx.translate(x, s * .3); ctx.rotate(r); ctx.shadowColor = c; ctx.shadowBlur = 14; ctx.fillStyle = '#fff'; ctx.fillRect(-s * .03, -s * .75, s * .06, s * .7); ctx.restore(); }
+  } else if (id === 'wizard') {
+    ctx.rotate(.5 + Math.sin(t * 2) * .12); ctx.lineCap = 'round'; ctx.strokeStyle = '#3a2412'; ctx.lineWidth = s * .1; ctx.beginPath(); ctx.moveTo(0, s * .6); ctx.lineTo(0, -s * .4); ctx.stroke();
+    ctx.strokeStyle = '#f4efe6'; ctx.beginPath(); ctx.moveTo(0, -s * .3); ctx.lineTo(0, -s * .42); ctx.stroke();
+    for (let i = 0; i < 8; i++) { const a = i * .785 + t, r = s * (.14 + .1 * Math.sin(t * 5 + i * 2)); ctx.fillStyle = i % 2 ? '#ffd84a' : '#9fe8ff'; ctx.beginPath(); ctx.arc(Math.cos(a) * r, -s * .58 + Math.sin(a) * r, s * .045, 0, 7); ctx.fill(); }
+  } else if (id === 'plane') {
+    ctx.rotate(-.35 + Math.sin(t * 1.6) * .12); ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.ellipse(0, -s * .1, s * .75, s * .13, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(s * .2, -s * .1); ctx.lineTo(-s * .2, s * .5); ctx.lineTo(-s * .4, s * .5); ctx.lineTo(-s * .12, -s * .1); ctx.lineTo(-s * .3, -s * .62); ctx.lineTo(-s * .12, -s * .62); ctx.fill();
+    ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.moveTo(-s * .5, -s * .1); ctx.lineTo(-s * .8, -s * .48); ctx.lineTo(-s * .62, -s * .48); ctx.lineTo(-s * .38, -s * .12); ctx.fill();
+  } else if (id === 'conductor') {
+    ctx.fillStyle = '#ffd84a'; for (const [x, y] of [[-.45, .25], [.05, .1]]) { ctx.save(); ctx.translate(x * s, y * s + Math.sin(t * 4 + x) * s * .04); ctx.rotate(-.35); ctx.beginPath(); ctx.ellipse(0, 0, s * .17, s * .12, 0, 0, 7); ctx.fill(); ctx.restore(); }
+    ctx.fillRect(-s * .32, -s * .55, s * .05, s * .8); ctx.fillRect(s * .18, -s * .7, s * .05, s * .8); ctx.beginPath(); ctx.moveTo(-s * .32, -s * .58); ctx.lineTo(s * .23, -s * .74); ctx.lineTo(s * .23, -s * .56); ctx.lineTo(-s * .32, -s * .4); ctx.fill();
+    ctx.rotate(Math.sin(t * 4) * .3); ctx.strokeStyle = '#fff'; ctx.lineWidth = s * .05; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(s * .75, s * .5); ctx.lineTo(s * .4, -s * .6); ctx.stroke();
   } else if (id === 'duel') {
     for (const [c, r] of [['#3fa9ff', -.7], ['#ff3a3a', .7]]) {
       ctx.save(); ctx.rotate(r + Math.sin(t * 2) * .05); ctx.shadowColor = c; ctx.shadowBlur = 18;
@@ -125,8 +141,8 @@ export const Menu = {
   id: 'menu', scene, camera,
   enter() { this.hover = -1; this.t = 0; },
   rects() {
-    const { W, H } = view, cols = 6, n = GAMES.length;
-    const cw = Math.min(W * .9 / (cols + (cols - 1) * .1), H * .3), ch = cw * 1.12, gap = cw * .1;
+    const { W, H } = view, cols = 7, n = GAMES.length;
+    const cw = Math.min(W * .92 / (cols + (cols - 1) * .1), H * .3), ch = cw * 1.12, gap = cw * .1;
     return GAMES.map((g, i) => {
       const row = i < cols ? 0 : 1, inRow = row ? n - cols : cols, col = row ? i - cols : i;
       const x0 = (W - (cw * inRow + gap * (inRow - 1))) / 2;
@@ -157,7 +173,7 @@ export const Menu = {
       ctx.fillStyle = gm.c; rrect(0, 0, r.w, r.h, r.w * .1); ctx.fill();
       if (on) { ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; rrect(0, 0, r.w, r.h, r.w * .1); ctx.stroke(); }
       drawIcon(gm.id, r.w / 2, r.h * .38, r.w * .3, this.t);
-      text(gm.name, r.w / 2, r.h * .72, r.w * .14, '#fff');
+      text(gm.name, r.w / 2, r.h * .72, r.w * (gm.name.length > 11 ? .125 : .14), '#fff');
       text(gm.sub, r.w / 2, r.h * .84, r.w * .075, 'rgba(255,255,255,.85)', 'center', 600);
       const b = BEST[gm.id] && BEST[gm.id](); if (b) text('Best ' + b.toLocaleString(), r.w / 2, r.h * .93, r.w * .06, 'rgba(255,255,255,.75)', 'center', 600);
       ctx.restore();

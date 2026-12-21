@@ -1,12 +1,15 @@
 # Swing! — Wii-style 3D motion games, phone as the controller
 
-Eleven 3D games on the TV (Three.js), for 1 to 4 phones. In each one the phone *is* the object (saber, bow sight, club, paddle, rod, drumstick, fist), copied 1:1 from its orientation. Every game opens with a **how to hold your phone** screen: a side-view diagram, how to play, and the same hint on the phone. Pressing A calibrates to the pose you're holding.
+Fourteen 3D games on the TV (Three.js), for 1 to 4 phones. In each one the phone *is* the object (saber, bow sight, club, paddle, rod, drumstick, fist), copied 1:1 from its orientation. Every game opens with a **how to hold your phone** screen: a side-view diagram, how to play, and the same hint on the phone. Pressing A calibrates to the pose you're holding.
 
 | Game | Hold the phone like… | Play |
 |---|---|---|
 | **Beat Slash** | a sword handle, screen up, top edge at the TV | Slash blocks to the music in their arrow's direction; dodge bombs. 3 synth tracks + your own audio file. **Co-op** with a second phone: player 1 cuts red, player 2 blue |
 | **Saber Versus** | a sword handle | **2 players, split screen.** Swing through the other fighter to score; blades that meet clash. 5 hits a round, best of 3 |
 | **Online Versus** | a sword handle | Saber Versus against a friend on **another TV, anywhere**. One TV picks Host and shows a code (or a `#vs=CODE` link); the other picks Join. Each TV streams its fighter's pose and judges its own blade; the host keeps the score |
+| **Wizard Duel** | a wand | Hold A, draw a shape, let go: caret = Fire, V = Ice, Z = Lightning, circle = Shield, line up = Heal. Fire > Ice > Lightning > Fire. Five wizards solo, or **1 v 1** with a second phone |
+| **Sky Pilot** | sideways in both hands, like a yoke | Turn = bank, lean the top away = dive, towards you = climb. Three flights: First Landing, Island Tour, Storm Landing |
+| **Conductor** | a baton | Each downward beat is one beat of music; the orchestra follows your tempo, size = loudness, point + A to cue a section. Ode to Joy, Mountain King, Can-Can (all public domain) |
 | **Saber Duel** | a sword handle | The enemy winds up (a red ghost arc shows the strike); put your blade across it to block, then slash their body while they're staggered. 3 rounds |
 | **Archery** | a remote, pointing at the TV (it's your sight) | Hold A to draw, let go to shoot. Arrow drop and wind, an arrow cam with slow motion, 8+ streaks for x2/x3. 15 / 25 / 35 m (the last one moves), balloons, then a 25 s Rapid Fire round of pop-up targets |
 | **Golf** | a club grip with both hands, top edge at the floor, screen facing the TV | Hold still to address (click), swing back to one side and through: the strike happens as the club passes the address point. Swing speed = distance, face twist = curve. 3 holes, stick to aim/change club |
@@ -86,3 +89,9 @@ Both the phone and the TV lobby show a status line (`Direct: … · Relay: …`)
 - `fx` in `js/core.js`: impact freeze, camera kick and slow motion. It only slows the game's own time, never the phone tracking or the music.
 - Every held object (paddle, club, rod, stick, glove, whip handle) follows the phone 1:1, like the sabers. Only the archery sight and the whip's aim circle are steadied.
 - Slow TVs step down automatically: first no glow, then lower resolution with no shadows, reflections, beams or grass.
+
+## Notes on the newer games
+
+- `js/plane.js`: the yoke is read from gravity only (tilt of the screen + turn around it), so it can't drift and works whichever way round the phone is held. The TV sends `pad: 'yoke'` with the hint and the phone shows big Power / Slow buttons.
+- `js/wizard.js`: `recognize()` resamples a stroke to 40 points and compares it with templates.
+- `js/conductor.js`: a beat is the bottom of a downward stroke; tempo and phase follow it, and the music holds when beats stop.
