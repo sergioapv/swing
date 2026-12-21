@@ -1,7 +1,7 @@
 // Beat Slash: 3D rhythm sword game. Blocks fly at you on the beat; cut each one in its arrow's direction.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pointer, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=6';
-import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=6';
+  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=7';
+import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=7';
 
 const HIT_Z = -1.6;                       // where a block sits when its beat lands
 const LANE_X = [-.78, -.26, .26, .78];

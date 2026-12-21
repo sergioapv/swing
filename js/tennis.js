@@ -1,7 +1,7 @@
 // Tennis: 3D court, you swing, your player moves automatically. First to 7 (win by 2).
 // Physics uses court coordinates: x across, y up, z from your baseline (0) to the far baseline (23.77).
 // In Three.js the far side is -z, so a court point (x, y, z) sits at (x, y, -z).
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R } from './core.js?v=6';
+import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R } from './core.js?v=7';
 
 const CT = { hw: 4.115, len: 23.77, net: 11.885, netH: .914, G: 9.8 };
 const P = (x, y, z) => new THREE.Vector3(x, y, -z);

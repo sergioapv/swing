@@ -1,7 +1,7 @@
 // Ping Pong: the paddle follows your phone 1:1 (aim = position, roll/tilt = face angle) and the ball
 // bounces off it with real reflection physics plus the paddle's own velocity. First to 11, win by 2.
 // Table coordinates: centre at the origin, your end at +z, the CPU's end at -z, y up.
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=6';
+import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=7';
 
 const T = { hl: 1.37, hw: .7625, top: .76, netH: .1525 };
 const R = .02, G = 9.8;

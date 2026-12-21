@@ -417,10 +417,14 @@ function frame(now) {
         text('Sound is off: click this TV screen or press any key on it once', view.W / 2, y + h / 2, h * .48, '#10243f', 'center', 800);
       }
     }
+    if (cur.id === 'menu' && !lobbyShown) text('v' + (window.SWING_V || '?'), view.W - 14, view.H - 14, 13, 'rgba(255,255,255,.45)', 'right', 600);
+    const errs = window.__errs || [];
+    if (errs.length) errs.slice(-3).forEach((m, i) => text('Error: ' + m, 14, view.H - 16 - i * 20, 14, '#ff8c8c', 'left', 600, 4));
     if (toastT > 0) { toastT -= dt; ctx.globalAlpha = clamp(toastT, 0, 1); text(toastMsg, view.W / 2, view.H * .965, view.H * .03, '#7ef0a4', 'center', 700, 6); ctx.globalAlpha = 1; }
   }
   requestAnimationFrame(frame);
 }
+setInterval(() => { if ((lobbyShown || (cur && cur.id === 'menu')) && window.swingCheckUpdate) window.swingCheckUpdate(); }, 60000);
 export function start(first) {
   document.getElementById('loading').style.display = 'none';
   showLobby(true);
