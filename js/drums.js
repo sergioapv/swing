@@ -1,8 +1,8 @@
 // Air Drums: the phone is a drumstick. Point it at a drum and strike down; A is the kick pedal.
 // Strikes are detected on the phone itself (instant). Rhythm mode: rings shrink onto the drum to hit, on the beat.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, AC, master, audio, getNoise } from './core.js?v=14';
-import { SynthSong } from './music.js?v=14';
+  store, clamp, lerp, rand, pick, D2R, AC, master, audio, getNoise } from './core.js?v=15';
+import { SynthSong } from './music.js?v=15';
 
 const GROOVE = { id: 'groove', name: 'Backbeat', bpm: 96, level: 1, root: 57, color: '#ff7a3a', seed: 5, speed: 8, prog: [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]] };
 

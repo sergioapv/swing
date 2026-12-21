@@ -1,7 +1,7 @@
 // Golf: the phone is the club. Address the ball (phone pointing at the floor, hold still), then swing across your
 // body from right to left while facing the TV. Clubhead speed = distance, path = direction, face twist = curve.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=14';
+  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=15';
 
 const CLUBS = [
   { name: 'Driver', loft: 13, k: 4.3, max: 66 },

@@ -16,7 +16,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 #lobby p{font-size:clamp(18px,2vw,28px);margin:.6em 0 0;color:#cfe0f5;max-width:22em;line-height:1.3}
 #code{font-size:clamp(60px,8vw,120px);font-weight:800;letter-spacing:.15em;color:#fff;line-height:1;margin-top:.3em}
 #qr{background:#fff;padding:18px;border-radius:24px;min-width:200px;min-height:200px;display:grid;place-items:center;color:#10243f}
-#qr img,#qr canvas{position:static;display:block;width:min(30vw,320px);height:auto}
+#qr img,#qr canvas{position:static!important;display:block;width:min(30vw,320px);height:auto}
 #url{font-size:clamp(14px,1.4vw,20px);color:#8fb0d6;word-break:break-all;margin-top:.5em}
 #err{color:#ff9d9d}
 #net{font:600 clamp(12px,1.1vw,16px) system-ui,sans-serif;color:#8fb0d6;margin-top:.6em}
@@ -28,14 +28,14 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 #songbar input{display:none}
 #loading{position:fixed;inset:0;display:grid;place-items:center;font:800 28px 'Baloo 2',system-ui;color:#cfe0f5;z-index:6;background:#0b0820}
 #join{position:fixed;left:1.4vw;top:2.2vh;display:none;gap:12px;align-items:center;z-index:3;background:rgba(10,16,50,.72);border-radius:18px;padding:10px 14px 10px 10px;color:#cfe0f5;font:600 clamp(12px,1.25vw,17px)/1.3 system-ui}
-#joinqr{background:#fff;border-radius:10px;padding:6px;width:clamp(60px,6vw,92px);height:clamp(60px,6vw,92px)}
-#joinqr img,#joinqr canvas{width:100%!important;height:auto!important;display:block}
+#joinqr{background:#fff;border-radius:10px;padding:6px;width:clamp(60px,6vw,92px);height:clamp(60px,6vw,92px);overflow:hidden;flex:none}
+#joinqr img,#joinqr canvas{position:static!important;width:100%!important;height:auto!important;display:block}
 #join b{color:#ffd84a;font-size:1.35em;letter-spacing:2px}
 @media (max-width:800px){#lobby .box{flex-direction:column;text-align:center}}
 </style>
 <script>
 // Self-update: an open tab or a cached page keeps running old code, so check for a newer version and reload.
-window.SWING_V = 14;
+window.SWING_V = 15;
 window.__errs = [];
 addEventListener('error', e => window.__errs.push(String(e.message || e.error || 'error').slice(0, 160)));
 addEventListener('unhandledrejection', e => { const m = String(e.reason && e.reason.message || e.reason); if (!/gesture|resume|play\(|AudioContext|NotAllowed/i.test(m)) window.__errs.push(m.slice(0, 160)); });
@@ -71,7 +71,7 @@ swingCheckUpdate();
       <div id="url"></div>
       <div id="err"></div>
       <div id="net"></div>
-      <div style="position:absolute;right:16px;bottom:10px;color:#5d7aa3;font:600 14px system-ui">v14</div>
+      <div style="position:absolute;right:16px;bottom:10px;color:#5d7aa3;font:600 14px system-ui">v15</div>
       <div id="snd" style="margin-top:.8em;color:#ffd84a;font-size:clamp(14px,1.4vw,20px)">Tip: click anywhere on this TV page once, so it's allowed to play sound.</div>
       <button id="mouse" class="btn">No phone? Try with the mouse</button>
     </div>
@@ -82,6 +82,6 @@ swingCheckUpdate();
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script type="module" src="js/main.js?v=14"></script>
+<script type="module" src="js/main.js?v=15"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Main menu: animated 3D backdrop with game cards on the HUD layer.
-import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=14';
+import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=15';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0e1640);

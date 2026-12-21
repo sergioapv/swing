@@ -1,8 +1,8 @@
 // Beat Slash: 3D rhythm sword game. Blocks fly at you on the beat; cut each one in its arrow's direction.
 import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pointer, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=14';
-import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=14';
-import { renderer, quality } from './core.js?v=14';
+  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=15';
+import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=15';
+import { renderer, quality } from './core.js?v=15';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
