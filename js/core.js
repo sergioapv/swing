@@ -54,15 +54,16 @@ export function go(g, ...args) {
   if (g.resize) g.resize();
   g.enter(...args);
   intro = g.howto ? { t: 0 } : null;
-  sendPhone({ t: 'hint', text: g.howto ? g.howto.phone : (g.id === 'menu' ? 'Point at a game and press A' : '') });
+  for (const p of players) p.send({ t: 'hint', text: g.howto ? g.howto.phone : (g.id === 'menu' ? (p.n ? 'Player ' + (p.n + 1) + ': Player 1 picks the game' : 'Point at a game and press A') : '') });
   sfx.blip();
 }
 function startFromIntro() {
   // poses that point at the screen also recentre up/down; held-differently poses (club, paddle) only recentre heading
   const pointing = !['club', 'paddle'].includes(cur.howto.pose);
   intro = null; recenter(pointing);
+  for (const p of players) if (p.n && p.active) p.recenter(pointing);   // everyone recentres on their own pose
   if (cur.begin) cur.begin();
-  sendPhone({ t: 'hint', text: cur.howto.phone });
+  for (const p of players) p.send({ t: 'hint', text: cur.howto.phone });
 }
 export function replayIntro() { if (cur && cur.howto) intro = { t: 0 }; }
 export const current = () => cur;
@@ -235,114 +236,24 @@ export const sfx = {
 };
 
 // ---------- input ----------
-// The phone streams its full orientation (quaternion) with its own timestamps. The TV keeps a short buffer and
-// renders a few tens of milliseconds in the past, interpolating between readings by timestamp. That removes the
-// stair-stepping you get from network timing, while staying 1:1 with the phone.
-//   inp.qRaw : phone orientation in Three.js axes (x right, y up, -z towards the TV), uncalibrated
-//   inp.q    : same, with the heading recentred so "pointing at the TV" is straight ahead
-//   inp.ayaw / inp.apitch / inp.sroll : degrees derived from inp.q (where the top edge points, and twist)
-//   inp.x / inp.y : on-screen pointer, lightly filtered so it holds still when your hand does
-// Smoothed versions (adaptive: strong smoothing when your hand is still, almost none when you swing fast):
-//   inp.qs / inp.qsRaw / inp.sayaw / inp.sapitch / inp.ssroll — used by every game except the swords
-//   inp.qAim — inp.qs with the recentred up/down too, so "where you pointed when you recentred" = screen centre
-export const inp = { mode: null, conn: null, needCal: true,
-  q: new THREE.Quaternion(), qRaw: new THREE.Quaternion(), qCal: new THREE.Quaternion(),
-  qs: new THREE.Quaternion(), qsRaw: new THREE.Quaternion(), qAim: new THREE.Quaternion(), sayaw: 0, sapitch: 0, ssroll: 0, pitch0: 0, angSpeed: 0,
-  ayaw: 0, apitch: 0, sroll: 0, jx: 0, jy: 0, rx: 0, ry: 0, x: view.W / 2, y: view.H / 2, speed: 0, a: 0, b: 0,
-  mx: view.W / 2, my: view.H / 2, lastMx: view.W / 2, lastMy: view.H / 2, last: 0, latency: 0, onRecenter: null };
+// Each phone is a Player. The phone streams its full orientation (quaternion) with its own timestamps; the TV keeps a
+// short buffer and plays it back a few tens of milliseconds in the past, interpolating between readings by timestamp.
+//   p.qRaw : phone orientation in Three.js axes (x right, y up, -z towards the TV), uncalibrated
+//   p.q    : same, with the heading recentred so "pointing at the TV" is straight ahead (raw 1:1, used by the swords)
+//   p.ayaw / p.apitch / p.sroll : degrees from p.q
+//   p.qs / p.qsRaw / p.sayaw / p.sapitch / p.ssroll : adaptively smoothed versions (every other game)
+//   p.qAim : p.qs recentred up/down too, so "where you pointed when you recentred" = screen centre
+//   p.x / p.y : on-screen pointer
+// `inp` is player 1 (it also drives menus and the mouse fallback). `players` holds all four slots.
 export const PXDEG = () => (view.W / 2) / 26; // screen px per degree of pointing
+export const PCOLORS = ['#ff3a5a', '#3fa9ff', '#7ef0a4', '#ffd84a'];
 let lobbyShown = true;
-export function sendPhone(obj) {
-  const m = JSON.stringify(obj);
-  try {
-    if (inp.conn && inp.conn.open) inp.conn.send(m);
-    else if (relay.on) for (const c of mqs) if (c.connected) c.publish(RELAY_TOPIC + code + '/down', m, { qos: 0 });
-  } catch (_) {}
-}
-export function buzz(ms) { sendPhone({ t: 'buzz', ms }); }
-// device frame (z up, y north) → Three.js frame (y up, -z forward); and the phone's top edge → local -z
 const Q_W2T = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 const Q_DEV = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
-const _fw = new THREE.Vector3(), _rt = new THREE.Vector3(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
+const _fw = new THREE.Vector3(), _rt = new THREE.Vector3(), _px = new THREE.Quaternion();
+const _eu = new THREE.Euler(0, 0, 0, 'YXZ');
 function toThree(arr, out) { return out.set(arr[0], arr[1], arr[2], arr[3]).premultiply(Q_W2T).multiply(Q_DEV); }
 export function headingOf(q) { _fw.set(0, 0, -1).applyQuaternion(q); return Math.atan2(_fw.x, -_fw.z); }
-// Recentre: wherever the phone points now becomes straight ahead (left/right) and, for pointing poses,
-// also the middle of the screen (up/down). Pointing far up/down (club, paddle) never moves the pointer centre.
-function recenter(withPitch = true) {
-  if (inp.mode === 'mouse' || inp.mode === 'bot') {           // a mouse points at the screen directly: nothing to recentre
-    inp.qCal.identity(); inp.pitch0 = 0; inp.qsRaw.copy(inp.qRaw);
-    if (inp.onRecenter) inp.onRecenter();
-    return;
-  }
-  inp.qCal.setFromAxisAngle(new THREE.Vector3(0, 1, 0), headingOf(inp.qRaw));
-  _fw.set(0, 0, -1).applyQuaternion(inp.qRaw);
-  const p = Math.asin(clamp(_fw.y, -1, 1)) / D2R;
-  if (withPitch && !inp.onRecenter && Math.abs(p) < 50) inp.pitch0 = p;
-  inp.qsRaw.copy(inp.qRaw);
-  if (inp.onRecenter) inp.onRecenter();
-}
-export function setRecenterHook(f) { inp.onRecenter = f; }
-
-// timestamped sample buffer
-const sb = { buf: [], offs: [], offMin: 0, jit: 20, lastJit: 0 };
-function pushSample(m) {
-  const recv = performance.now(), off = recv - m.ts;
-  sb.offs.push([recv, off]);
-  while (sb.offs.length && recv - sb.offs[0][0] > 3000) sb.offs.shift();
-  let mn = Infinity; for (const o of sb.offs) if (o[1] < mn) mn = o[1];
-  sb.offMin = mn;
-  const last = sb.buf[sb.buf.length - 1];
-  if (last && m.ts <= last.ts) return;          // out of order or duplicate
-  sb.buf.push({ ts: m.ts, q: toThree(m.q, new THREE.Quaternion()), s: m.s });
-  while (sb.buf.length > 2 && m.ts - sb.buf[1].ts > 1000) sb.buf.shift();
-  if (recv - sb.lastJit > 250) {                 // jitter = 90th percentile of extra delay over the fastest packet
-    sb.lastJit = recv;
-    const ex = sb.offs.map(o => o[1] - mn).sort((x, y) => x - y);
-    sb.jit = ex[Math.floor(ex.length * .9)] || 0;
-  }
-}
-function sampleAt(out) {
-  const B = sb.buf; if (!B.length) return null;
-  const delay = clamp(sb.jit + 8, 12, 110);
-  inp.latency = delay;
-  const now = performance.now(), target = now - sb.offMin - delay;   // phone-clock time to show
-  // glide the playout clock towards the target (at most ±10% speed) so delay re-estimates never cause a jump
-  if (sb.rt == null || Math.abs(target - sb.rt) > 250) sb.rt = target;
-  else sb.rt += (now - sb.rtLast) * (1 + clamp((target - sb.rt) / 300, -.1, .1));
-  sb.rtLast = now;
-  const rt = sb.rt;
-  let i = B.length - 1;
-  while (i > 0 && B[i].ts > rt) i--;
-  const a = B[i], b = B[i + 1];
-  if (b) { const t = (rt - a.ts) / (b.ts - a.ts); out.slerpQuaternions(a.q, b.q, clamp(t, 0, 1)); return lerp(a.s, b.s, clamp(t, 0, 1)); }
-  // past the newest reading: extrapolate briefly along the last motion, then hold
-  const p = B[i - 1];
-  if (p && rt > a.ts) { const t = 1 + Math.min(rt - a.ts, 40) / Math.max(4, a.ts - p.ts); out.slerpQuaternions(p.q, a.q, Math.min(t, 1.6)); }
-  else out.copy(a.q);
-  return a.s;
-}
-
-function setBtn(k, v) {
-  if (inp[k] === v) return;
-  inp[k] = v;
-  if (!cur || lobbyShown) return;
-  if (intro) { if (v && k === 'a') startFromIntro(); else if (v && k === 'b') go(games.menu); return; }
-  if (v && cur.press) cur.press(k);
-  if (!v && cur.release) cur.release(k);
-}
-function onMsg(raw) {
-  let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_) { return; }
-  if (m.t === 's') {
-    inp.last = performance.now();
-    if (m.q && m.ts != null) pushSample(m);
-    if (m.j) { inp.jx = m.j[0]; inp.jy = m.j[1]; }
-    setBtn('a', m.b & 1); setBtn('b', (m.b >> 1) & 1);
-  } else if (m.t === 'btn') setBtn(m.k, m.d);
-  else if (m.t === 'recenter') { recenter(true); toast(inp.onRecenter ? 'Recentered' : 'Recentered: pointing here is now the middle of the screen'); }
-  // instant events detected on the phone from its raw sensors (no smoothing delay)
-  else if (m.t === 'hit') { if (cur && !intro && !lobbyShown && cur.onHit) cur.onHit(m.v || 600); }
-  else if (m.t === 'punch') { if (cur && !intro && !lobbyShown && cur.onPunch) cur.onPunch(m); }
-}
 // One Euro filter: smooths small hand tremor when still, stays responsive when moving fast
 class OneEuro {
   constructor(minCut = 1.2, beta = .006, dCut = 1) { Object.assign(this, { minCut, beta, dCut, x: null, dx: 0 }); }
@@ -354,10 +265,161 @@ class OneEuro {
     return this.x;
   }
 }
-const fx_ = new OneEuro(1, .005), fy_ = new OneEuro(1, .005);
-const _qPrev = new THREE.Quaternion(), _px = new THREE.Quaternion();
-const _eu = new THREE.Euler(0, 0, 0, 'YXZ');
-// mouse/keyboard fallback
+
+class Player {
+  constructor(n) {
+    Object.assign(this, { n, color: PCOLORS[n], mode: null, conn: null, id: null, viaRelay: false, relayLast: 0, relayPrimary: -1, relayPrimaryLast: 0,
+      needCal: true, q: new THREE.Quaternion(), qRaw: new THREE.Quaternion(), qCal: new THREE.Quaternion(),
+      qs: new THREE.Quaternion(), qsRaw: new THREE.Quaternion(), qAim: new THREE.Quaternion(), sayaw: 0, sapitch: 0, ssroll: 0, pitch0: 0, angSpeed: 0,
+      ayaw: 0, apitch: 0, sroll: 0, jx: 0, jy: 0, rx: 0, ry: 0, x: view.W / 2, y: view.H / 2, speed: 0, a: 0, b: 0,
+      mx: view.W / 2, my: view.H / 2, lastMx: view.W / 2, lastMy: view.H / 2, last: 0, latency: 0, onRecenter: null, reel: 0 });
+    this.sb = { buf: [], offs: [], offMin: 0, jit: 20, lastJit: 0, rt: null, rtLast: 0 };
+    this.fx = new OneEuro(1, .005); this.fy = new OneEuro(1, .005);
+    this.qPrev = new THREE.Quaternion();
+  }
+  get active() { return this.mode === 'mouse' || this.mode === 'raw' || this.mode === 'bot' || (this.mode === 'phone' && ((this.conn && this.conn.open) || this.viaRelay)); }
+  send(obj) {
+    if (this.id) obj.to = this.id;
+    const m = JSON.stringify(obj);
+    try {
+      if (this.conn && this.conn.open) this.conn.send(m);
+      else if (this.viaRelay) {                // one broker is enough (the phone listens on all of them)
+        const c = (mqs[this.relayPrimary] && mqs[this.relayPrimary].connected) ? mqs[this.relayPrimary] : mqs.find(x => x.connected);
+        if (c) c.publish(RELAY_TOPIC + code + '/down', m, { qos: 0 });
+      }
+    } catch (_) {}
+  }
+  // Recentre: wherever the phone points now becomes straight ahead and, for pointing poses, the middle of the screen.
+  recenter(withPitch = true) {
+    if (this.mode === 'mouse' || this.mode === 'bot') {
+      this.qCal.identity(); this.pitch0 = 0; this.qsRaw.copy(this.qRaw);
+      if (this.onRecenter) this.onRecenter();
+      return;
+    }
+    this.qCal.setFromAxisAngle(new THREE.Vector3(0, 1, 0), headingOf(this.qRaw));
+    _fw.set(0, 0, -1).applyQuaternion(this.qRaw);
+    const p = Math.asin(clamp(_fw.y, -1, 1)) / D2R;
+    if (withPitch && !this.onRecenter && Math.abs(p) < 50) this.pitch0 = p;
+    this.qsRaw.copy(this.qRaw);
+    if (this.onRecenter) this.onRecenter();
+  }
+  pushSample(m) {
+    const sb = this.sb, recv = performance.now(), off = recv - m.ts;
+    sb.offs.push([recv, off]);
+    while (sb.offs.length && recv - sb.offs[0][0] > 3000) sb.offs.shift();
+    let mn = Infinity; for (const o of sb.offs) if (o[1] < mn) mn = o[1];
+    sb.offMin = mn;
+    const last = sb.buf[sb.buf.length - 1];
+    if (last && m.ts <= last.ts) return;
+    sb.buf.push({ ts: m.ts, q: toThree(m.q, new THREE.Quaternion()), s: m.s });
+    while (sb.buf.length > 2 && m.ts - sb.buf[1].ts > 1000) sb.buf.shift();
+    if (recv - sb.lastJit > 250) {
+      sb.lastJit = recv;
+      const ex = sb.offs.map(o => o[1] - mn).sort((x, y) => x - y);
+      sb.jit = ex[Math.floor(ex.length * .9)] || 0;
+    }
+  }
+  sampleAt(out) {
+    const sb = this.sb, B = sb.buf; if (!B.length) return null;
+    const delay = clamp(sb.jit + 8, 12, 110);
+    this.latency = delay;
+    const now = performance.now(), target = now - sb.offMin - delay;
+    if (sb.rt == null || Math.abs(target - sb.rt) > 250) sb.rt = target;
+    else sb.rt += (now - sb.rtLast) * (1 + clamp((target - sb.rt) / 300, -.1, .1));
+    sb.rtLast = now;
+    const rt = sb.rt;
+    let i = B.length - 1;
+    while (i > 0 && B[i].ts > rt) i--;
+    const a = B[i], b = B[i + 1];
+    if (b) { const t = (rt - a.ts) / (b.ts - a.ts); out.slerpQuaternions(a.q, b.q, clamp(t, 0, 1)); return lerp(a.s, b.s, clamp(t, 0, 1)); }
+    const p = B[i - 1];
+    if (p && rt > a.ts) { const t = 1 + Math.min(rt - a.ts, 40) / Math.max(4, a.ts - p.ts); out.slerpQuaternions(p.q, a.q, Math.min(t, 1.6)); }
+    else out.copy(a.q);
+    return a.s;
+  }
+  setBtn(k, v) {
+    if (this[k] === v) return;
+    this[k] = v;
+    if (!cur || lobbyShown) return;
+    if (this.n > 0) {                       // other players: the game decides what their buttons do
+      if (!intro) { if (v && cur.pressP) cur.pressP(this.n, k); if (!v && cur.releaseP) cur.releaseP(this.n, k); }
+      return;
+    }
+    if (intro) { if (v && k === 'a') startFromIntro(); else if (v && k === 'b') go(games.menu); return; }
+    if (v && cur.press) cur.press(k);
+    if (!v && cur.release) cur.release(k);
+  }
+  onMsg(m) {
+    if (m.t === 's') {
+      this.last = performance.now();
+      if (m.q && m.ts != null) this.pushSample(m);
+      if (m.j) { this.jx = m.j[0]; this.jy = m.j[1]; }
+      this.setBtn('a', m.b & 1); this.setBtn('b', (m.b >> 1) & 1);
+    } else if (m.t === 'btn') this.setBtn(m.k, m.d);
+    else if (m.t === 'recenter') { this.recenter(true); toast((this.n ? 'Player ' + (this.n + 1) + ': ' : '') + (this.onRecenter ? 'Recentered' : 'Recentered: pointing here is now the middle of the screen')); }
+    // instant events detected on the phone from its raw sensors (no smoothing delay)
+    else if (m.t === 'hit') { if (cur && !intro && !lobbyShown) { if (cur.onHitP) cur.onHitP(this.n, m.v || 600); else if (!this.n && cur.onHit) cur.onHit(m.v || 600); } }
+    else if (m.t === 'punch') { if (cur && !intro && !lobbyShown && !this.n && cur.onPunch) cur.onPunch(m); }
+  }
+  update(dt) {
+    const k = PXDEG(), { W, H } = view;
+    if (this.mode === 'raw') {
+      this.q.copy(this.qCal).multiply(this.qRaw);
+      _fw.set(0, 0, -1).applyQuaternion(this.q); _rt.set(1, 0, 0).applyQuaternion(this.q);
+      this.ayaw = Math.atan2(_fw.x, -_fw.z) / D2R; this.apitch = Math.asin(clamp(_fw.y, -1, 1)) / D2R; this.sroll = Math.asin(clamp(-_rt.y, -1, 1)) / D2R;
+    } else if (this.mode === 'phone') {
+      const sp = this.sampleAt(this.qRaw);
+      if (sp == null) return;
+      this.speed = sp;
+      if (this.needCal) { this.recenter(); this.needCal = false; }
+      this.q.copy(this.qCal).multiply(this.qRaw);
+      _fw.set(0, 0, -1).applyQuaternion(this.q); _rt.set(1, 0, 0).applyQuaternion(this.q);
+      this.ayaw = Math.atan2(_fw.x, -_fw.z) / D2R; this.apitch = Math.asin(clamp(_fw.y, -1, 1)) / D2R; this.sroll = Math.asin(clamp(-_rt.y, -1, 1)) / D2R;
+    } else if (this.mode === 'mouse' || this.mode === 'bot') {
+      if (this.mode === 'mouse') {
+        const v = Math.hypot(this.mx - this.lastMx, this.my - this.lastMy) / Math.max(dt, .001);
+        this.speed = lerp(this.speed, v / k * 5, .5);        // a mouse flick is much smaller than an arm swing, so scale it up
+        this.lastMx = this.mx; this.lastMy = this.my;
+        this.ayaw = (this.mx - W / 2) / k; this.apitch = -(this.my - H / 2) / k;
+      }
+      _eu.set(this.apitch * D2R, -this.ayaw * D2R, -this.sroll * D2R, 'YXZ');
+      this.q.setFromEuler(_eu); this.qRaw.copy(this.q);
+    } else return;
+    // adaptive smoothing
+    const d = Math.max(dt, 1 / 240);
+    const ang = this.qPrev.angleTo(this.qRaw) / D2R / d;
+    this.qPrev.copy(this.qRaw);
+    this.angSpeed = lerp(this.angSpeed, ang, .5);
+    if (this.mode === 'mouse') this.qsRaw.copy(this.qRaw);
+    else { const fc = 2.2 + this.angSpeed * .02, a = 1 / (1 + 1 / (2 * Math.PI * fc * d)); this.qsRaw.slerp(this.qRaw, a); }
+    this.qs.copy(this.qCal).multiply(this.qsRaw);
+    _fw.set(0, 0, -1).applyQuaternion(this.qs); _rt.set(1, 0, 0).applyQuaternion(this.qs);
+    this.sayaw = Math.atan2(_fw.x, -_fw.z) / D2R; this.sapitch = Math.asin(clamp(_fw.y, -1, 1)) / D2R; this.ssroll = Math.asin(clamp(-_rt.y, -1, 1)) / D2R;
+    _px.setFromAxisAngle(_rt.set(1, 0, 0), -this.pitch0 * D2R);
+    this.qAim.copy(_px).multiply(this.qs);
+    const pp = this.mode === 'mouse' ? this.apitch : this.sapitch - this.pitch0;
+    const py = this.mode === 'mouse' ? this.ayaw : this.sayaw;
+    this.rx = W / 2 + py * k; this.ry = H / 2 - pp * k;
+    this.x = clamp(this.mode === 'mouse' ? this.rx : this.fx.f(this.rx, d), 10, W - 10);
+    this.y = clamp(this.mode === 'mouse' ? this.ry : this.fy.f(this.ry, d), 10, H - 10);
+  }
+  reset() {
+    this.mode = null; this.conn = null; this.id = null; this.viaRelay = false; this.relayPrimary = -1;
+    this.setBtn('a', 0); this.setBtn('b', 0); this.jx = this.jy = 0; this.speed = 0;
+    this.sb = { buf: [], offs: [], offMin: 0, jit: 20, lastJit: 0, rt: null, rtLast: 0 }; this.needCal = true;
+  }
+}
+export const players = [0, 1, 2, 3].map(n => new Player(n));
+export const inp = players[0];
+export const activePlayers = () => players.filter(p => p.active);
+export function sendPhone(obj, n = 0) { players[n].send(obj); }
+export function buzz(ms, n = 0) { players[n].send({ t: 'buzz', ms }); }
+function recenter(withPitch = true) { inp.recenter(withPitch); }
+export function setRecenterHook(f) { inp.onRecenter = f; }
+function setBtn(k, v) { inp.setBtn(k, v); }
+function updateInput(dt) { for (const p of players) p.update(dt); }
+
+// mouse/keyboard fallback (player 1)
 addEventListener('pointermove', e => { inp.mx = e.clientX; inp.my = e.clientY; });
 glCanvas.addEventListener('pointerdown', e => { if (inp.mode === 'mouse') { inp.mx = e.clientX; inp.my = e.clientY; if (e.button === 2) setBtn('b', 1); else setBtn('a', 1); } });
 addEventListener('pointerup', () => { if (inp.mode === 'mouse') { setBtn('a', 0); setBtn('b', 0); } });
@@ -377,67 +439,14 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape' || e.key === 'Backspace') { setBtn('b', 1); setBtn('b', 0); }
   if (e.key === ' ' || e.key === 'Enter') { setBtn('a', 1); setBtn('a', 0); }
 });
-function updateInput(dt) {
-  const k = PXDEG(), { W, H } = view;
-  if (inp.mode === 'raw') {           // tests drive inp.qRaw / inp.speed directly
-    inp.q.copy(inp.qCal).multiply(inp.qRaw);
-    _fw.set(0, 0, -1).applyQuaternion(inp.q); _rt.set(1, 0, 0).applyQuaternion(inp.q);
-    inp.ayaw = Math.atan2(_fw.x, -_fw.z) / D2R; inp.apitch = Math.asin(clamp(_fw.y, -1, 1)) / D2R; inp.sroll = Math.asin(clamp(-_rt.y, -1, 1)) / D2R;
-  } else if (inp.mode === 'phone') {
-    const sp = sampleAt(inp.qRaw);
-    if (sp != null) {
-      inp.speed = sp;
-      if (inp.needCal) { recenter(); inp.needCal = false; }
-      inp.q.copy(inp.qCal).multiply(inp.qRaw);
-      _fw.set(0, 0, -1).applyQuaternion(inp.q); _rt.set(1, 0, 0).applyQuaternion(inp.q);
-      inp.ayaw = Math.atan2(_fw.x, -_fw.z) / D2R;
-      inp.apitch = Math.asin(clamp(_fw.y, -1, 1)) / D2R;
-      inp.sroll = Math.asin(clamp(-_rt.y, -1, 1)) / D2R;
-    }
-  } else {
-    if (inp.mode === 'mouse') {
-      const v = Math.hypot(inp.mx - inp.lastMx, inp.my - inp.lastMy) / Math.max(dt, .001);
-      inp.speed = lerp(inp.speed, v / k * 5, .5);        // a mouse flick is much smaller than an arm swing, so scale it up
-      inp.lastMx = inp.mx; inp.lastMy = inp.my;
-      inp.ayaw = (inp.mx - W / 2) / k; inp.apitch = -(inp.my - H / 2) / k;
-    }
-    // mouse and scripted modes: build the orientation from the angles
-    _eu.set(inp.apitch * D2R, -inp.ayaw * D2R, -inp.sroll * D2R, 'YXZ');
-    inp.q.setFromEuler(_eu); inp.qRaw.copy(inp.q);
-  }
-  // ---- adaptive smoothing of the orientation ----
-  const d = Math.max(dt, 1 / 240);
-  const ang = _qPrev.angleTo(inp.qRaw) / D2R / d;              // how fast the phone is turning (deg/s)
-  _qPrev.copy(inp.qRaw);
-  inp.angSpeed = lerp(inp.angSpeed, ang, .5);
-  if (inp.mode === 'mouse') inp.qsRaw.copy(inp.qRaw);
-  else {
-    const fc = 2.2 + inp.angSpeed * .02;                          // Hz: 2 when still, ~12 at 500 deg/s, ~22 at 1000
-    const a = 1 / (1 + 1 / (2 * Math.PI * fc * d));
-    inp.qsRaw.slerp(inp.qRaw, a);
-  }
-  inp.qs.copy(inp.qCal).multiply(inp.qsRaw);
-  _fw.set(0, 0, -1).applyQuaternion(inp.qs); _rt.set(1, 0, 0).applyQuaternion(inp.qs);
-  inp.sayaw = Math.atan2(_fw.x, -_fw.z) / D2R;
-  inp.sapitch = Math.asin(clamp(_fw.y, -1, 1)) / D2R;
-  inp.ssroll = Math.asin(clamp(-_rt.y, -1, 1)) / D2R;
-  _px.setFromAxisAngle(_rt.set(1, 0, 0), -inp.pitch0 * D2R);
-  inp.qAim.copy(_px).multiply(inp.qs);
-  // ---- on-screen pointer: recentred in both directions ----
-  const pp = inp.mode === 'mouse' ? inp.apitch : inp.sapitch - inp.pitch0;
-  const py = inp.mode === 'mouse' ? inp.ayaw : inp.sayaw;
-  inp.rx = W / 2 + py * k; inp.ry = H / 2 - pp * k;
-  inp.x = clamp(inp.mode === 'mouse' ? inp.rx : fx_.f(inp.rx, d), 10, W - 10);
-  inp.y = clamp(inp.mode === 'mouse' ? inp.ry : fy_.f(inp.ry, d), 10, H - 10);
-}
 
-// ---------- swing detection ----------
+// ---------- swing detection (player 1) ----------
 export const SW_ON = 330, SW_OFF = 150; // deg/s
 export const sw = { on: false, pts: [], t0: 0, peak: 0, end: 0, committed: false };
 function swingUpdate(now) {
-  const s = inp.speed;
+  const s = inp.speed, on = cur.swingOn || SW_ON;
   if (!sw.on) {
-    if (s > SW_ON && now - sw.end > 160) {
+    if (s > on && now - sw.end > 160) {
       sw.on = true; sw.t0 = now; sw.pts = [[inp.rx, inp.ry]]; sw.peak = s; sw.committed = false;
       cur.swingStart && cur.swingStart(s);
     }
@@ -462,29 +471,54 @@ const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const RELAYS = window.MQTT_URLS || ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
 const RELAY_TOPIC = 'swing-tv-v1/';
 let peer = null, code = '', mqs = [];
-const relay = { on: false, last: 0, primary: -1, primaryLast: 0 };
+const fullTold = new Set();
+export const roomCode = () => code;
+window.__swingCode = roomCode;
 const net = { direct: '–', relay: '–' };
 function netDiag(k, v) {
   net[k] = v;
   const el = document.getElementById('net');
   if (el) el.textContent = 'Direct link: ' + net.direct + '  ·  Relay: ' + net.relay;
 }
-const linkUp = () => !!(inp.conn && inp.conn.open) || relay.on;
 let onConnect = () => {};
 export function setOnConnect(f) { onConnect = f; }
-function phoneConnected(via) {
-  if (inp.mode === 'phone') { if (via === 'direct') toast('Switched to direct connection'); return; }
-  inp.mode = 'phone'; inp.needCal = true;
-  showLobby(false); toast(via === 'direct' ? 'Controller connected' : 'Controller connected (via relay)');
-  onConnect();
+// find (or give out) the player slot for a phone id
+function slotFor(id, via) {
+  let p = players.find(x => x.id === id && x.mode === 'phone');
+  if (p) return p;
+  p = players.find(x => !x.active && x.mode !== 'mouse');
+  if (!p) return null;                                      // room full
+  p.reset(); p.mode = 'phone'; p.id = id; p.needCal = true; p.welcome = true;
+  if (p.n === 0) {
+    if (lobbyShown) { showLobby(false); onConnect(); }
+    toast(via === 'direct' ? 'Controller connected' : 'Controller connected (via relay)');
+  } else {
+    toast('Player ' + (p.n + 1) + ' joined!'); try { sfx.cheer(); } catch (_) {}
+    if (cur && cur.onJoin) cur.onJoin(p.n);
+  }
+  return p;
 }
-function phoneLost() {
-  if (linkUp()) return;
-  inp.mode = null; setBtn('a', 0); setBtn('b', 0);
-  showLobby(true, 'Controller disconnected — reconnect from the phone.');
-  if (cur && cur.pause) cur.pause();
+// once a new player's link is set up, tell their phone who they are
+function welcome(p) {
+  if (!p.welcome) return; p.welcome = false;
+  p.send({ t: 'you', n: p.n + 1, color: p.color });
+  if (cur) p.send({ t: 'hint', text: cur.howto ? cur.howto.phone : (cur.id === 'menu' ? (p.n ? 'Player ' + (p.n + 1) + ': Player 1 picks the game' : 'Point at a game and press A') : '') });
 }
-setInterval(() => { if (relay.on && performance.now() - relay.last > 4000) { relay.on = false; relay.primary = -1; phoneLost(); } }, 1000);
+function playerLost(p) {
+  if (p.active) return;
+  const n = p.n; p.reset();
+  if (n === 0 && !players.some(x => x.active)) { showLobby(true, 'Controller disconnected — reconnect from the phone.'); if (cur && cur.pause) cur.pause(); }
+  else { toast('Player ' + (n + 1) + ' left'); if (cur && cur.onLeave) cur.onLeave(n); }
+}
+setInterval(() => {
+  const now = performance.now();
+  for (const p of players) {
+    if (p.viaRelay && now - p.relayLast > 4000) { p.viaRelay = false; p.relayPrimary = -1; playerLost(p); }
+    // a phone that closed its tab can leave a WebRTC channel "open" for a while; phones send at least every 120 ms
+    else if (p.mode === 'phone' && p.conn && p.last && now - p.last > 4000) { try { p.conn.close(); } catch (_) {} p.conn = null; playerLost(p); }
+  }
+}, 1000);
+function parse(raw) { try { return typeof raw === 'string' ? JSON.parse(raw) : JSON.parse(String(raw)); } catch (_) { return null; } }
 
 function hostRelay() {
   mqs.forEach(c => { try { c.end(true); } catch (_) {} });
@@ -501,17 +535,21 @@ function hostRelay() {
     c.on('error', () => { state[i] = 'down'; upd(); });
     c.on('message', (t, payload) => {
       if (myCode !== code) return;
-      if (inp.conn && inp.conn.open) return; // direct link wins
+      const m = parse(payload); if (!m) return;
+      const id = m.id || 'legacy';
+      let p = players.find(x => x.id === id && x.mode === 'phone');
+      if (p && p.conn && p.conn.open) return;               // direct link wins
       const now = performance.now();
-      // the phone publishes on every broker; take samples from one so they stay in order
-      if (relay.primary !== i && now - relay.primaryLast < 600) {
-        const m = payload.toString();
-        if (m.indexOf('"t":"s"') !== -1) return;
-        relay.last = now; onMsg(m); return;
+      if (p && p.relayPrimary !== i && now - p.relayPrimaryLast < 600) {   // phones publish on every broker: samples from one
+        if (m.t === 's') return;
+        p.relayLast = now; p.onMsg(m); return;
       }
-      relay.primary = i; relay.primaryLast = relay.last = now;
-      if (!relay.on) { relay.on = true; phoneConnected('relay'); }
-      onMsg(payload.toString());
+      if (!p) {
+        p = slotFor(id, 'relay');
+        if (!p) { if (!fullTold.has(id)) { fullTold.add(id); for (const cl of mqs) if (cl.connected) cl.publish(RELAY_TOPIC + code + '/down', JSON.stringify({ t: 'full', to: id }), { qos: 0 }); } return; }
+      }
+      p.viaRelay = true; p.relayPrimary = i; p.relayPrimaryLast = p.relayLast = now;
+      welcome(p); p.onMsg(m);
     });
   });
 }
@@ -523,6 +561,9 @@ function host() {
   const qr = document.getElementById('qr'); qr.innerHTML = '';
   if (window.QRCode) new QRCode(qr, { text: url, width: 320, height: 320, correctLevel: QRCode.CorrectLevel.M });
   else qr.textContent = 'QR unavailable — type the link';
+  const jq = document.getElementById('joinqr');
+  if (jq) { jq.innerHTML = ''; if (window.QRCode) new QRCode(jq, { text: url, width: 128, height: 128, correctLevel: QRCode.CorrectLevel.M }); }
+  const jc = document.getElementById('joincode'); if (jc) jc.textContent = code;
   hostRelay();
   if (peer) { try { peer.destroy(); } catch (_) {} peer = null; }
   if (!window.Peer) { netDiag('direct', 'library failed to load'); return; }
@@ -535,28 +576,33 @@ function host() {
   });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (_) {} });
   peer.on('connection', c => {
-    c.on('open', () => {
-      if (inp.conn && inp.conn !== c) try { inp.conn.close(); } catch (_) {}
-      inp.conn = c; relay.on = false; relay.primary = -1;
-      netDiag('direct', 'connected');
-      phoneConnected('direct');
+    c.on('open', () => netDiag('direct', 'connected'));
+    c.on('data', raw => {
+      const m = parse(raw); if (!m) return;
+      let p = players.find(x => x.conn === c);
+      if (!p) {
+        p = slotFor(m.id || ('conn-' + c.connectionId), 'direct'); if (!p) { try { c.send(JSON.stringify({ t: 'full' })); setTimeout(() => c.close(), 300); } catch (_) {} return; }
+        if (p.conn && p.conn !== c) try { p.conn.close(); } catch (_) {}
+        if (p.viaRelay && p.n === 0) toast('Switched to direct connection');
+        p.conn = c; p.viaRelay = false; welcome(p);
+      }
+      p.onMsg(m);
     });
-    c.on('data', onMsg);
-    c.on('close', () => { if (inp.conn === c) { inp.conn = null; phoneLost(); } });
+    c.on('close', () => { const p = players.find(x => x.conn === c); if (p) { p.conn = null; playerLost(p); } });
   });
 }
 document.getElementById('mouse').addEventListener('click', () => { audio(); inp.mode = 'mouse'; showLobby(false); onConnect(); });
 
 // ---------- reel: circling the thumbstick on the phone ----------
-// inp.reel accumulates how far you've turned the stick around its centre (radians, clockwise positive)
-inp.reel = 0;
-let reelPrev = null;
+// p.reel accumulates how far you've turned the stick around its centre (radians, clockwise positive)
 function reelTrack() {
-  const m = Math.hypot(inp.jx, inp.jy);
-  if (m < .45) { reelPrev = null; return; }
-  const a = Math.atan2(-inp.jy, inp.jx);
-  if (reelPrev != null) { let d = a - reelPrev; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; inp.reel += d; }
-  reelPrev = a;
+  for (const p of players) {
+    const m = Math.hypot(p.jx, p.jy);
+    if (m < .45) { p.reelPrev = null; continue; }
+    const a = Math.atan2(-p.jy, p.jx);
+    if (p.reelPrev != null) { let d = a - p.reelPrev; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; p.reel += d; }
+    p.reelPrev = a;
+  }
 }
 
 // ---------- "how to hold your phone" screen ----------
@@ -641,6 +687,19 @@ function trackQuality(ms) {
   }
 }
 
+// ---------- player roster (top right) ----------
+const joinEl = document.getElementById('join'); let joinShown = false;
+function drawRoster() {
+  const act = players.filter(p => p.mode === 'phone' && p.active);
+  if (act.length < 2) return;
+  const r = view.H * .016;
+  act.forEach((p, i) => {
+    const x = view.W - 20 - (act.length - 1 - i) * r * 5.2, y = 22 + r;
+    ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(x - r * 1.6, y, r, 0, 7); ctx.fill();
+    text('P' + (p.n + 1), x, y, r * 2, '#fff', 'right', 800, 4);
+  });
+}
+
 // ---------- main loop ----------
 let last = performance.now();
 function frame(now) {
@@ -663,6 +722,9 @@ function frame(now) {
         text('Sound is off: click this TV screen or press any key on it once', view.W / 2, y + h / 2, h * .48, '#10243f', 'center', 800);
       }
     }
+    const jv = cur.id === 'menu' && !lobbyShown && players.some(p => !p.active);
+    if (jv !== joinShown) { joinShown = jv; joinEl.style.display = jv ? 'flex' : 'none'; }
+    if (!lobbyShown && !intro) drawRoster();
     if (cur.id === 'menu' && !lobbyShown) text('v' + (window.SWING_V || '?'), view.W - 14, view.H - 14, 13, 'rgba(255,255,255,.45)', 'right', 600);
     const errs = window.__errs || [];
     if (errs.length) errs.slice(-3).forEach((m, i) => text('Error: ' + m, 14, view.H - 16 - i * 20, 14, '#ff8c8c', 'left', 600, 4));

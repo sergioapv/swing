@@ -1,8 +1,8 @@
 // Beat Slash: 3D rhythm sword game. Blocks fly at you on the beat; cut each one in its arrow's direction.
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pointer, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=10';
-import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=10';
-import { renderer, quality } from './core.js?v=10';
+import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pointer, pop, toScreen, Particles, canvasTex,
+  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=11';
+import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=11';
+import { renderer, quality } from './core.js?v=11';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -17,7 +17,7 @@ const HAND = HAND0.clone();
 const DIR_OK = 80, BACKSWING = 112;       // degrees: cut tolerance, and contacts this far off count as a wind-up
 const BLADE0 = .2, BLADE1 = 1.42, REACH = 1.8;
 const SPAWN_DIST = 48;
-const RED = 0xff2d55;
+const RED = 0xff2d55, BLUE = 0x2d8cff;
 
 // ---------- scene ----------
 const scene = new THREE.Scene();
@@ -30,7 +30,6 @@ const camBase = camera.position.clone();
 
 scene.add(new THREE.HemisphereLight(0x9b7bff, 0x14002a, .9));
 const sun = new THREE.DirectionalLight(0xffffff, .9); sun.position.set(2, 6, 4); scene.add(sun);
-const bladeLight = new THREE.PointLight(RED, 4, 3.5, 1.5); scene.add(bladeLight);
 
 // floor with a scrolling neon grid
 const gridTex = canvasTex(256, 256, (c, w, h) => {
@@ -99,33 +98,39 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .85, .55, .18);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
-// ---------- saber ----------
-const saber = new THREE.Group(); saber.position.copy(HAND0); scene.add(saber);
-{
+// ---------- sabers ----------
+// one per player: solo = one red saber; co-op = player 1 red (left), player 2 blue (right)
+function makeSlashSaber(color, core, trailRGB, i) {
+  const g = new THREE.Group(); g.position.copy(HAND0); scene.add(g);
   const hg = new THREE.CylinderGeometry(.026, .03, .24, 16); hg.rotateX(Math.PI / 2);
   const handle = new THREE.Mesh(hg, new THREE.MeshStandardMaterial({ color: 0x2a2a35, metalness: .9, roughness: .3 }));
-  handle.position.z = .06; saber.add(handle);
+  handle.position.z = .06; g.add(handle);
   const cg = new THREE.CylinderGeometry(.034, .034, .03, 16); cg.rotateX(Math.PI / 2);
   const collar = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: 0xc0c4d0, metalness: 1, roughness: .2 }));
-  collar.position.z = -.07; saber.add(collar);
+  collar.position.z = -.07; g.add(collar);
   const len = BLADE1 - BLADE0, mid = -(BLADE0 + BLADE1) / 2;
-  const layers = [[.011, 0xffe6ec, 1, false], [.028, RED, .75, true], [.06, RED, .22, true], [.11, RED, .08, true]];
+  const layers = [[.011, core, 1, false], [.028, color, .75, true], [.06, color, .22, true], [.11, color, .08, true]];
   for (const [r, c, o, add] of layers) {
-    const g = new THREE.CylinderGeometry(r, r, len, 16, 1, false); g.rotateX(Math.PI / 2);
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: o < 1, opacity: o, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: !add }));
-    m.position.z = mid; saber.add(m);
+    const geo = new THREE.CylinderGeometry(r, r, len, 16, 1, false); geo.rotateX(Math.PI / 2);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c, transparent: o < 1, opacity: o, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: !add }));
+    m.position.z = mid; g.add(m);
   }
+  // swing trail ribbon
+  const TRAIL_N = 14;
+  const trailGeo = new THREE.BufferGeometry();
+  const trailPos = new Float32Array(TRAIL_N * 2 * 3), trailCol = new Float32Array(TRAIL_N * 2 * 3);
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+  trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 3));
+  { const idx = []; for (let k = 0; k < TRAIL_N - 1; k++) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } trailGeo.setIndex(idx); }
+  const trail = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  trail.frustumCulled = false; scene.add(trail);
+  const light = new THREE.PointLight(color, 4, 3.5, 1.5); scene.add(light);
+  return { i, g, trail, trailGeo, trailPos, trailCol, TRAIL_N, trailHist: [], rgb: trailRGB, light, color,
+    qPrev: new THREE.Quaternion(), qCur: new THREE.Quaternion(), handPrev: HAND0.clone(), handCur: HAND0.clone(),
+    tipVel: new THREE.Vector3(), tipHist: [], x0: 0, speed: 0 };
 }
-// swing trail ribbon
-const TRAIL_N = 14;
-const trailGeo = new THREE.BufferGeometry();
-const trailPos = new Float32Array(TRAIL_N * 2 * 3), trailCol = new Float32Array(TRAIL_N * 2 * 3);
-trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
-trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 3));
-{ const idx = []; for (let i = 0; i < TRAIL_N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } trailGeo.setIndex(idx); }
-const trail = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-trail.frustumCulled = false; scene.add(trail);
-const trailHist = [];
+const SABERS = [makeSlashSaber(RED, 0xffe6ec, [.9, .15, .3], 0), makeSlashSaber(BLUE, 0xe6f0ff, [.15, .45, .95], 1)];
+SABERS[1].g.visible = SABERS[1].trail.visible = SABERS[1].light.visible = false;
 
 // ---------- blocks ----------
 const blockGeo = new THREE.BoxGeometry(SIZE, SIZE, SIZE);
@@ -133,6 +138,8 @@ const blockEdges = new THREE.EdgesGeometry(blockGeo);
 const blockMat = new THREE.MeshStandardMaterial({ color: 0xc8103a, emissive: 0x3a0010, roughness: .3, metalness: .25 });
 const badMat = new THREE.MeshStandardMaterial({ color: 0x55505f, roughness: .5, metalness: .2 });
 const edgeGlow = new THREE.LineBasicMaterial({ color: 0xff7a9a });
+const blockMatB = new THREE.MeshStandardMaterial({ color: 0x1060d8, emissive: 0x001a3a, roughness: .3, metalness: .25 });
+const edgeGlowB = new THREE.LineBasicMaterial({ color: 0x7ab8ff });
 const arrowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 const arrowGeo = (() => {
   const s = new THREE.Shape(), w = SIZE * .36, h = SIZE * .2;
@@ -152,8 +159,8 @@ function makeBlock(n) {
     g.add(new THREE.Mesh(bombGeo, bombMat));
     g.add(new THREE.LineSegments(bombSpikes, bombEdgeMat));
   } else {
-    g.add(new THREE.Mesh(blockGeo, blockMat));
-    g.add(new THREE.LineSegments(blockEdges, edgeGlow));
+    g.add(new THREE.Mesh(blockGeo, n.c ? blockMatB : blockMat));
+    g.add(new THREE.LineSegments(blockEdges, n.c ? edgeGlowB : edgeGlow));
     const face = new THREE.Mesh(n.dot ? dotGeo : arrowGeo, arrowMat);
     face.position.z = SIZE / 2 + .002; g.add(face);
   }
@@ -192,7 +199,7 @@ export const Slash = {
       'Hold the phone like a sword handle: grip the bottom, screen up, top edge pointing at the TV. The saber copies it exactly.',
       'Slash each block in the direction its arrow points. Dots can be cut any way.',
       'Wind up freely: only the cutting swing counts. Don’t touch the spiky bombs.',
-      'B pauses. If the saber drifts, point at the middle of the TV and tap Recenter.'
+      'Two phones connected? It\u2019s co-op: Player 1 cuts the red blocks, Player 2 the blue ones. B pauses.'
     ]
   },
   render() { if (quality.high) composer.render(); else renderer.render(scene, camera); },
@@ -200,9 +207,7 @@ export const Slash = {
   custom: null,           // { name, buffer, times }
   enter() {
     this.state = 'select'; this.hover = -1; this.t = 0;
-    this.qPrev = new THREE.Quaternion(); this.qCur = new THREE.Quaternion();
-    this.handPrev = HAND0.clone(); this.handCur = HAND0.clone();
-    this.tipPrev = new THREE.Vector3(); this.tipVel = new THREE.Vector3();
+    this.setCoop(players[1].active);
     this.clearField();
     songbar.style.display = 'flex';
     this.pulse = 0;
@@ -228,7 +233,19 @@ export const Slash = {
     this.clearField();
     this.song = item.kind === 'synth' ? new SynthSong(item.tr) : new FileSong(this.custom.name, this.custom.buffer, this.custom.times, 1);
     this.songKey = item.kind === 'synth' ? 'slash-' + item.tr.id : '';
-    this.notes = this.song.notes.map(n => ({ ...n, spawned: false }));
+    this.setCoop(players[1].active);
+    // co-op: the left two lanes are red (player 1), the right two blue (player 2)
+    this.notes = this.song.notes.map(n => ({ ...n, spawned: false, c: this.coop && n.lane >= 2 ? 1 : 0 }));
+    if (this.coop) {
+      // keep the two players busy about equally: mirror a block to the other side when one side runs ahead
+      const cnt = [0, 0];
+      for (const n of this.notes) {
+        if (n.type !== 'block') continue;
+        if (cnt[n.c] - cnt[1 - n.c] >= 2) { n.lane = 3 - n.lane; n.c = 1 - n.c; if (!n.dot) n.dir = Math.atan2(Math.sin(n.dir), -Math.cos(n.dir)); }
+        cnt[n.c]++;
+      }
+      this.reflow();
+    }
     this.ni = 0; this.pi = 0;
     Object.assign(this, { score: 0, combo: 0, maxCombo: 0, mult: 1, multHits: 0, energy: .5, hits: 0, total: this.notes.filter(n => n.type === 'block').length, misses: 0 });
     this.state = 'play';
@@ -262,42 +279,64 @@ export const Slash = {
       if (k === 'a') this.enter(); else go(games.menu);
     }
   },
+  setCoop(on) {
+    this.coop = !!on;
+    SABERS[0].x0 = on ? -.2 : 0; SABERS[1].x0 = .26;
+    SABERS[1].g.visible = SABERS[1].trail.visible = SABERS[1].light.visible = this.coop;
+    for (const sb of SABERS) { sb.handCur.copy(HAND0); sb.handCur.x += sb.x0; sb.handPrev.copy(sb.handCur); sb.tipHist.length = 0; sb.trailHist.length = 0; }
+  },
+  onJoin(n) { if (n === 1 && this.state === 'select') { this.setCoop(true); } },
+  onLeave(n) { if (n === 1 && this.state === 'select') this.setCoop(false); },
+  // with two colours, each saber's run of arrows should still flow (down, then up, ...)
+  reflow() {
+    const last = [null, null];
+    for (const n of this.notes) {
+      if (n.type !== 'block' || n.dot) continue;
+      const p = last[n.c];
+      if (p && n.t - p.t < .7 && Math.cos(n.dir - p.dir) > .3) n.dir += Math.PI;   // same way twice in a row → flip
+      if (n.dir > Math.PI) n.dir -= 2 * Math.PI;
+      last[n.c] = n;
+    }
+  },
+  pressP(n, k) { if (n === 1 && this.state === 'paused' && k === 'a') { this.state = 'play'; this.song.resume(); } },
   pause() { if (this.state === 'play') { this.state = 'paused'; this.song.pause(); } },
   resume() {},
   swingStart() {},
   // ---- per frame ----
   updateSaber(dt) {
-    // the saber is the phone: same orientation, 1:1
-    this.qPrev.copy(this.qCur);
-    this.qCur.copy(inp.q);
-    saber.quaternion.copy(this.qCur);
-    // the hand drifts towards where you point, so the blade reaches blocks off to the side or up high
-    const f = bladeDir(this.qCur, _d);
-    this.handPrev.copy(this.handCur);
-    this.handCur.set(HAND0.x + clamp(f.x, -1, 1) * .26, HAND0.y + clamp(f.y, -.6, 1) * .22, HAND0.z - Math.max(0, -f.z) * .08);
-    HAND.copy(this.handCur); saber.position.copy(HAND);
-    const tip = bladeDir(this.qCur, _d).multiplyScalar(BLADE1).add(HAND);
-    // tip velocity over the last ~0.1 s: steadier than one frame, and still right when samples arrive at 30/s over the relay
-    const tn = performance.now() / 1000, H = this.tipHist || (this.tipHist = []);
-    H.push({ t: tn, p: tip.clone() });
-    while (H.length > 2 && tn - H[1].t > .1) H.shift();
-    const o = H[0], span = tn - o.t;
-    if (span > .012) this.tipVel.subVectors(tip, o.p).divideScalar(span); else this.tipVel.set(0, 0, 0);
-    this.tipPrev.copy(tip);
-    bladeLight.position.copy(bladeDir(this.qCur, _d).multiplyScalar(.8).add(HAND));
-    // trail
-    const base = bladeDir(this.qCur, _d).multiplyScalar(.55).add(HAND);
-    trailHist.unshift([base.x, base.y, base.z, tip.x, tip.y, tip.z]);
-    if (trailHist.length > TRAIL_N) trailHist.pop();
-    const fast = clamp((inp.speed - 120) / 500, 0, 1);
-    for (let i = 0; i < TRAIL_N; i++) {
-      const h = trailHist[Math.min(i, trailHist.length - 1)];
-      trailPos.set(h, i * 6);
-      const k = (1 - i / TRAIL_N) * fast;
-      trailCol.set([k * .9, k * .15, k * .3, k, k * .4, k * .55], i * 6);
+    for (const sb of SABERS) {
+      if (sb.i && !this.coop) continue;
+      const p = players[sb.i];
+      // the saber is the phone: same orientation, 1:1
+      sb.qPrev.copy(sb.qCur); sb.qCur.copy(p.q); sb.speed = p.speed;
+      sb.g.quaternion.copy(sb.qCur);
+      // the hand drifts towards where you point, so the blade reaches blocks off to the side or up high
+      const f = bladeDir(sb.qCur, _d);
+      sb.handPrev.copy(sb.handCur);
+      sb.handCur.set(HAND0.x + sb.x0 + clamp(f.x, -1, 1) * .26, HAND0.y + clamp(f.y, -.6, 1) * .22, HAND0.z - Math.max(0, -f.z) * .08);
+      sb.g.position.copy(sb.handCur);
+      const tip = bladeDir(sb.qCur, _d).multiplyScalar(BLADE1).add(sb.handCur);
+      // tip velocity over the last ~0.1 s: steadier than one frame, and still right when samples arrive at 30/s over the relay
+      const tn = performance.now() / 1000, H = sb.tipHist;
+      H.push({ t: tn, p: tip.clone() });
+      while (H.length > 2 && tn - H[1].t > .1) H.shift();
+      const o = H[0], span = tn - o.t;
+      if (span > .012) sb.tipVel.subVectors(tip, o.p).divideScalar(span); else sb.tipVel.set(0, 0, 0);
+      sb.light.position.copy(bladeDir(sb.qCur, _d).multiplyScalar(.8).add(sb.handCur));
+      // trail
+      const base = bladeDir(sb.qCur, _d).multiplyScalar(.55).add(sb.handCur);
+      sb.trailHist.unshift([base.x, base.y, base.z, tip.x, tip.y, tip.z]);
+      if (sb.trailHist.length > sb.TRAIL_N) sb.trailHist.pop();
+      const fast = clamp((sb.speed - 120) / 500, 0, 1), [r, g, b] = sb.rgb;
+      for (let i = 0; i < sb.TRAIL_N; i++) {
+        const h = sb.trailHist[Math.min(i, sb.trailHist.length - 1)];
+        sb.trailPos.set(h, i * 6);
+        const k = (1 - i / sb.TRAIL_N) * fast;
+        sb.trailCol.set([k * r, k * g, k * b, k, k * (g + .3), k * (b + .25)], i * 6);
+      }
+      sb.trailGeo.attributes.position.needsUpdate = true; sb.trailGeo.attributes.color.needsUpdate = true;
+      sb.trailGeo.computeBoundingSphere();
     }
-    trailGeo.attributes.position.needsUpdate = true; trailGeo.attributes.color.needsUpdate = true;
-    trailGeo.computeBoundingSphere();
   },
   idle(dt, t) { this.env(dt, t); this.updateSaber(dt); },
   env(dt, t) {
@@ -342,8 +381,7 @@ export const Slash = {
       n.obj.position.set(LANE_X[n.lane], ROW_Y[n.row], -SPAWN_DIST);
       scene.add(n.obj); this.live.push(n);
     }
-    // move + hit test
-    const swinging = inp.speed > 140 || this.tipVel.length() > 2.6;
+    // move + hit test: each block can only be cut by the saber of its colour
     for (let i = this.live.length - 1; i >= 0; i--) {
       const n = this.live[i];
       const zPrev = n.obj.position.z;
@@ -352,20 +390,27 @@ export const Slash = {
       const age = clamp((z + SPAWN_DIST) / 10, 0, 1);
       n.obj.rotation.z = n.rot + (1 - age) * Math.PI;
       if (n.type === 'bomb') n.obj.rotation.y = st * 2;
-      let hit = false;
-      if (swinging && z > HIT_Z - 1.6 && z < .45) {
-        for (let k = 1; k <= 8 && !hit; k++) {
-          _q.slerpQuaternions(this.qPrev, this.qCur, k / 8);
-          bladeDir(_q, _d);
-          const hx = lerp(this.handPrev.x, this.handCur.x, k / 8), hy = lerp(this.handPrev.y, this.handCur.y, k / 8), hz = lerp(this.handPrev.z, this.handCur.z, k / 8);
-          _a.set(hx, hy, hz).addScaledVector(_d, BLADE0);
-          _b.set(hx, hy, hz).addScaledVector(_d, REACH);
-          const c = _d.set(n.obj.position.x, n.obj.position.y, lerp(zPrev, z, k / 8));
-          hit = segBox(_a, _b, c, (n.type === 'bomb' ? .18 : SIZE / 2) + .14);
+      let hitBy = null;
+      if (z > HIT_Z - 1.6 && z < .45) {
+        for (const sb of SABERS) {
+          if (sb.i && !this.coop) continue;
+          if (n.type === 'block' && this.coop && n.c !== sb.i) continue;
+          if (!(sb.speed > 140 || sb.tipVel.length() > 2.6)) continue;
+          let hit = false;
+          for (let k = 1; k <= 8 && !hit; k++) {
+            _q.slerpQuaternions(sb.qPrev, sb.qCur, k / 8);
+            bladeDir(_q, _d);
+            const hx = lerp(sb.handPrev.x, sb.handCur.x, k / 8), hy = lerp(sb.handPrev.y, sb.handCur.y, k / 8), hz = lerp(sb.handPrev.z, sb.handCur.z, k / 8);
+            _a.set(hx, hy, hz).addScaledVector(_d, BLADE0);
+            _b.set(hx, hy, hz).addScaledVector(_d, REACH);
+            const c = _d.set(n.obj.position.x, n.obj.position.y, lerp(zPrev, z, k / 8));
+            hit = segBox(_a, _b, c, (n.type === 'bomb' ? .18 : SIZE / 2) + .14);
+          }
+          if (hit && n.type === 'block' && !n.dot && angDiff(Math.atan2(sb.tipVel.y, sb.tipVel.x), n.dir) > BACKSWING * D2R) hit = false; // backswing: ignore
+          if (hit) { hitBy = sb; break; }
         }
       }
-      if (hit && n.type === 'block' && !n.dot && angDiff(Math.atan2(this.tipVel.y, this.tipVel.x), n.dir) > BACKSWING * D2R) hit = false; // backswing: ignore
-      if (hit) { this.cut(n); scene.remove(n.obj); this.live.splice(i, 1); continue; }
+      if (hitBy) { this.cut(n, hitBy); scene.remove(n.obj); this.live.splice(i, 1); continue; }
       if (z > .6) {
         scene.remove(n.obj); this.live.splice(i, 1);
         if (n.type === 'block') this.miss(n, 'Miss');
@@ -385,24 +430,24 @@ export const Slash = {
     const s = toScreen(n.obj.position, camera);
     pop(s.x, s.y - 30, label, '#ff8c8c', 38);
   },
-  cut(n) {
+  cut(n, sb) {
     const pos = n.obj.position.clone();
     const scr = toScreen(pos, camera);
     if (n.type === 'bomb') {
-      sfx.boom(); buzz(350); this.shake = 1;
+      sfx.boom(); buzz(350, sb.i); this.shake = 1;
       sparks.spawn(pos, 70, ['#ff5a1f', '#ffd84a', '#ff2d55', '#ffffff'], 7, .07, -4, 1.1);
       this.breakCombo(); this.energy = Math.max(0, this.energy - .15);
       pop(scr.x, scr.y - 40, 'Bomb!', '#ff5a1f', 48);
       return;
     }
-    const vx = this.tipVel.x, vy = this.tipVel.y;
+    const vx = sb.tipVel.x, vy = sb.tipVel.y;
     const swingAng = Math.atan2(vy, vx);
     const err = n.dot ? 0 : angDiff(swingAng, n.dir);
     const good = n.dot || err < DIR_OK * D2R;
     // halves, split along the swing
     const nrm = new THREE.Vector3(-Math.sin(swingAng), Math.cos(swingAng), 0);
     for (const s of [-1, 1]) {
-      const m = new THREE.Mesh(halfGeo, good ? blockMat : badMat);
+      const m = new THREE.Mesh(halfGeo, good ? (n.c ? blockMatB : blockMat) : badMat);
       const g = new THREE.Group(); g.position.copy(pos); g.rotation.z = swingAng;
       m.position.y = s * SIZE / 4; g.add(m);
       scene.add(g);
@@ -413,7 +458,7 @@ export const Slash = {
       pop(scr.x, scr.y - 40, 'Wrong way', '#ff8c8c', 38);
       return;
     }
-    const spd = clamp(Math.max(inp.speed / 650, this.tipVel.length() / 7), 0, 1);
+    const spd = clamp(Math.max(sb.speed / 650, sb.tipVel.length() / 7), 0, 1);
     const pts = Math.round(40 + 60 * spd + 15 * (1 - err / (DIR_OK * D2R)));
     this.hits++; this.combo++; this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.multHits++;
@@ -421,8 +466,8 @@ export const Slash = {
     if (this.multHits >= need) { this.mult *= 2; this.multHits = 0; }
     this.score += pts * this.mult;
     this.energy = Math.min(1, this.energy + .03);
-    sfx.cut(); buzz(25); this.pulse = Math.max(this.pulse, .7);
-    sparks.spawn(pos, 22, ['#ff2d55', '#ff9ab0', '#ffffff'], 5, .045, -3, .6);
+    sfx.cut(); buzz(25, sb.i); this.pulse = Math.max(this.pulse, .7);
+    sparks.spawn(pos, 22, n.c ? ['#2d8cff', '#9ac8ff', '#ffffff'] : ['#ff2d55', '#ff9ab0', '#ffffff'], 5, .045, -3, .6);
     pop(scr.x, scr.y - 40, String(pts), pts > 100 ? '#ffd84a' : '#ffffff', 40);
   },
   // ---- HUD ----
@@ -431,6 +476,7 @@ export const Slash = {
     if (this.state === 'select') {
       text('Beat Slash', W / 2, H * .12, H * .11, '#ff2d78', 'center', 800, 14);
       text('Slash each block the way its arrow points, on the beat. Dodge the spiky bombs.', W / 2, H * .22, H * .032, '#e8dcff', 'center', 600, 6);
+      text(this.coop ? 'Co-op on: Player 1 cuts red (left), Player 2 cuts blue (right)' : 'Want a co-op partner? A second phone can join from the main menu code', W / 2, H * .27, H * .028, this.coop ? '#7ab8ff' : '#8f80c8', 'center', 700, 5);
       this.cards().forEach((c, i) => {
         const on = i === this.hover, s = on ? 1.05 : 1;
         ctx_card(c, on, s);

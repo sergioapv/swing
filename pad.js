@@ -18,6 +18,9 @@
   let mqs = [];                       // one client per relay broker
   let yaw = 0, pitch = 0, roll = 0, speed = 0, gotOri = false;
   const btn = { a: 0, b: 0 };
+  // a stable id per phone tab, so the TV can tell players apart (and a reload keeps your player slot)
+  let myId = ''; try { myId = sessionStorage.getItem('swing-id') || ''; } catch (_) {}
+  if (!myId) { myId = Math.random().toString(36).slice(2, 10); try { sessionStorage.setItem('swing-id', myId); } catch (_) {} }
   const stick = { x: 0, y: 0 };
   const D = Math.PI / 180;
 
@@ -43,23 +46,32 @@
     sample();   // send every sensor reading as it happens
   }
   // Instant events detected here from raw sensor data, so they skip the TV's smoothing delay:
-  //   'hit'   a drumstick strike: the top edge whips down fast, then stops
-  //   'punch' a sharp linear acceleration peak (with the rotation at that moment, to tell jab / hook / uppercut)
+  //   'hit'   a drumstick strike: the top edge whips DOWN (in the real world, whatever way you grip it), then stops
+  //   'punch' a sharp linear acceleration peak, with the acceleration turned into world axes (up / horizontal)
   let strikeV = 0, lastHit = 0, punchPeak = null, lastPunch = 0;
+  // rotate a device-frame vector into the world frame (x east, y north, z up) with the current orientation
+  function toWorld(v) {
+    const [qx, qy, qz, qw] = quat, [x, y, z] = v;
+    const ix = qw * x + qy * z - qz * y, iy = qw * y + qz * x - qx * z, iz = qw * z + qx * y - qy * x, iw = -qx * x - qy * y - qz * z;
+    return [ix * qw + iw * -qx + iy * -qz - iz * -qy, iy * qw + iw * -qy + iz * -qx - ix * -qz, iz * qw + iw * -qz + ix * -qy - iy * -qx];
+  }
   function detectEvents(e) {
     const now = performance.now(), r = e.rotationRate || {}, a = e.acceleration || {};
-    const pitchRate = r.beta || 0;                       // + top edge going up, − going down
-    if (pitchRate < -350) strikeV = Math.max(strikeV, -pitchRate);
-    else if (strikeV && pitchRate > -120) {               // the stick stopped: that's the moment it hits the drum
+    // velocity of the top edge (deg/s): angular velocity × top-edge direction, in world axes; keep the vertical part
+    const wx = r.beta || 0, wy = r.gamma || 0, wz = r.alpha || 0;
+    const tipV = toWorld([-wz, 0, wx])[2];               // − = tip moving down
+    if (tipV < -330) strikeV = Math.max(strikeV, -tipV);
+    else if (strikeV && tipV > -110) {                    // the stick stopped: that's the moment it hits the drum
       if (now - lastHit > 70) { send({ t: 'hit', v: Math.round(strikeV) }); lastHit = now; if (navigator.vibrate) navigator.vibrate(12); }
       strikeV = 0;
     }
     const ax = a.x || 0, ay = a.y || 0, az = a.z || 0, m = Math.hypot(ax, ay, az);
     if (m > 13 && now - lastPunch > 260) {
-      if (!punchPeak || m > punchPeak.m) punchPeak = { m, a: [ax, ay, az], r: [r.alpha || 0, r.beta || 0, r.gamma || 0], t: now };
+      if (!punchPeak || m > punchPeak.m) punchPeak = { m, a: [ax, ay, az], aw: toWorld([ax, ay, az]), r: [r.alpha || 0, r.beta || 0, r.gamma || 0], t: now };
     }
     if (punchPeak && (m < 7 || now - punchPeak.t > 90)) {
-      send({ t: 'punch', m: Math.round(punchPeak.m), a: punchPeak.a.map(v => Math.round(v * 10) / 10), r: punchPeak.r.map(Math.round) });
+      const rd = v => Math.round(v * 10) / 10;
+      send({ t: 'punch', m: Math.round(punchPeak.m), a: punchPeak.a.map(rd), aw: punchPeak.aw.map(rd), r: punchPeak.r.map(Math.round) });
       lastPunch = now; punchPeak = null;
     }
   }
@@ -93,6 +105,7 @@
   // ---------- sending ----------
   const relayUp = () => mqs.find(c => c.connected);
   function send(obj) {
+    obj.id = myId;
     const m = JSON.stringify(obj);
     try {
       if (conn && conn.open) { conn.send(m); return; }
@@ -104,7 +117,10 @@
   }
   function onData(d) {
     let m; try { m = JSON.parse(typeof d === 'string' ? d : d.toString()); } catch (_) { return; }
+    if (m.to && m.to !== myId) return;                 // the relay is shared by every phone in the room
     if (m.t === 'buzz' && navigator.vibrate) navigator.vibrate(m.ms || 30);
+    if (m.t === 'you') { const y = $('you'); y.textContent = 'Player ' + m.n; y.style.background = m.color; y.style.display = 'block'; document.documentElement.style.setProperty('--pc', m.color); }
+    if (m.t === 'full') status('This TV already has 4 players.', 'err');
     if (m.t === 'hint') $('hint').textContent = m.text || '';
   }
   // one message per sensor reading (≤ ~120/s), stamped with the phone's clock so the TV can interpolate smoothly

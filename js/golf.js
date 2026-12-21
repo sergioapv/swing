@@ -1,7 +1,7 @@
 // Golf: the phone is the club. Address the ball (phone pointing at the floor, hold still), then swing across your
 // body from right to left while facing the TV. Clubhead speed = distance, path = direction, face twist = curve.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=10';
+  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=11';
 
 const CLUBS = [
   { name: 'Driver', loft: 13, k: 4.3, max: 66 },
@@ -115,8 +115,8 @@ export const Golf = {
     phone: 'Golf: phone pointing at the floor, both hands, screen facing the TV. Hold still, then swing.',
     lines: [
       'Hold the phone with both hands like a club grip, top edge pointing at the floor, screen facing the TV.',
-      'Hold still for a moment: that sets your address. Then swing across your body from right to left, through the ball.',
-      'Swing speed sets the distance, your swing path sets the direction, and twisting the face curves it.',
+      'Hold still for a moment: that sets your address (you hear a click). Swing back to one side, then through.',
+      'The ball is struck as the club passes the address point. Faster swing = further. Twisting the face curves it.',
       'Thumbstick: left/right to aim, up/down to change club. Putting is the same swing, just gentle.'
     ]
   },
@@ -151,6 +151,7 @@ export const Golf = {
       this.launch(clamp(this.mouseCharge, .05, 1) * c.max, 0, 0);
     }
   },
+  setTh0() { const d = _w.set(0, 0, -1).applyQuaternion(inp.q); this.th0 = Math.atan2(d.x, -d.y) / D2R; this.relPrev = 0; this.backSide = 0; this.backMax = 0; },
   // clubhead position for the current phone orientation
   clubAt(q, out) {
     qRel.copy(q).multiply(refInv);
@@ -172,27 +173,32 @@ export const Golf = {
       // address: pointing down and still → capture the pose
       const down = _w.set(0, 0, -1).applyQuaternion(inp.qRaw).y < -.7;
       if (down && inp.speed < 45) this.still += dt; else if (!this.ready) this.still = 0;
-      if (!this.ready && this.still > .45) { refInv.copy(inp.qsRaw).invert(); this.ready = true; this.hist = []; tone(990, .08, { type: 'square', vol: .06 }); }
-      if (this.ready && down && inp.speed < 30 && this.still > 1.4) { refInv.copy(inp.qsRaw).invert(); this.still = .5; }   // re-address if you settle again
+      if (!this.ready && this.still > .45) { refInv.copy(inp.qsRaw).invert(); this.setTh0(); this.ready = true; this.hist = []; tone(990, .08, { type: 'square', vol: .06 }); }
+      if (this.ready && down && inp.speed < 30 && this.still > 1.4 && !this.backSide) { refInv.copy(inp.qsRaw).invert(); this.setTh0(); this.still = .5; }   // re-address if you settle again
       if (this.ready) {
         const ch = this.clubAt(inp.qsRaw, new THREE.Vector3());
+        // the swing is a pendulum in front of you: track the club's angle from straight down (left/right of you).
+        // Back-swing to one side, then come back through the address point: that's the strike.
+        const dir = _w.set(0, 0, -1).applyQuaternion(inp.q);
+        const th = Math.atan2(dir.x, -dir.y) / D2R, rel = th - this.th0;
         const now = performance.now() / 1000;
-        this.hist.push({ t: now, p: ch.clone() }); while (this.hist.length > 2 && now - this.hist[1].t > .05) this.hist.shift();
-        const prev = this.hist.length > 1 ? this.hist[this.hist.length - 2].p : ch;
-        // swept clubhead vs ball
-        const bc = b.p.clone().add(new THREE.Vector3(0, .07, 0));
-        const seg = ch.clone().sub(prev), t = clamp(bc.clone().sub(prev).dot(seg) / Math.max(1e-6, seg.lengthSq()), 0, 1);
-        const closest = prev.clone().addScaledVector(seg, t);
-        const o = this.hist[0], span = now - o.t;
-        const vel = span > .008 ? ch.clone().sub(o.p).divideScalar(span) : new THREE.Vector3();
-        const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(qAim);
-        if (closest.distanceTo(bc) < .13 && vel.length() > 1.2 && vel.dot(fwd) > 0) {
-          // path angle (left/right of the aim) and face twist (for curve)
-          const side = vel.clone().projectOnPlane(UP); const ang = Math.atan2(side.clone().applyQuaternion(qAim.clone().invert()).x, -side.clone().applyQuaternion(qAim.clone().invert()).z);
-          const face = new THREE.Vector3(0, 1, 0).applyQuaternion(qRel);   // screen normal relative to address
-          const twist = Math.atan2(face.x, -face.z);
-          this.launch(Math.min(c.max, vel.length() * c.k), clamp(ang, -.25, .25), clamp(twist / (25 * D2R), -1, 1));
+        this.hist.push({ t: now, s: inp.speed }); while (this.hist.length > 2 && now - this.hist[0].t > .3) this.hist.shift();
+        const putt = this.club === 3, need = putt ? 7 : 28;
+        if (Math.abs(rel) > need && (!this.backSide || Math.sign(rel) === this.backSide)) { this.backSide = Math.sign(rel); this.backMax = Math.max(this.backMax || 0, Math.abs(rel)); }
+        if (this.backSide && Math.abs(rel) < 4 && inp.speed < 25) { this.backSide = 0; this.backMax = 0; }   // came back slowly: no shot
+        if (this.backSide && Math.sign(rel) === -this.backSide && Math.sign(this.relPrev) !== -this.backSide) {
+          const peak = Math.max(...this.hist.map(h => h.s));
+          const minP = putt ? 25 : 140, span = putt ? 420 : 950;
+          if (peak > minP) {
+            const pw = clamp((peak - minP) / span, 0, 1) * clamp(this.backMax / (putt ? 30 : 80), .45, 1.1);
+            const speed = c.max * (putt ? clamp(pw, .04, 1) : .22 + .78 * clamp(pw, 0, 1));
+            const face = new THREE.Vector3(0, 1, 0).applyQuaternion(qRel);   // screen normal relative to address
+            const twist = Math.atan2(face.x, -face.z) * this.backSide;
+            this.backSide = 0; this.backMax = 0;
+            this.launch(speed, clamp(twist * .25, -.12, .12), clamp(twist / (30 * D2R), -1, 1));
+          } else { this.backSide = 0; this.backMax = 0; }
         }
+        this.relPrev = rel;
         this.drawClub(ch);
       } else this.drawClub(this.pivot.clone().add(new THREE.Vector3(.45, -.9, 0).applyQuaternion(qAim)));
     } else this.drawClub(this.pivot.clone().add(new THREE.Vector3(-.6, .1, .3).applyQuaternion(qAim)));

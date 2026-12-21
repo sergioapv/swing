@@ -1,7 +1,7 @@
 // Boxing: the phone is your fist. Jab (straight), hook (sideways arc) or uppercut (upward arc) — the phone tells
 // them apart from its own sensors. Read the opponent's guard; lean (tilt) to dodge or hold A to block.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=10';
+  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=11';
 
 // ---------- scene ----------
 const scene = new THREE.Scene();
@@ -84,6 +84,14 @@ export const Boxing = {
   onKey(k) { if (inp.mode !== 'mouse') return; if (k === 'h') this.onPunch({ type: 'hook', m: 24, side: 1 }); if (k === 'u') this.onPunch({ type: 'uppercut', m: 24 }); if (k === 'j') this.onPunch({ type: 'jab', m: 22 }); },
   classify(e) {
     if (e.type) return e;
+    if (e.aw) {
+      // world-frame acceleration (from the phone) → your frame: x right, y up, -z towards the TV
+      const v = new THREE.Vector3(e.aw[0], e.aw[2], -e.aw[1]).applyQuaternion(inp.qCal);
+      const up = Math.abs(v.y), fwd = Math.abs(v.z), lat = Math.abs(v.x);
+      if (up > .85 * Math.max(fwd, lat) && up > 6) return { type: 'uppercut', m: e.m };
+      if (lat > 1.15 * fwd) return { type: 'hook', m: e.m, side: Math.sign((e.r || [0])[0]) || -Math.sign(v.x) || 1 };
+      return { type: 'jab', m: e.m };
+    }
     const [ra, rb] = e.r || [0, 0, 0];               // rotation rates around the phone's z (screen) and x (width) axes
     if (Math.abs(ra) > 230 && Math.abs(ra) > Math.abs(rb)) return { type: 'hook', m: e.m, side: Math.sign(ra) };
     if (rb > 200) return { type: 'uppercut', m: e.m };

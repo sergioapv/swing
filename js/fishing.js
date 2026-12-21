@@ -1,7 +1,7 @@
 // Fishing: the phone is the rod. Lift back + flick forward to cast; jerk up when the bobber goes under;
 // circle your thumb on the phone's stick to reel. Keep the line tension in the green.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=10';
+  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=11';
 
 const FISH = [
   { name: 'Perch', min: .2, max: .9, col: 0x8a9a3a, pull: .7, stam: 5 },
@@ -72,12 +72,12 @@ export const Fishing = {
   id: 'fishing', scene, camera,
   howto: {
     title: 'Fishing', color: '#4fc3e8', pose: 'rod',
-    phone: 'Fishing: hold like a rod handle. Lift back + flick to cast. Circle your thumb on the stick to reel.',
+    phone: 'Fishing: hold like a rod. Tip up + flick forward to cast. Hold A (or circle the stick) to reel.',
     lines: [
       'Hold the phone like a fishing rod handle: grip the bottom, screen up, top edge forward and a little up.',
-      'Cast: lift the rod back over your shoulder, then flick it forward. A faster flick casts further.',
-      'When the bobber is pulled under (the phone buzzes), jerk the rod up to hook the fish.',
-      'Reel by circling your thumb around the stick on the phone. When the fish surges, point the rod the other way and ease off, or the line snaps.'
+      'Cast: tip the rod up a little, then flick it forward. A faster flick casts further.',
+      'When the bobber is pulled under (the phone buzzes), flick the rod up (or press A) to hook the fish.',
+      'Reel: hold A, or circle your thumb on the stick for faster reeling. When the fish surges, point the rod the other way and ease off, or the line snaps.'
     ]
   },
   enter() {
@@ -89,6 +89,7 @@ export const Fishing = {
   begin() { this.reel0 = inp.reel; },
   press(k) {
     if (this.state === 'over') { if (k === 'a') this.enter(); else go(games.menu); return; }
+    if (k === 'a' && this.state === 'bite') this.aHit = true;          // A also sets the hook
     if (k === 'b') go(games.menu);
   },
   tip(out) { return out.copy(HAND).addScaledVector(_f.set(0, 0, -1).applyQuaternion(inp.qs), ROD_L); },
@@ -106,12 +107,14 @@ export const Fishing = {
     switch (this.state) {
       case 'ready': {
         this.lure.copy(_tip).add(new THREE.Vector3(0, -.5, 0));
-        // cast: rod lifted back (pointing up/back), then a fast forward flick
-        if (pitch > 50) this.backT = .9;
-        this.backT -= dt;
-        if (this.backT > 0 && inp.speed > 320 && pitch < 35) {
+        // cast: lift the rod a bit, then flick it forward/down (rod tip drops 25°+ quickly)
+        const CH = this.castH || (this.castH = []), now = performance.now();
+        CH.push([now, pitch]); while (CH.length > 2 && now - CH[0][0] > 550) CH.shift();
+        let hi = -Infinity; for (const h of CH) hi = Math.max(hi, h[1]);
+        if (hi - pitch > 25 && hi > 15 && inp.speed > 250) {
+          CH.length = 0;
           const f = _f.set(0, 0, -1).applyQuaternion(inp.qs);
-          const power = clamp((inp.speed - 300) / 700, .15, 1);
+          const power = clamp((inp.speed - 250) / 650, .2, 1);
           this.lv.set(f.x * 6, 4 + power * 3, -(7 + power * 13));
           this.lure.copy(_tip); this.state = 'cast'; this.backT = 0;
           noise(.35, { f: 1200, f2: 3500, q: 2, vol: .25 }); buzz(20);
@@ -135,20 +138,21 @@ export const Fishing = {
         shadowFish.position.set(this.lure.x + Math.cos(t * 1.4) * (3 - k * 2.6), .02, this.lure.z + Math.sin(t * 1.4) * (3 - k * 2.6));
         shadowFish.rotation.z = t * 1.4;
         this.bob = Math.sin(t * 2) * .02;
-        if (this.jerked(pitch, dt)) { this.msg = 'Too early: you scared it off'; this.msgT = 1.8; shadowFish.material.opacity = 0; this.reset(); break; }
+        if (this.jerked(pitch, dt, 22, 260)) { this.msg = 'Too early: you scared it off'; this.msgT = 1.8; shadowFish.material.opacity = 0; this.reset(); break; }
         if (this.t <= 0) {
           if (this.nibbles > 0) { this.nibbles--; this.t = rand(.6, 1.4); this.bob = -.05; buzz(15); tone(300, .05, { vol: .1 }); }
-          else { this.state = 'bite'; this.t = .9; buzz(180); noise(.25, { f: 600, q: .8, vol: .35 }); splash.spawn(this.lure, 10, ['#cfe8f5'], 1.2, .04, -9, .5); }
+          else { this.state = 'bite'; this.t = 1.4; buzz(180); noise(.25, { f: 600, q: .8, vol: .35 }); splash.spawn(this.lure, 10, ['#cfe8f5'], 1.2, .04, -9, .5); }
         }
         break;
       }
       case 'bite': {
         this.t -= dt; this.bob = -.12;
-        if (this.jerked(pitch, dt)) {
+        if (this.jerked(pitch, dt) || this.aHit) {
+          this.aHit = false;
           this.state = 'fight'; this.stam = this.fish.sp.stam; this.lineLen = this.dist; this.surge = 0; this.surgeDir = 1; this.snapT = 0;
           this.msg = 'Hooked! Reel it in'; this.msgT = 1.6; buzz(120); sfx.cheer();
           shadowFish.material.opacity = .5;
-        } else if (this.t <= 0) { this.msg = 'It got away. Jerk up faster on the bite'; this.msgT = 2; shadowFish.material.opacity = 0; this.reset(); }
+        } else if (this.t <= 0) { this.msg = 'It got away. Flick up (or press A) when it goes under'; this.msgT = 2; shadowFish.material.opacity = 0; this.reset(); }
         break;
       }
       case 'fight': {
@@ -157,7 +161,8 @@ export const Fishing = {
         this.surge -= dt;
         if (this.surge <= -rand(1.5, 3)) { this.surge = rand(1, 2.2) * F.sp.pull; this.surgeDir = Math.random() < .5 ? -1 : 1; buzz(60); }
         const surging = this.surge > 0;
-        const reeling = Math.max(0, reelDelta) / Math.max(dt, .001);           // rad/s of thumb circling
+        // reel: circle the thumbstick, or just hold A (a steady medium reel)
+        const reeling = Math.max(Math.max(0, reelDelta) / Math.max(dt, .001), inp.a ? 9 : 0);
         // pointing the rod against the fish's run eases tension
         const against = clamp(-this.surgeDir * inp.sayaw / 30, -1, 1);
         const pull = (surging ? 1 : .35) * F.sp.pull * (.6 + F.kg / 8);
@@ -197,12 +202,12 @@ export const Fishing = {
     pos.needsUpdate = true;
     splash.update(dt, -.1);
   },
-  // a sharp upward jerk: the rod tip rose 18°+ within the last 0.4 s, quickly
-  jerked(pitch, dt) {
+  // a sharp upward jerk: the rod tip rose quickly within the last 0.4 s
+  jerked(pitch, dt, rise = 12, spd = 150) {
     const now = performance.now(), H = this.ph || (this.ph = []);
     H.push([now, pitch, inp.speed]); while (H.length > 2 && now - H[0][0] > 400) H.shift();
     let lo = Infinity, sp = 0; for (const h of H) { lo = Math.min(lo, h[1]); sp = Math.max(sp, h[2]); }
-    if (pitch - lo > 18 && sp > 200) { H.length = 0; return true; }
+    if (pitch - lo > rise && sp > spd) { H.length = 0; return true; }
     return false;
   },
   pickFish() {
@@ -230,8 +235,8 @@ export const Fishing = {
     text(Math.ceil(Math.max(0, this.time)) + ' s', W * .96, H * .07, H * .045, '#fff', 'right', 800, 8);
     text(this.kg + ' kg · ' + this.caught.length + ' fish', W * .04, H * .07, H * .045, '#fff', 'left', 800, 8);
     const hint = {
-      ready: 'Lift the rod back, then flick it forward to cast', cast: '', wait: 'Wait for a bite… don\u2019t move yet',
-      bite: 'BITE! Jerk the rod up!', fight: this.surge > 0 ? 'It\u2019s running! Point the rod the other way, ease off' : 'Circle your thumb on the stick to reel', caught: ''
+      ready: 'Tip the rod up, then flick it forward to cast', cast: '', wait: 'Wait for a bite… don\u2019t move yet',
+      bite: 'BITE! Flick the rod up (or press A)!', fight: this.surge > 0 ? 'It\u2019s running! Point the rod the other way, ease off' : 'Hold A to reel (circling the stick is faster)', caught: ''
     }[this.state];
     if (hint) text(hint, W / 2, H * .9, H * .044, this.state === 'bite' ? '#ff6b6b' : '#fff', 'center', 800, 8);
     if (this.state === 'fight') {

@@ -1,8 +1,8 @@
 // Air Drums: the phone is a drumstick. Point it at a drum and strike down; A is the kick pedal.
 // Strikes are detected on the phone itself (instant). Rhythm mode: rings shrink onto the drum to hit, on the beat.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, AC, master, audio, getNoise } from './core.js?v=10';
-import { SynthSong } from './music.js?v=10';
+  store, clamp, lerp, rand, pick, D2R, AC, master, audio, getNoise } from './core.js?v=11';
+import { SynthSong } from './music.js?v=11';
 
 const GROOVE = { id: 'groove', name: 'Backbeat', bpm: 96, level: 1, root: 57, color: '#ff7a3a', seed: 5, speed: 8, prog: [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]] };
 
@@ -95,6 +95,7 @@ function play(id, vel = 1) {
 }
 
 const _f = V(0, 0, 0), _d = V(0, 0, 0);
+const _qh = new THREE.Quaternion();
 export const Drums = {
   id: 'drums', scene, camera,
   howto: {
@@ -162,8 +163,8 @@ export const Drums = {
   },
   onKey(k) { if (k === 'k' && this.state === 'play') this.strike('kick', 1); },
   // which drum the stick points at
-  aimedDrum() {
-    const f = _f.set(0, 0, -1).applyQuaternion(inp.qs), h = this.hand || HAND0;
+  aimedDrum(q = inp.qs) {
+    const f = _f.set(0, 0, -1).applyQuaternion(q), h = this.hand || HAND0;
     let best = null, ba = 1e9;
     for (const d of DRUMS) {
       // the drum you're already on gets a 6° bonus, so pointing between two drums doesn't flicker
@@ -175,7 +176,11 @@ export const Drums = {
   },
   onHit(v) {
     if (this.state !== 'play') return;
-    const d = this.aimedDrum();
+    // aim with the newest reading from the phone (the moment the stick stopped), not the smoothed playback,
+    // which still shows the stick on its way down
+    const B = inp.sb && inp.sb.buf, last = B && B[B.length - 1];
+    const q = last ? _qh.copy(inp.qCal).multiply(last.q) : inp.qs;
+    const d = this.aimedDrum(q);
     if (d) this.strike(d.id, clamp(v / 1100, .45, 1.2));
   },
   strike(id, vel) {

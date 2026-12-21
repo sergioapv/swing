@@ -1,5 +1,5 @@
 // Whip: 3D desert shooting gallery. Aim with the circle, flick to crack. 60 seconds.
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, hudBox, results, toScreen, pop, Particles, canvasTex, store, clamp, lerp, rand, pick } from './core.js?v=10';
+import { THREE, view, ctx, inp, sfx, buzz, go, games, text, hudBox, results, toScreen, pop, Particles, canvasTex, store, clamp, lerp, rand, pick } from './core.js?v=11';
 
 const scene = new THREE.Scene();
 scene.background = canvasTex(4, 256, (c, w, h) => {
@@ -78,8 +78,8 @@ const rope = Array.from({ length: N }, (_, i) => { const p = new THREE.Vector3(H
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _mid = new THREE.Vector3(), _dir = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 
-function aimPoint(out) {
-  ndc.set(inp.x / view.W * 2 - 1, -(inp.y / view.H * 2 - 1));
+function aimPoint(out, x = Whip.ax, y = Whip.ay) {
+  ndc.set(x / view.W * 2 - 1, -(y / view.H * 2 - 1));
   ray.setFromCamera(ndc, camera);
   const d = ray.ray.direction, o = ray.ray.origin;
   let t = d.z < -1e-3 ? (FENCE_Z - .2 - o.z) / d.z : 8;
@@ -88,7 +88,22 @@ function aimPoint(out) {
 }
 
 export const Whip = {
-  id: 'whip', scene, camera,
+  id: 'whip', scene, camera, swingOn: 520, ax: 0, ay: 0, aimHist: [],
+  // calmer aim than the menu pointer: 40° to the edge of the screen, extra smoothing, and the crack lands where you
+  // were aiming just before the flick (the flick itself throws the phone around)
+  updateAim(dt) {
+    const k = (view.W / 2) / 40;
+    const tx = inp.mode === 'mouse' ? inp.x : view.W / 2 + inp.sayaw * k;
+    const ty = inp.mode === 'mouse' ? inp.y : view.H / 2 - (inp.sapitch - inp.pitch0) * k;
+    const still = clamp(1 - inp.angSpeed / 300, 0, 1);
+    const a = 1 - Math.exp(-dt * lerp(16, 7, still));
+    this.ax = clamp(lerp(this.ax || view.W / 2, tx, a), 10, view.W - 10);
+    this.ay = clamp(lerp(this.ay || view.H / 2, ty, a), 10, view.H - 10);
+    const now = performance.now();
+    this.aimHist.push([now, this.ax, this.ay]);
+    while (this.aimHist.length > 2 && now - this.aimHist[0][0] > 400) this.aimHist.shift();
+  },
+  aimBefore(ms) { const now = performance.now(); for (let i = this.aimHist.length - 1; i >= 0; i--) if (now - this.aimHist[i][0] >= ms) return this.aimHist[i]; return this.aimHist[0] || [0, this.ax, this.ay]; },
   howto: {
     title: 'Whip', color: '#e0901f', pose: 'remote',
     phone: 'Whip: hold like a whip handle, top edge at the TV. Aim the circle, flick to crack.',
@@ -114,7 +129,8 @@ export const Whip = {
   },
   swingStart() {
     if (this.state === 'over' || this.cool > 0) return;
-    this.crack = { t: 0, sx: inp.x, sy: inp.y, at: aimPoint(new THREE.Vector3()), hit: false };
+    const [, sx, sy] = this.aimBefore(130);
+    this.crack = { t: 0, sx, sy, at: aimPoint(new THREE.Vector3(), sx, sy), hit: false };
     this.cool = .38; sfx.swoosh();
   },
   targets() {
@@ -152,6 +168,7 @@ export const Whip = {
     if (got) { this.hits++; if (got > 1) pop(c.sx, c.sy + 60, 'Double!', '#7ef0a4', 50); }
   },
   update(dt) {
+    this.updateAim(dt);
     this.cool -= dt;
     if (this.state === 'count') { const bf = Math.ceil(this.t); this.t -= dt; if (Math.ceil(this.t) !== bf) sfx.beep(this.t <= 0); if (this.t <= 0) this.state = 'play'; }
     else if (this.state === 'play') {
@@ -194,7 +211,7 @@ export const Whip = {
     if (this.flash) { this.flash.t -= dt; if (this.flash.t <= 0) this.flash = null; }
     this.ropeStep(dt);
   },
-  idle(dt) { this.ropeStep(dt); },
+  idle(dt) { this.updateAim(dt); this.ropeStep(dt); },
   ropeStep(dt) {
     const aim = aimPoint(new THREE.Vector3());
     _dir.subVectors(aim, HAND).normalize();
@@ -253,9 +270,9 @@ export const Whip = {
       for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 + .3, r1 = H * .02, r2 = H * (.05 + (1 - k) * .06); ctx.beginPath(); ctx.moveTo(f.x + Math.cos(a) * r1, f.y + Math.sin(a) * r1); ctx.lineTo(f.x + Math.cos(a) * r2, f.y + Math.sin(a) * r2); ctx.stroke(); }
     }
     const R = H * .075;
-    ctx.strokeStyle = 'rgba(16,36,63,.7)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(inp.x, inp.y, R, 0, 7); ctx.stroke();
-    ctx.strokeStyle = this.cool > 0 ? 'rgba(255,255,255,.4)' : '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(inp.x, inp.y, R, 0, 7); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(inp.x - R * .4, inp.y); ctx.lineTo(inp.x + R * .4, inp.y); ctx.moveTo(inp.x, inp.y - R * .4); ctx.lineTo(inp.x, inp.y + R * .4); ctx.stroke();
+    ctx.strokeStyle = 'rgba(16,36,63,.7)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(this.ax, this.ay, R, 0, 7); ctx.stroke();
+    ctx.strokeStyle = this.cool > 0 ? 'rgba(255,255,255,.4)' : '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(this.ax, this.ay, R, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(this.ax - R * .4, this.ay); ctx.lineTo(this.ax + R * .4, this.ay); ctx.moveTo(this.ax, this.ay - R * .4); ctx.lineTo(this.ax, this.ay + R * .4); ctx.stroke();
     hudBox(W * .04, H * .06, 'Score', String(this.score));
     hudBox(W * .96, H * .06, 'Time', String(Math.ceil(this.time)), 'right');
     if (this.state === 'count') {
