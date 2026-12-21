@@ -56,7 +56,6 @@ Up to 4 phones can join one TV: scan the same QR (it's on the main menu, top lef
 
 - `pad.js` turns every `deviceorientation` reading into a **quaternion** (no gimbal problems when pointing up or holding the phone upright) and sends it immediately with the phone's timestamp, plus `devicemotion.rotationRate` for swing speed.
 - **Smoothing:** the TV estimates the clock offset and network jitter, then plays the motion back a few tens of milliseconds in the past, interpolating between readings by timestamp. The playback clock glides rather than jumps. Measured with a simulated phone: typical wobble fell from 0.41° to 0.12° on the direct link and from 0.48° to 0.22° on the relay. The menu pointer adds a One Euro filter, so it holds still when your hand does.
-- **Hand movement (sword games):** the phone also estimates how far your hand moved, not just how it's turned: linear acceleration in world axes, integrated twice, with a noise dead zone, speed reset whenever the phone is still, leaky speed, an offset that eases back over a few seconds, and a cap at arm's reach. Good for raising the saber to block or shifting it sideways; it's an estimate, not tracking. Toggle with **Hand motion** on the phone.
 - **Instant events:** drum strikes and punches are detected on the phone from its raw 60 Hz sensors and sent immediately, skipping the TV's smoothing delay.
 - **Adaptive quality:** if the frame rate drops, bloom turns off and the resolution drops automatically.
 - The TV turns yaw/pitch/roll into a 3D orientation. In Beat Slash that orientation *is* the saber. Hits are found by sweeping the blade between frames, so fast swings can't skip past a block, and the blade tip's velocity gives the cut direction. A contact that's roughly opposite the arrow is treated as a wind-up and ignored.
@@ -80,3 +79,7 @@ Both the phone and the TV lobby show a status line (`Direct: … · Relay: …`)
 - **Aim slowly drifts sideways**: tap Recenter.
 - **Choppy 3D**: use a laptop or desktop browser with hardware acceleration on. Some smart-TV browsers are slow at WebGL.
 - **Vibration on hits** works on Android only.
+
+## Blocking in the sword games
+
+A phone knows how it's turned, not where it is, and estimating position from its accelerometer (tried in v13) was too noisy. So in Saber Duel and Versus the hand position comes from how the saber is held: while swinging it's 1:1; held still across the body, the arm moves into the matching guard and meets the incoming blade (`guardHand` in `js/saber.js`). Flat stops strikes from above, upright stops strikes from the side.

@@ -1,7 +1,7 @@
 // Boxing: the phone is your fist. Jab (straight), hook (sideways arc) or uppercut (upward arc) — the phone tells
 // them apart from its own sensors. Read the opponent's guard; lean (tilt) to dodge or hold A to block.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=13';
+  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=14';
 
 // ---------- scene ----------
 const scene = new THREE.Scene();

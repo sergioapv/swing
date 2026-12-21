@@ -1,8 +1,8 @@
 // Saber Duel: your saber copies the phone 1:1. The enemy winds up a strike (a ghost arc shows its path):
 // put your blade across that path to block. A block staggers them: then hit their body. Five hits wins the round.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, AC, master, audio, renderer, quality, tone, noise } from './core.js?v=13';
-import { makeSaber, segSeg, Hum } from './saber.js?v=13';
+  store, clamp, lerp, rand, pick, D2R, AC, master, audio, renderer, quality, tone, noise } from './core.js?v=14';
+import { makeSaber, segSeg, Hum, newGuard, guardHand } from './saber.js?v=14';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -90,6 +90,17 @@ const ATTACKS = {
   low: { name: 'low', wH: V(.5, .9, -1.65), wD: V(1, -.3, -.1), eH: V(-.4, .95, -1.4), eD: V(-1, -.25, .3) }
 };
 for (const a of Object.values(ATTACKS)) { a.wD.normalize(); a.eD.normalize(); }
+// n: how your blade must lie to stop it (across the strike); meet: where the arm takes the blade
+const X = V(1, 0, 0), Y = V(0, 1, 0), D1 = V(.707, .707, 0), D2 = V(-.707, .707, 0);
+Object.assign(ATTACKS.overhead, { n: X, meet: V(0, 1.72, -.72) });
+Object.assign(ATTACKS.left, { n: Y, meet: V(-.3, 1.35, -.72) });
+Object.assign(ATTACKS.right, { n: Y, meet: V(.3, 1.35, -.72) });
+Object.assign(ATTACKS.diagL, { n: D1, meet: V(-.2, 1.55, -.72) });
+Object.assign(ATTACKS.diagR, { n: D2, meet: V(.2, 1.55, -.72) });
+Object.assign(ATTACKS.stab, { n: null, meet: V(.1, 1.35, -.6) });
+Object.assign(ATTACKS.low, { n: Y, meet: V(.25, 1.0, -.72) });
+// is the blade held across this strike? (within about 45 degrees; a thrust can be parried by any crossing blade)
+const across = (a, d) => a.n ? Math.abs(d.dot(a.n)) > .68 : Math.hypot(d.x, d.y) > .7;
 const GUARD = { h: V(.2, 1.25, -1.55), d: V(-.25, .95, .25).normalize() };
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _q = new THREE.Quaternion(), FWD = V(0, 0, -1);
 function dirToQuat(d, out) { return out.setFromUnitVectors(FWD, d); }
@@ -109,7 +120,7 @@ export const Duel = {
     lines: [
       'Hold the phone like a sword handle: grip the bottom, screen up, top edge pointing at the TV. Your saber copies it exactly.',
       'Watch the enemy wind up. A red ghost arc shows where the strike will go.',
-      'Block: put your blade across that path before it lands.',
+      'Block: hold your saber across that path. Flat for a strike from above, upright for one from the side. Your arm moves to meet it.',
       'A block staggers them. Then slash their body. 5 hits wins the round.'
     ]
   },
@@ -134,7 +145,9 @@ export const Duel = {
     const f = _d.set(0, 0, -1).applyQuaternion(this.qCur);
     this.hPrev.copy(this.hCur);
     this.hCur.set(HAND0.x + clamp(f.x, -1, 1) * .26, HAND0.y + clamp(f.y, -.6, 1) * .22, HAND0.z - Math.max(0, -f.z) * .08);
-    this.hCur.x += clamp(inp.hand.x, -.5, .5); this.hCur.y += clamp(inp.hand.y, -.45, .5); this.hCur.z += clamp(inp.hand.z, -.4, .25);   // real hand movement
+    const A = this.att, ok = !!A && across(A.a, f);
+    this.set = ok;
+    guardHand(this.guard || (this.guard = newGuard()), this.hCur, f, inp.speed, dt, ok ? A.a.meet : null);
     saber.position.copy(this.hCur); saber.quaternion.copy(this.qCur);
     blueL.position.copy(f).multiplyScalar(.7).add(this.hCur);
     if (this.hum) this.hum.set(inp.speed);
@@ -217,7 +230,7 @@ export const Duel = {
           const pa = V(0, 0, 0), pb = V(0, 0, 0); this.bladeAt(i / 6, pa, pb);
           const r = segSeg(pa, pb, ea, eb);
           const cross = Math.abs(_e.subVectors(pb, pa).normalize().dot(_d));
-          if (r.d < .1 && cross < .92) {
+          if (r.d < .1 && cross < .92 && (this.set || inp.speed > 260)) {   // held across the strike, or an active parry
             A.blocked = true; this.blocks++; this.combo++;
             this.clash(r.a.clone().lerp(r.b, .5), 'Blocked!');
             this.eH.copy(_h); this.eD.copy(_d);
@@ -285,7 +298,7 @@ export const Duel = {
     text('ENEMY', W * .95, H * .05, H * .03, '#ff8c8c', 'right', 800, 6);
     for (let i = 0; i < 5; i++) { ctx.fillStyle = i < this.ehp ? '#ff3a3a' : 'rgba(255,255,255,.15)'; rrect(W * .95 - bw + i * (bw / 5), H * .08, bw / 5 - 6, bh, 4); ctx.fill(); }
     text('Round ' + this.round + ' / 3', W / 2, H * .06, H * .035, '#fff', 'center', 800, 6);
-    if (this.att && this.att.phase === 'windup') text('Block ' + this.att.a.name + '!', W / 2, H * .9, H * .045, '#ffb0b0', 'center', 800, 8);
+    if (this.att && this.att.phase === 'windup') text(this.set ? 'Guard set, hold it!' : 'Block ' + this.att.a.name + ': ' + (this.att.a.n === X ? 'hold your saber flat' : this.att.a.n === Y ? 'hold your saber upright' : this.att.a.n === D1 ? 'tilt your saber to the right' : this.att.a.n === D2 ? 'tilt your saber to the left' : 'saber across your body'), W / 2, H * .9, H * .045, this.set ? '#7ef0a4' : '#ffb0b0', 'center', 800, 8);
     if (this.stagger > 0) text('Counter now: slash their body!', W / 2, H * .9, H * .045, '#ffd84a', 'center', 800, 8);
     if (this.state === 'count') { const tt = this.t - .4; text(tt > 0 ? String(Math.ceil(tt)) : 'FIGHT!', W / 2, H * .42, H * .2, '#9fd0ff', 'center', 800, 14); }
     if (this.state === 'over') results(this.won ? 'Victory' : 'Defeated', [this.score.toLocaleString() + ' points', this.blocks + ' blocks · round ' + this.round + ' of 3'], this.isBest, '#3fa9ff');

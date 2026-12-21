@@ -75,51 +75,7 @@
       lastPunch = now; punchPeak = null;
     }
   }
-  // ---------- hand position from motion ----------
-  // The accelerometer (gravity removed), turned into world axes and integrated twice, gives how far the hand moved.
-  // On its own that drifts within a second, so: tiny readings are ignored, the speed is zeroed whenever the phone
-  // is still, the speed leaks away, the offset eases back to zero over a couple of seconds, and it's capped at
-  // arm's reach. That keeps quick moves (raise to block, step the hand left, thrust) and throws away the drift.
-  let handOn = true; try { handOn = localStorage.getItem('swing-hand') !== 'off'; } catch (_) {}
-  const hp = { v: [0, 0, 0], p: [0, 0, 0], still: 0, t: 0 };
-  function toDevice(v) {           // world → device (inverse rotation)
-    const [qx, qy, qz, qw] = quat; quat = [-qx, -qy, -qz, qw];
-    const r = toWorld(v); quat = [qx, qy, qz, qw]; return r;
-  }
-  function handTrack(e) {
-    const now = e.timeStamp || performance.now();
-    let dt = hp.t ? (now - hp.t) / 1000 : 0; hp.t = now;
-    if (!handOn || !gotOri || dt <= 0 || dt > .1) { if (dt > .1) hp.v = [0, 0, 0]; return; }
-    let a = e.acceleration;
-    let lin;
-    if (a && a.x != null) lin = [a.x, a.y, a.z];
-    else {                                                  // some phones only give acceleration with gravity
-      const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
-      const gd = toDevice([0, 0, 9.81]); lin = [g.x - gd[0], g.y - gd[1], g.z - gd[2]];
-    }
-    const w = toWorld(lin);                                 // east, north, up (m/s²)
-    const am = Math.hypot(w[0], w[1], w[2]);
-    for (let k = 0; k < 3; k++) {
-      const ak = Math.abs(w[k]) < .2 ? 0 : w[k] - Math.sign(w[k]) * .2;   // dead zone for sensor noise
-      hp.v[k] += ak * dt;
-      hp.v[k] *= Math.exp(-dt / 1);                         // leaky speed
-    }
-    // still? (no acceleration and almost no rotation for 60 ms) → the hand has stopped: zero the speed
-    if (am < .45 && speed < 30) hp.still += dt; else hp.still = 0;
-    if (hp.still > .06) hp.v = hp.v.map(x => x * .5);
-    let len = 0;
-    for (let k = 0; k < 3; k++) { hp.p[k] += hp.v[k] * dt; hp.p[k] *= Math.exp(-dt / (hp.still > .3 ? 3.5 : 5)); len += hp.p[k] * hp.p[k]; }
-    len = Math.sqrt(len);
-    if (len > .55) hp.p = hp.p.map(x => x * .55 / len);      // arm's reach
-  }
-  $('hm').classList.toggle('off', !handOn); $('hm').textContent = 'Hand motion: ' + (handOn ? 'on' : 'off');
-  $('hm').addEventListener('click', () => {
-    handOn = !handOn; hp.p = [0, 0, 0]; hp.v = [0, 0, 0];
-    try { localStorage.setItem('swing-hand', handOn ? 'on' : 'off'); } catch (_) {}
-    $('hm').classList.toggle('off', !handOn); $('hm').textContent = 'Hand motion: ' + (handOn ? 'on' : 'off');
-  });
   function onMotion(e) {
-    handTrack(e);
     if (via) detectEvents(e);
     const r = e.rotationRate;
     if (r) speed = Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0); // deg/s
@@ -176,7 +132,7 @@
     const direct = conn && conn.open;
     if (!direct && !force && now - lastRelay < 28) return;   // ~35/s over the relay
     lastSend = now; if (!direct) lastRelay = now;
-    send({ t: 's', ts: Math.round(now * 10) / 10, q: quat.map(v => Math.round(v * 1e4) / 1e4), s: Math.round(speed), b: btn.a | (btn.b << 1), j: [+stick.x.toFixed(2), +stick.y.toFixed(2)], p: handOn ? hp.p.map(x => Math.round(x * 1000)) : 0 });
+    send({ t: 's', ts: Math.round(now * 10) / 10, q: quat.map(v => Math.round(v * 1e4) / 1e4), s: Math.round(speed), b: btn.a | (btn.b << 1), j: [+stick.x.toFixed(2), +stick.y.toFixed(2)] });
     $('bar').style.width = Math.min(100, speed / 15) + '%';
   }
   function startStream() {
@@ -306,5 +262,5 @@
     const end = e => { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; knob.style.transform = ''; };
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   })();
-  $('rc').addEventListener('click', () => { hp.p = [0, 0, 0]; hp.v = [0, 0, 0]; send({ t: 'recenter' }); if (navigator.vibrate) navigator.vibrate(20); });
+  $('rc').addEventListener('click', () => { send({ t: 'recenter' }); if (navigator.vibrate) navigator.vibrate(20); });
 })();

@@ -1,5 +1,5 @@
 // Shared lightsaber model + helpers (Beat Slash look), used by the duel.
-import { THREE } from './core.js?v=13';
+import { THREE } from './core.js?v=14';
 
 export function makeSaber(color, len = 1.22) {
   const g = new THREE.Group();
@@ -52,4 +52,24 @@ export class Hum {
     this.f.frequency.setTargetAtTime(500 + k * 1600, t, .03);
   }
   stop() { try { this.g.gain.setTargetAtTime(0, this.AC.currentTime, .05); setTimeout(() => { this.o1.stop(); this.o2.stop(); this.g.disconnect(); }, 300); } catch (_) {} }
+}
+
+// ---------- guard: where your hand goes when you block ----------
+// A phone knows exactly how it's turned but not where it is, so the hand position comes from how you hold the saber.
+// While you swing, nothing changes (the hand follows the aim, 1:1 feel). When you hold the blade across your body the
+// arm moves into the matching guard: flat blade = hand up and out so the blade covers your head; upright = arm forward.
+// `meet` (optional) is a point an incoming strike will pass through: the arm brings the middle of the blade there.
+// All in the player's own frame: x right, y up, -z forward. g = {k, off} is the per-saber state.
+export const newGuard = () => ({ k: 0, off: new THREE.Vector3() });
+const _t = new THREE.Vector3();
+const smooth = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+export function guardHand(g, hand, dir, speed, dt, meet) {
+  const slow = 1 - smooth(160, 320, speed);
+  const flat = smooth(.6, .85, Math.abs(dir.x)), up = smooth(.6, .85, dir.y);
+  if (meet) { _t.copy(meet).addScaledVector(dir, -.65).sub(hand); _t.multiplyScalar(slow); }
+  else _t.set(-Math.sign(dir.x) * .62 * flat, .5 * flat + .1 * up, -.32 * Math.max(flat, up)).multiplyScalar(slow);
+  // stay within reach of the shoulder
+  _t.x = Math.max(-.8, Math.min(.8, _t.x)); _t.y = Math.max(-.5, Math.min(.8, _t.y)); _t.z = Math.max(-.7, Math.min(.1, _t.z));
+  g.off.lerp(_t, 1 - Math.exp(-dt * (meet ? 16 : slow < .5 ? 20 : 11)));
+  hand.add(g.off);
 }

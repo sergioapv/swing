@@ -1,8 +1,8 @@
 // Beat Slash: 3D rhythm sword game. Blocks fly at you on the beat; cut each one in its arrow's direction.
 import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pointer, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=13';
-import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=13';
-import { renderer, quality } from './core.js?v=13';
+  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=14';
+import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=14';
+import { renderer, quality } from './core.js?v=14';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -314,8 +314,6 @@ export const Slash = {
       const f = bladeDir(sb.qCur, _d);
       sb.handPrev.copy(sb.handCur);
       sb.handCur.set(HAND0.x + sb.x0 + clamp(f.x, -1, 1) * .26, HAND0.y + clamp(f.y, -.6, 1) * .22, HAND0.z - Math.max(0, -f.z) * .08);
-      // plus where the hand actually moved (from the phone's motion sensors)
-      sb.handCur.x += clamp(p.hand.x, -.5, .5); sb.handCur.y += clamp(p.hand.y, -.45, .5); sb.handCur.z += clamp(p.hand.z, -.4, .25);
       sb.g.position.copy(sb.handCur);
       const tip = bladeDir(sb.qCur, _d).multiplyScalar(BLADE1).add(sb.handCur);
       // tip velocity over the last ~0.1 s: steadier than one frame, and still right when samples arrive at 30/s over the relay
