@@ -1,11 +1,12 @@
 # Swing! — Wii-style 3D motion games, phone as the controller
 
-Ten 3D games on the TV (Three.js), for 1 to 4 phones. In each one the phone *is* the object (saber, bow sight, club, paddle, rod, drumstick, fist), copied 1:1 from its orientation. Every game opens with a **how to hold your phone** screen: a side-view diagram, how to play, and the same hint on the phone. Pressing A calibrates to the pose you're holding.
+Eleven 3D games on the TV (Three.js), for 1 to 4 phones. In each one the phone *is* the object (saber, bow sight, club, paddle, rod, drumstick, fist), copied 1:1 from its orientation. Every game opens with a **how to hold your phone** screen: a side-view diagram, how to play, and the same hint on the phone. Pressing A calibrates to the pose you're holding.
 
 | Game | Hold the phone like… | Play |
 |---|---|---|
 | **Beat Slash** | a sword handle, screen up, top edge at the TV | Slash blocks to the music in their arrow's direction; dodge bombs. 3 synth tracks + your own audio file. **Co-op** with a second phone: player 1 cuts red, player 2 blue |
 | **Saber Versus** | a sword handle | **2 players, split screen.** Swing through the other fighter to score; blades that meet clash. 5 hits a round, best of 3 |
+| **Online Versus** | a sword handle | Saber Versus against a friend on **another TV, anywhere**. One TV picks Host and shows a code (or a `#vs=CODE` link); the other picks Join. Each TV streams its fighter's pose and judges its own blade; the host keeps the score |
 | **Saber Duel** | a sword handle | The enemy winds up (a red ghost arc shows the strike); put your blade across it to block, then slash their body while they're staggered. 3 rounds |
 | **Archery** | a remote, pointing at the TV (it's your sight) | Hold A to draw, let go to shoot. Arrow drop and wind, an arrow cam with slow motion, 8+ streaks for x2/x3. 15 / 25 / 35 m (the last one moves), balloons, then a 25 s Rapid Fire round of pop-up targets |
 | **Golf** | a club grip with both hands, top edge at the floor, screen facing the TV | Hold still to address (click), swing back to one side and through: the strike happens as the club passes the address point. Swing speed = distance, face twist = curve. 3 holes, stick to aim/change club |
@@ -48,6 +49,8 @@ No phone? **Try with the mouse**: moving the mouse fast counts as a swing.
 ## Multiplayer (no backend)
 
 Up to 4 phones can join one TV: scan the same QR (it's on the main menu, top left) or type the code. Each phone gets a colour and a "Player N" badge. Every phone talks to the TV over its own direct WebRTC link (or the public MQTT relay, where each message carries the phone's id), so there's still no server of our own. Player 1 drives the menus.
+
+**Online** works the same way between two TVs: the guest TV connects to the host TV's room code over the direct WebRTC link or the MQTT relay. Every message carries a sequence number so duplicates from the two routes are dropped.
 
 ## How it works
 

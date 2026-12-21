@@ -520,6 +520,55 @@ setInterval(() => {
 }, 1000);
 function parse(raw) { try { return typeof raw === 'string' ? JSON.parse(raw) : JSON.parse(String(raw)); } catch (_) { return null; } }
 
+// ---------- TV-to-TV link (online games) ----------
+// The guest TV connects to the host TV's room code, over the same two routes the phones use: a direct WebRTC
+// channel through the PeerJS broker, and the public MQTT relay. Messages carry k:'tv' and a sequence number so
+// duplicates (several brokers, or both routes at once) are dropped.
+const tv = { id: 'tv' + Math.random().toString(36).slice(2, 9), role: null, code: '', conn: null, remoteId: null, last: 0, seq: 0, rseq: -1, handler: null };
+export function setTvHandler(f) { tv.handler = f; if (!f) tvLeave(); }
+export const tvInfo = () => ({ role: tv.role, direct: !!(tv.conn && tv.conn.open), last: tv.last, code: tv.role === 'host' ? code : tv.code });
+function tvDeliver(m) {
+  if (m.n != null) { if (m.n <= tv.rseq) return; tv.rseq = m.n; }
+  tv.last = performance.now();
+  if (tv.handler) tv.handler(m);
+}
+export function tvSend(obj) {
+  obj.k = 'tv'; obj.id = tv.id; obj.n = ++tv.seq;
+  if (tv.role === 'host' && tv.remoteId) obj.to = tv.remoteId;
+  const m = JSON.stringify(obj);
+  try {
+    if (tv.conn && tv.conn.open) { tv.conn.send(m); if (obj.t === 'pose') return; }   // events go both ways, just in case
+    const topic = RELAY_TOPIC + (tv.role === 'host' ? code + '/down' : tv.code + '/up');
+    for (const c of mqs) if (c.connected) c.publish(topic, m, { qos: 0 });
+  } catch (_) {}
+}
+// host: accept TV connections on our own room code (the online game sets the handler while it's waiting)
+export function tvHost() { tvLeave(); tv.role = 'host'; tv.rseq = -1; }
+// guest: connect to another TV's room code
+export function tvJoin(c) {
+  tvLeave(); tv.role = 'guest'; tv.code = c; tv.rseq = -1;
+  for (const cl of mqs) if (cl.connected) cl.subscribe(RELAY_TOPIC + c + '/down', { qos: 0 });
+  if (peer && peer.open) {
+    const cn = peer.connect(PREFIX + c, { serialization: 'raw', reliable: true, metadata: { kind: 'tv' } });
+    cn.on('open', () => { if (tv.code === c) tv.conn = cn; });
+    cn.on('data', raw => { const m = parse(raw); if (m && m.k === 'tv' && tv.code === c) tvDeliver(m); });
+    cn.on('close', () => { if (tv.conn === cn) tv.conn = null; });
+  }
+}
+export function tvLeave() {
+  if (tv.role === 'guest' && tv.code && tv.code !== code) for (const cl of mqs) try { cl.unsubscribe(RELAY_TOPIC + tv.code + '/down'); } catch (_) {}
+  if (tv.conn) try { tv.conn.close(); } catch (_) {}
+  Object.assign(tv, { role: null, code: '', conn: null, remoteId: null, rseq: -1 });
+}
+// a message from another TV arriving at the host
+function tvIncoming(m, conn) {
+  if (tv.role !== 'host' || !tv.handler) return;
+  if (tv.remoteId && m.id !== tv.remoteId) { if (m.t === 'hello') { const busy = JSON.stringify({ k: 'tv', t: 'busy', to: m.id, id: tv.id }); try { if (conn) conn.send(busy); else for (const c of mqs) if (c.connected) c.publish(RELAY_TOPIC + code + '/down', busy, { qos: 0 }); } catch (_) {} } return; }
+  if (!tv.remoteId) { if (m.t !== 'hello') return; tv.remoteId = m.id; tv.rseq = -1; }
+  if (conn && tv.conn !== conn) tv.conn = conn;
+  tvDeliver(m);
+}
+
 function hostRelay() {
   mqs.forEach(c => { try { c.end(true); } catch (_) {} });
   mqs = [];
@@ -530,12 +579,18 @@ function hostRelay() {
   RELAYS.forEach((url, i) => {
     const c = mqtt.connect(url, { clientId: 'swtv_' + Math.random().toString(16).slice(2, 10), clean: true, reconnectPeriod: 3000, connectTimeout: 8000, keepalive: 20 });
     mqs.push(c);
-    c.on('connect', () => { state[i] = 'up'; upd(); c.subscribe(RELAY_TOPIC + myCode + '/up', { qos: 0 }); });
+    c.on('connect', () => { state[i] = 'up'; upd(); c.subscribe(RELAY_TOPIC + myCode + '/up', { qos: 0 }); if (tv.role === 'guest' && tv.code) c.subscribe(RELAY_TOPIC + tv.code + '/down', { qos: 0 }); });
     c.on('offline', () => { state[i] = 'down'; upd(); });
     c.on('error', () => { state[i] = 'down'; upd(); });
     c.on('message', (t, payload) => {
       if (myCode !== code) return;
       const m = parse(payload); if (!m) return;
+      if (m.k === 'tv') {
+        if (t === RELAY_TOPIC + myCode + '/up') tvIncoming(m, null);
+        else if (tv.role === 'guest' && t === RELAY_TOPIC + tv.code + '/down' && m.to === tv.id) tvDeliver(m);
+        return;
+      }
+      if (t !== RELAY_TOPIC + myCode + '/up') return;
       const id = m.id || 'legacy';
       let p = players.find(x => x.id === id && x.mode === 'phone');
       if (p && p.conn && p.conn.open) return;               // direct link wins
@@ -579,6 +634,7 @@ function host() {
     c.on('open', () => netDiag('direct', 'connected'));
     c.on('data', raw => {
       const m = parse(raw); if (!m) return;
+      if (m.k === 'tv') { tvIncoming(m, c); return; }
       let p = players.find(x => x.conn === c);
       if (!p) {
         p = slotFor(m.id || ('conn-' + c.connectionId), 'direct'); if (!p) { try { c.send(JSON.stringify({ t: 'full' })); setTimeout(() => c.close(), 300); } catch (_) {} return; }
@@ -588,7 +644,7 @@ function host() {
       }
       p.onMsg(m);
     });
-    c.on('close', () => { const p = players.find(x => x.conn === c); if (p) { p.conn = null; playerLost(p); } });
+    c.on('close', () => { if (tv.conn === c) tv.conn = null; const p = players.find(x => x.conn === c); if (p) { p.conn = null; playerLost(p); } });
   });
 }
 document.getElementById('mouse').addEventListener('click', () => { audio(); inp.mode = 'mouse'; showLobby(false); onConnect(); });

@@ -1,5 +1,5 @@
 // Main menu: animated 3D backdrop with game cards on the HUD layer.
-import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=11';
+import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=12';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0e1640);
@@ -22,6 +22,7 @@ for (let i = 0; i < 26; i++) {
 const GAMES = [
   { id: 'slash', name: 'Beat Slash', sub: 'Rhythm sword · co-op', c: '#ff2d78', c2: '#a8124a', how: 'Hold like a sword handle. Slash blocks to the music.' },
   { id: 'versus', name: 'Saber Versus', sub: '2 players', c: '#b8306a', c2: '#7a1a48', how: '2 phones. Split screen. Swing through the other player to score.' },
+  { id: 'online', name: 'Online Versus', sub: 'vs a friend\u2019s TV', c: '#7a3ad8', c2: '#4a1a9a', how: 'Saber Versus against a friend on another TV, anywhere. Host or join with a code.' },
   { id: 'duel', name: 'Saber Duel', sub: 'Block & counter', c: '#2f7fd8', c2: '#1d4a9a', how: 'Hold like a sword handle. Block their strikes, then counter.' },
   { id: 'archery', name: 'Archery', sub: '3 ends + Rapid Fire', c: '#d8a020', c2: '#9a6a10', how: 'Point at the TV to aim. Hold A to draw, let go to shoot.' },
   { id: 'golf', name: 'Golf', sub: '3 holes', c: '#2f9a4a', c2: '#1d6a30', how: 'Phone pointing at the floor like a club. Swing right to left.' },
@@ -32,7 +33,7 @@ const GAMES = [
   { id: 'whip', name: 'Whip', sub: 'Desert gallery', c: '#c88a2a', c2: '#8a5a14', how: 'Aim with the circle, then flick your wrist to crack the whip.' }
 ];
 const BEST = {
-  versus: () => 0, slash: () => Math.max(store.get('slash-drive'), store.get('slash-rain'), store.get('slash-clock')), duel: () => store.get('duel'), archery: () => store.get('archery'),
+  versus: () => 0, online: () => 0, slash: () => Math.max(store.get('slash-drive'), store.get('slash-rain'), store.get('slash-clock')), duel: () => store.get('duel'), archery: () => store.get('archery'),
   golf: () => store.get('golf') ? store.get('golf') + ' strokes' : 0, pong: () => store.get('pong'), fishing: () => store.get('fishing') ? store.get('fishing') + ' kg' : 0,
   drums: () => store.get('drums'), boxing: () => store.get('boxing'), whip: () => store.get('whip')
 };
@@ -63,6 +64,11 @@ function drawIcon(id, x, y, s, t) {
       ctx.fillStyle = '#2a2a35'; ctx.fillRect(-s * .05, -s * .05, s * .1, s * .35); ctx.restore();
     }
     text('1 v 1', 0, s * .62, s * .26, '#fff', 'center', 800);
+  } else if (id === 'online') {
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = s * .05;
+    for (const r of [.35, .55, .75]) { ctx.beginPath(); ctx.arc(0, s * .1, s * r, -Math.PI * .75, -Math.PI * .25); ctx.stroke(); }
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, s * .1, s * .09, 0, 7); ctx.fill();
+    for (const [c, x, r] of [['#ff3a5a', -s * .55, -.4], ['#3fa9ff', s * .55, .4]]) { ctx.save(); ctx.translate(x, s * .3); ctx.rotate(r); ctx.shadowColor = c; ctx.shadowBlur = 14; ctx.fillStyle = '#fff'; ctx.fillRect(-s * .03, -s * .75, s * .06, s * .7); ctx.restore(); }
   } else if (id === 'duel') {
     for (const [c, r] of [['#3fa9ff', -.7], ['#ff3a3a', .7]]) {
       ctx.save(); ctx.rotate(r + Math.sin(t * 2) * .05); ctx.shadowColor = c; ctx.shadowBlur = 18;
@@ -119,8 +125,8 @@ export const Menu = {
   id: 'menu', scene, camera,
   enter() { this.hover = -1; this.t = 0; },
   rects() {
-    const { W, H } = view, cols = 5, n = GAMES.length;
-    const cw = Math.min(W * .86 / (cols + (cols - 1) * .1), H * .3), ch = cw * 1.12, gap = cw * .1;
+    const { W, H } = view, cols = 6, n = GAMES.length;
+    const cw = Math.min(W * .9 / (cols + (cols - 1) * .1), H * .3), ch = cw * 1.12, gap = cw * .1;
     return GAMES.map((g, i) => {
       const row = i < cols ? 0 : 1, inRow = row ? n - cols : cols, col = row ? i - cols : i;
       const x0 = (W - (cw * inRow + gap * (inRow - 1))) / 2;

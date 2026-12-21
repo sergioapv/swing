@@ -1,7 +1,7 @@
 // Fishing: the phone is the rod. Lift back + flick forward to cast; jerk up when the bobber goes under;
 // circle your thumb on the phone's stick to reel. Keep the line tension in the green.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=11';
+  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=12';
 
 const FISH = [
   { name: 'Perch', min: .2, max: .9, col: 0x8a9a3a, pull: .7, stam: 5 },

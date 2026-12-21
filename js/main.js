@@ -1,19 +1,22 @@
 // Entry point: registers the games and starts the loop.
-import { players, games, start, setOnConnect, current, go, inp, inIntro } from './core.js?v=11';
-import { Menu } from './menu.js?v=11';
-import { Slash } from './slash.js?v=11';
-import { Whip } from './whip.js?v=11';
-import { Pong } from './pingpong.js?v=11';
-import { Duel } from './duel.js?v=11';
-import { Archery } from './archery.js?v=11';
-import { Golf } from './golf.js?v=11';
-import { Fishing } from './fishing.js?v=11';
-import { Drums } from './drums.js?v=11';
-import { Boxing } from './boxing.js?v=11';
-import { Versus } from './versus.js?v=11';
+import { players, games, start, setOnConnect, current, go, inp, inIntro } from './core.js?v=12';
+import { Menu } from './menu.js?v=12';
+import { Slash } from './slash.js?v=12';
+import { Whip } from './whip.js?v=12';
+import { Pong } from './pingpong.js?v=12';
+import { Duel } from './duel.js?v=12';
+import { Archery } from './archery.js?v=12';
+import { Golf } from './golf.js?v=12';
+import { Fishing } from './fishing.js?v=12';
+import { Drums } from './drums.js?v=12';
+import { Boxing } from './boxing.js?v=12';
+import { Versus, Online } from './versus.js?v=12';
 
-Object.assign(games, { menu: Menu, slash: Slash, versus: Versus, duel: Duel, archery: Archery, golf: Golf, pong: Pong, fishing: Fishing, drums: Drums, boxing: Boxing, whip: Whip });
+Object.assign(games, { menu: Menu, slash: Slash, versus: Versus, online: Online, duel: Duel, archery: Archery, golf: Golf, pong: Pong, fishing: Fishing, drums: Drums, boxing: Boxing, whip: Whip });
+// a "#vs=CODE" link joins that TV's online match as soon as this TV has a controller
+const vsJoin = (location.hash.match(/vs=([A-Z]{4})/i) || [])[1];
 setOnConnect(() => {
+  if (vsJoin && !Online.joinedFromLink) { Online.joinedFromLink = true; Online.pendingJoin = vsJoin.toUpperCase(); go(Online); return; }
   const c = current();
   if (!c || c === Menu) go(Menu);
   else if (c.resume) c.resume();
