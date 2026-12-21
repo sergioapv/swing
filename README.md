@@ -79,7 +79,3 @@ Both the phone and the TV lobby show a status line (`Direct: … · Relay: …`)
 - **Aim slowly drifts sideways**: tap Recenter.
 - **Choppy 3D**: use a laptop or desktop browser with hardware acceleration on. Some smart-TV browsers are slow at WebGL.
 - **Vibration on hits** works on Android only.
-
-## Blocking in the sword games
-
-A phone knows how it's turned, not where it is, and estimating position from its accelerometer (tried in v13) was too noisy. So in Saber Duel and Versus the hand position comes from how the saber is held: while swinging it's 1:1; held still across the body, the arm moves into the matching guard and meets the incoming blade (`guardHand` in `js/saber.js`). Flat stops strikes from above, upright stops strikes from the side.

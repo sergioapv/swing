@@ -1,7 +1,7 @@
 // Archery: the phone is your sight. Hold A to draw, aim by pointing, release A to shoot.
 // Arrows fly with gravity and wind. 3 ends × 5 arrows at 15, 25 and 35 m (the last one moves), plus balloons.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=15';
+  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=16';
 
 const scene = new THREE.Scene();
 scene.background = canvasTex(4, 256, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5aa8e8'); g.addColorStop(.6, '#bfe0f5'); g.addColorStop(1, '#f6e2b8'); c.fillStyle = g; c.fillRect(0, 0, w, h); });

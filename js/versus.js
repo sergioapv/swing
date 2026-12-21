@@ -2,8 +2,8 @@
 // Your saber copies your phone 1:1 (like Beat Slash). Swing through the other player's body to score;
 // blades that meet clash and bounce. 5 hits wins a round, best of 3 rounds.
 import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, pop, Particles, canvasTex,
-  store, clamp, lerp, rand, D2R, AC, master, audio, renderer, tone, noise, PCOLORS, roomCode, tvHost, tvJoin, tvSend, tvLeave, setTvHandler, tvInfo, pointer, sfx as _sfx } from './core.js?v=15';
-import { makeSaber, segSeg, Hum, newGuard, guardHand } from './saber.js?v=15';
+  store, clamp, lerp, rand, D2R, AC, master, audio, renderer, tone, noise, PCOLORS, roomCode, tvHost, tvJoin, tvSend, tvLeave, setTvHandler, tvInfo, pointer, sfx as _sfx } from './core.js?v=16';
+import { makeSaber, segSeg, Hum } from './saber.js?v=16';
 
 const D = .85;                         // each player stands this far from the middle
 const BL = 1.22;                       // blade length
@@ -78,7 +78,6 @@ function halfScreen(i, p) {
   return { x: i * w + (_ndc.x + 1) / 2 * w, y: (1 - _ndc.y) / 2 * view.H, behind: _ndc.z > 1 };
 }
 
-const _ta = V(0, 0, 0), _tb = V(0, 0, 0), _tc = V(0, 0, 0), _td = V(0, 0, 0), _te = V(0, 0, 0), _tz = V(0, 0, 0), _tq = new THREE.Quaternion();
 export const Versus = {
   id: 'versus', scene, camera: F[0].cam,
   howto: {
@@ -88,7 +87,7 @@ export const Versus = {
       'Two players, two phones. The screen splits: Player 1 on the left, Player 2 on the right.',
       'Hold your phone like a sword handle, top edge pointing forward. Your saber copies it exactly.',
       'Swing through the other fighter to score. Slow touches don\u2019t count: it has to be a real swing.',
-      'Block by holding your saber across their swing: flat against a strike from above, upright against one from the side. 5 hits wins a round, best of 3.'
+      'When blades meet they clash and bounce. 5 hits wins a round, best of 3.'
     ]
   },
   render() {
@@ -134,24 +133,10 @@ export const Versus = {
     const want = clamp((p.speed - 150) / 500, 0, 1) * .3;
     f.lunge = lerp(f.lunge, want, 1 - Math.exp(-(want > f.lunge ? 18 : 5) * dt));
     _a.set(HAND0.x + clamp(fl.x, -1, 1) * .24, HAND0.y + clamp(fl.y, -.6, 1) * .22, HAND0.z - f.lunge - Math.max(0, -fl.z) * .06);
-    // block: hold the saber across a coming swing and your arm moves to meet it
-    guardHand(f.guard || (f.guard = newGuard()), _a, fl, p.speed, dt || .001, this.threat(f, fl, _a, p.speed));
     toWorld(f, _a, f.h);
     if (snap) { f.hPrev.copy(f.h); f.qPrev.copy(f.q); }
     this.dressFighter(f, dt);
     if (this.hums) this.hums[f.i].set(this.state === 'fight' ? p.speed : p.speed * .4);
-  },
-  // the point of the other blade to meet, in f's own frame, or null when they aren't swinging across your blade
-  threat(f, dir, hand, speed) {
-    const o = F[1 - f.i];
-    if (this.state !== 'fight' || o.speed < 220 || speed > 220) return null;
-    _tq.copy(f.rot).invert();
-    _ta.copy(o.h).sub(f.pos).applyQuaternion(_tq);
-    _td.set(0, 0, -1).applyQuaternion(o.q).applyQuaternion(_tq);
-    if (Math.abs(_td.dot(dir)) > .65 || Math.hypot(dir.x, dir.y) < .7) return null;
-    _tb.copy(_ta).addScaledVector(_td, BL);
-    const r = segSeg(_ta, _tb, _tc.copy(hand).add(f.guard ? f.guard.off : _tz), _te.copy(_tc).addScaledVector(dir, BL));
-    return r.d < 1 ? r.a : null;
   },
   // saber, glow, arm and camera from the fighter's current hand + orientation
   dressFighter(f, dt) {

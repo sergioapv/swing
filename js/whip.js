@@ -1,5 +1,5 @@
 // Whip: 3D desert shooting gallery. Aim with the circle, flick to crack. 60 seconds.
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, hudBox, results, toScreen, pop, Particles, canvasTex, store, clamp, lerp, rand, pick } from './core.js?v=15';
+import { THREE, view, ctx, inp, sfx, buzz, go, games, text, hudBox, results, toScreen, pop, Particles, canvasTex, store, clamp, lerp, rand, pick } from './core.js?v=16';
 
 const scene = new THREE.Scene();
 scene.background = canvasTex(4, 256, (c, w, h) => {
