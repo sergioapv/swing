@@ -20,6 +20,7 @@ const glCanvas = document.getElementById('gl');
 const hud = document.getElementById('hud');
 export const ctx = hud.getContext('2d');
 export const view = { W: innerWidth, H: innerHeight, DPR: 1 };
+export const quality = { high: true, avg: 16 };   // adaptive quality (see trackQuality)
 export const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -31,13 +32,14 @@ let cur = null;           // current game/scene object
 export const games = {};  // filled by main.js
 function fitCamera(g) { if (g && g.camera) { g.camera.aspect = view.W / view.H; g.camera.updateProjectionMatrix(); } }
 function resize() {
-  view.DPR = Math.min(window.devicePixelRatio || 1, 1.75);
+  view.DPR = Math.min(window.devicePixelRatio || 1, quality.high ? 1.75 : 1);
   view.W = innerWidth; view.H = innerHeight;
   renderer.setPixelRatio(view.DPR);
   renderer.setSize(view.W, view.H, false);
   hud.width = view.W * view.DPR; hud.height = view.H * view.DPR;
   ctx.setTransform(view.DPR, 0, 0, view.DPR, 0, 0);
   fitCamera(cur);
+  if (cur && cur.resize) cur.resize();
 }
 addEventListener('resize', resize); resize();
 
@@ -45,6 +47,7 @@ export function go(g, ...args) {
   if (cur && cur.exit) cur.exit();
   cur = g; pops.length = 0;
   fitCamera(g);
+  if (g.resize) g.resize();
   g.enter(...args);
   sfx.blip();
 }
@@ -218,10 +221,17 @@ export const sfx = {
 };
 
 // ---------- input ----------
-// ayaw/apitch: where the controller points, in degrees, relative to the calibrated centre.
-export const inp = { mode: null, conn: null, yaw: 0, pitch: 0, roll: 0, y0: 0, p0: 0, needCal: true,
+// The phone streams its full orientation (quaternion) with its own timestamps. The TV keeps a short buffer and
+// renders a few tens of milliseconds in the past, interpolating between readings by timestamp. That removes the
+// stair-stepping you get from network timing, while staying 1:1 with the phone.
+//   inp.qRaw : phone orientation in Three.js axes (x right, y up, -z towards the TV), uncalibrated
+//   inp.q    : same, with the heading recentred so "pointing at the TV" is straight ahead
+//   inp.ayaw / inp.apitch / inp.sroll : degrees derived from inp.q (where the top edge points, and twist)
+//   inp.x / inp.y : on-screen pointer, lightly filtered so it holds still when your hand does
+export const inp = { mode: null, conn: null, needCal: true,
+  q: new THREE.Quaternion(), qRaw: new THREE.Quaternion(), qCal: new THREE.Quaternion(),
   ayaw: 0, apitch: 0, sroll: 0, jx: 0, jy: 0, rx: 0, ry: 0, x: view.W / 2, y: view.H / 2, speed: 0, a: 0, b: 0,
-  mx: view.W / 2, my: view.H / 2, lastMx: view.W / 2, lastMy: view.H / 2, last: 0 };
+  mx: view.W / 2, my: view.H / 2, lastMx: view.W / 2, lastMy: view.H / 2, last: 0, latency: 0, onRecenter: null };
 export const PXDEG = () => (view.W / 2) / 26; // screen px per degree of pointing
 let lobbyShown = true;
 export function buzz(ms) {
@@ -231,7 +241,57 @@ export function buzz(ms) {
     else if (relay.on) for (const c of mqs) if (c.connected) c.publish(RELAY_TOPIC + code + '/down', m, { qos: 0 });
   } catch (_) {}
 }
-function recenter() { inp.y0 = inp.yaw; inp.p0 = inp.pitch; }
+// device frame (z up, y north) → Three.js frame (y up, -z forward); and the phone's top edge → local -z
+const Q_W2T = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+const Q_DEV = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+const _fw = new THREE.Vector3(), _rt = new THREE.Vector3(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
+function toThree(arr, out) { return out.set(arr[0], arr[1], arr[2], arr[3]).premultiply(Q_W2T).multiply(Q_DEV); }
+export function headingOf(q) { _fw.set(0, 0, -1).applyQuaternion(q); return Math.atan2(_fw.x, -_fw.z); }
+function recenter() {
+  inp.qCal.setFromAxisAngle(new THREE.Vector3(0, 1, 0), headingOf(inp.qRaw));
+  if (inp.onRecenter) inp.onRecenter();
+}
+export function setRecenterHook(f) { inp.onRecenter = f; }
+
+// timestamped sample buffer
+const sb = { buf: [], offs: [], offMin: 0, jit: 20, lastJit: 0 };
+function pushSample(m) {
+  const recv = performance.now(), off = recv - m.ts;
+  sb.offs.push([recv, off]);
+  while (sb.offs.length && recv - sb.offs[0][0] > 3000) sb.offs.shift();
+  let mn = Infinity; for (const o of sb.offs) if (o[1] < mn) mn = o[1];
+  sb.offMin = mn;
+  const last = sb.buf[sb.buf.length - 1];
+  if (last && m.ts <= last.ts) return;          // out of order or duplicate
+  sb.buf.push({ ts: m.ts, q: toThree(m.q, new THREE.Quaternion()), s: m.s });
+  while (sb.buf.length > 2 && m.ts - sb.buf[1].ts > 1000) sb.buf.shift();
+  if (recv - sb.lastJit > 250) {                 // jitter = 90th percentile of extra delay over the fastest packet
+    sb.lastJit = recv;
+    const ex = sb.offs.map(o => o[1] - mn).sort((x, y) => x - y);
+    sb.jit = ex[Math.floor(ex.length * .9)] || 0;
+  }
+}
+function sampleAt(out) {
+  const B = sb.buf; if (!B.length) return null;
+  const delay = clamp(sb.jit + 8, 12, 110);
+  inp.latency = delay;
+  const now = performance.now(), target = now - sb.offMin - delay;   // phone-clock time to show
+  // glide the playout clock towards the target (at most ±10% speed) so delay re-estimates never cause a jump
+  if (sb.rt == null || Math.abs(target - sb.rt) > 250) sb.rt = target;
+  else sb.rt += (now - sb.rtLast) * (1 + clamp((target - sb.rt) / 300, -.1, .1));
+  sb.rtLast = now;
+  const rt = sb.rt;
+  let i = B.length - 1;
+  while (i > 0 && B[i].ts > rt) i--;
+  const a = B[i], b = B[i + 1];
+  if (b) { const t = (rt - a.ts) / (b.ts - a.ts); out.slerpQuaternions(a.q, b.q, clamp(t, 0, 1)); return lerp(a.s, b.s, clamp(t, 0, 1)); }
+  // past the newest reading: extrapolate briefly along the last motion, then hold
+  const p = B[i - 1];
+  if (p && rt > a.ts) { const t = 1 + Math.min(rt - a.ts, 40) / Math.max(4, a.ts - p.ts); out.slerpQuaternions(p.q, a.q, Math.min(t, 1.6)); }
+  else out.copy(a.q);
+  return a.s;
+}
+
 function setBtn(k, v) {
   if (inp[k] === v) return;
   inp[k] = v;
@@ -240,13 +300,26 @@ function setBtn(k, v) {
 function onMsg(raw) {
   let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_) { return; }
   if (m.t === 's') {
-    inp.yaw = m.o[0]; inp.pitch = m.o[1]; inp.roll = m.o[2]; inp.speed = m.s; inp.last = performance.now();
+    inp.last = performance.now();
+    if (m.q && m.ts != null) pushSample(m);
     if (m.j) { inp.jx = m.j[0]; inp.jy = m.j[1]; }
-    if (inp.needCal) { recenter(); inp.needCal = false; }
     setBtn('a', m.b & 1); setBtn('b', (m.b >> 1) & 1);
   } else if (m.t === 'btn') setBtn(m.k, m.d);
   else if (m.t === 'recenter') { recenter(); toast('Recentered'); }
 }
+// One Euro filter: smooths small hand tremor when still, stays responsive when moving fast
+class OneEuro {
+  constructor(minCut = 1.2, beta = .006, dCut = 1) { Object.assign(this, { minCut, beta, dCut, x: null, dx: 0 }); }
+  a(dt, c) { return 1 / (1 + 1 / (2 * Math.PI * c * dt)); }
+  f(x, dt) {
+    if (this.x == null) { this.x = x; return x; }
+    const dx = (x - this.x) / dt; this.dx = lerp(this.dx, dx, this.a(dt, this.dCut));
+    this.x = lerp(this.x, x, this.a(dt, this.minCut + this.beta * Math.abs(this.dx)));
+    return this.x;
+  }
+}
+const fx_ = new OneEuro(), fy_ = new OneEuro();
+const _eu = new THREE.Euler(0, 0, 0, 'YXZ');
 // mouse/keyboard fallback
 addEventListener('pointermove', e => { inp.mx = e.clientX; inp.my = e.clientY; });
 glCanvas.addEventListener('pointerdown', e => { if (inp.mode === 'mouse') { inp.mx = e.clientX; inp.my = e.clientY; if (e.button === 2) setBtn('b', 1); else setBtn('a', 1); } });
@@ -267,19 +340,32 @@ addEventListener('keydown', e => {
 });
 function updateInput(dt) {
   const k = PXDEG(), { W, H } = view;
-  let ty, tp, tr = 0;
-  if (inp.mode === 'mouse') {
-    const v = Math.hypot(inp.mx - inp.lastMx, inp.my - inp.lastMy) / Math.max(dt, .001);
-    inp.speed = lerp(inp.speed, v / k * 5, .5);        // a mouse flick is much smaller than an arm swing, so scale it up
-    inp.lastMx = inp.mx; inp.lastMy = inp.my;
-    ty = (inp.mx - W / 2) / k; tp = -(inp.my - H / 2) / k;
-  } else if (inp.mode === 'phone') {
-    ty = wrap180(inp.yaw - inp.y0); tp = inp.pitch - inp.p0; tr = inp.roll;
-  } else { ty = inp.ayaw; tp = inp.apitch; tr = inp.sroll; }
-  inp.rx = W / 2 + ty * k; inp.ry = H / 2 - tp * k;
-  const sm = inp.mode === 'mouse' ? 1 : Math.min(1, dt * 30);
-  inp.ayaw = lerp(inp.ayaw, ty, sm); inp.apitch = lerp(inp.apitch, tp, sm); inp.sroll = lerp(inp.sroll, tr, sm);
-  inp.x = clamp(W / 2 + inp.ayaw * k, 10, W - 10); inp.y = clamp(H / 2 - inp.apitch * k, 10, H - 10);
+  if (inp.mode === 'phone') {
+    const sp = sampleAt(inp.qRaw);
+    if (sp != null) {
+      inp.speed = sp;
+      if (inp.needCal) { recenter(); inp.needCal = false; }
+      inp.q.copy(inp.qCal).multiply(inp.qRaw);
+      _fw.set(0, 0, -1).applyQuaternion(inp.q); _rt.set(1, 0, 0).applyQuaternion(inp.q);
+      inp.ayaw = Math.atan2(_fw.x, -_fw.z) / D2R;
+      inp.apitch = Math.asin(clamp(_fw.y, -1, 1)) / D2R;
+      inp.sroll = Math.asin(clamp(-_rt.y, -1, 1)) / D2R;
+    }
+  } else {
+    if (inp.mode === 'mouse') {
+      const v = Math.hypot(inp.mx - inp.lastMx, inp.my - inp.lastMy) / Math.max(dt, .001);
+      inp.speed = lerp(inp.speed, v / k * 5, .5);        // a mouse flick is much smaller than an arm swing, so scale it up
+      inp.lastMx = inp.mx; inp.lastMy = inp.my;
+      inp.ayaw = (inp.mx - W / 2) / k; inp.apitch = -(inp.my - H / 2) / k;
+    }
+    // mouse and scripted modes: build the orientation from the angles
+    _eu.set(inp.apitch * D2R, -inp.ayaw * D2R, -inp.sroll * D2R, 'YXZ');
+    inp.q.setFromEuler(_eu); inp.qRaw.copy(inp.q);
+  }
+  inp.rx = W / 2 + inp.ayaw * k; inp.ry = H / 2 - inp.apitch * k;
+  const d = Math.max(dt, 1 / 240);
+  inp.x = clamp(inp.mode === 'mouse' ? inp.rx : fx_.f(inp.rx, d), 10, W - 10);
+  inp.y = clamp(inp.mode === 'mouse' ? inp.ry : fy_.f(inp.ry, d), 10, H - 10);
 }
 
 // ---------- swing detection ----------
@@ -398,16 +484,28 @@ function host() {
 }
 document.getElementById('mouse').addEventListener('click', () => { audio(); inp.mode = 'mouse'; showLobby(false); onConnect(); });
 
+// ---------- adaptive quality ----------
+// If the device can't keep up, drop the expensive extras (bloom, high pixel ratio) so motion stays smooth.
+function trackQuality(ms) {
+  quality.avg = lerp(quality.avg, ms, .02);
+  if (quality.high && quality.avg > 30) {
+    quality.high = false; quality.avg = 16;
+    view.DPR = 1; renderer.setPixelRatio(1); if (cur && cur.resize) cur.resize();
+    toast('Lowered graphics quality to keep things smooth');
+  }
+}
+
 // ---------- main loop ----------
 let last = performance.now();
 function frame(now) {
+  trackQuality(now - last);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   updateInput(dt);
   if (cur) {
     if (!lobbyShown) { swingUpdate(now); cur.update(dt, now / 1000); }
     else if (cur.idle) cur.idle(dt, now / 1000);
     updatePops(dt);
-    renderer.render(cur.scene, cur.camera);
+    if (cur.render) cur.render(); else renderer.render(cur.scene, cur.camera);
     ctx.clearRect(0, 0, view.W, view.H);
     if (!lobbyShown) {
       cur.draw2d(now / 1000); drawPops();

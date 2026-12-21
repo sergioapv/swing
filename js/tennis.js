@@ -1,7 +1,7 @@
 // Tennis: 3D court, you swing, your player moves automatically. First to 7 (win by 2).
 // Physics uses court coordinates: x across, y up, z from your baseline (0) to the far baseline (23.77).
 // In Three.js the far side is -z, so a court point (x, y, z) sits at (x, y, -z).
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R } from './core.js?v=7';
+import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R } from './core.js?v=8';
 
 const CT = { hw: 4.115, len: 23.77, net: 11.885, netH: .914, G: 9.8 };
 const P = (x, y, z) => new THREE.Vector3(x, y, -z);
@@ -163,8 +163,12 @@ const REACH = 1.8;
 
 // the racket arm mirrors the phone: pointing it at the TV holds the racket forward,
 // turning it sweeps the racket across, tilting it raises or lowers it
+const ARM_FIX = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2); // arm (-y) → phone top edge (-z)
+const _gi = new THREE.Quaternion();
 function poseFromPhone(m) {
-  m.pivot.rotation.set(-Math.PI / 2 - clamp(inp.apitch, -80, 80) * D2R, -clamp(inp.ayaw, -110, 110) * D2R, -inp.sroll * D2R * .6);
+  // 1:1: the arm and racket take the phone's exact orientation (in the player's frame)
+  _gi.copy(m.g.quaternion).invert();
+  m.pivot.quaternion.copy(_gi).multiply(inp.q).multiply(ARM_FIX);
 }
 function poseArm(m, swing, side, ready) {
   // swing: 0 idle → 1 follow-through (time-based)

@@ -1,13 +1,20 @@
 // Beat Slash: 3D rhythm sword game. Blocks fly at you on the beat; cut each one in its arrow's direction.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pointer, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=7';
-import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=7';
+  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=8';
+import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=8';
+import { renderer, quality } from './core.js?v=8';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-const HIT_Z = -1.6;                       // where a block sits when its beat lands
-const LANE_X = [-.78, -.26, .26, .78];
-const ROW_Y = [.72, 1.18, 1.64];
-const SIZE = .42;
-const HAND = new THREE.Vector3(.1, 1.12, -.1);
+const HIT_Z = -1.45;                      // where a block sits when its beat lands
+const LANE_X = [-.63, -.21, .21, .63];    // a tighter grid, centred on the saber's reach
+const ROW_Y = [.82, 1.2, 1.58];
+const SIZE = .38;
+const HAND0 = new THREE.Vector3(.06, 1.08, -.05);   // hand at rest; it moves towards where you point, like an arm
+const HAND = HAND0.clone();
+const DIR_OK = 80, BACKSWING = 112;       // degrees: cut tolerance, and contacts this far off count as a wind-up
 const BLADE0 = .2, BLADE1 = 1.42, REACH = 1.8;
 const SPAWN_DIST = 48;
 const RED = 0xff2d55;
@@ -75,8 +82,25 @@ for (let i = 0; i < 8; i++) {
   scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: .35, fog: false })));
 }
 
+// hit zone: a glowing frame where blocks should be cut
+const zoneMat = new THREE.LineBasicMaterial({ color: 0x7a4dff, transparent: true, opacity: .55 });
+{
+  const x0 = LANE_X[0] - SIZE * .8, x1 = LANE_X[3] + SIZE * .8, y0 = ROW_Y[0] - SIZE * .8, y1 = ROW_Y[2] + SIZE * .8;
+  const g = new THREE.BufferGeometry().setFromPoints([[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => new THREE.Vector3(x, y, HIT_Z)));
+  scene.add(new THREE.LineLoop(g, zoneMat));
+  for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) {
+    const c = new THREE.Mesh(new THREE.SphereGeometry(.025, 10, 8), new THREE.MeshBasicMaterial({ color: 0xb79bff })); c.position.set(x, y, HIT_Z); scene.add(c);
+  }
+}
+// bloom makes the neon glow
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .85, .55, .18);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
 // ---------- saber ----------
-const saber = new THREE.Group(); saber.position.copy(HAND); scene.add(saber);
+const saber = new THREE.Group(); saber.position.copy(HAND0); scene.add(saber);
 {
   const hg = new THREE.CylinderGeometry(.026, .03, .24, 16); hg.rotateX(Math.PI / 2);
   const handle = new THREE.Mesh(hg, new THREE.MeshStandardMaterial({ color: 0x2a2a35, metalness: .9, roughness: .3 }));
@@ -161,10 +185,13 @@ const fileIn = document.getElementById('songfile');
 
 export const Slash = {
   id: 'slash', scene, camera,
+  render() { if (quality.high) composer.render(); else renderer.render(scene, camera); },
+  resize() { composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); composer.setSize(view.W, view.H); bloom.resolution.set(view.W / 2, view.H / 2); },
   custom: null,           // { name, buffer, times }
   enter() {
     this.state = 'select'; this.hover = -1; this.t = 0;
     this.qPrev = new THREE.Quaternion(); this.qCur = new THREE.Quaternion();
+    this.handPrev = HAND0.clone(); this.handCur = HAND0.clone();
     this.tipPrev = new THREE.Vector3(); this.tipVel = new THREE.Vector3();
     this.clearField();
     songbar.style.display = 'flex';
@@ -230,10 +257,15 @@ export const Slash = {
   swingStart() {},
   // ---- per frame ----
   updateSaber(dt) {
-    _e.set(inp.apitch * D2R, -inp.ayaw * D2R, -inp.sroll * D2R, 'YXZ');
+    // the saber is the phone: same orientation, 1:1
     this.qPrev.copy(this.qCur);
-    this.qCur.setFromEuler(_e);
+    this.qCur.copy(inp.q);
     saber.quaternion.copy(this.qCur);
+    // the hand drifts towards where you point, so the blade reaches blocks off to the side or up high
+    const f = bladeDir(this.qCur, _d);
+    this.handPrev.copy(this.handCur);
+    this.handCur.set(HAND0.x + clamp(f.x, -1, 1) * .26, HAND0.y + clamp(f.y, -.6, 1) * .22, HAND0.z - Math.max(0, -f.z) * .08);
+    HAND.copy(this.handCur); saber.position.copy(HAND);
     const tip = bladeDir(this.qCur, _d).multiplyScalar(BLADE1).add(HAND);
     // tip velocity over the last ~0.1 s: steadier than one frame, and still right when samples arrive at 30/s over the relay
     const tn = performance.now() / 1000, H = this.tipHist || (this.tipHist = []);
@@ -263,6 +295,7 @@ export const Slash = {
     const p = this.pulse;
     gridTex.offset.y -= dt * (this.song ? this.song.speed : 3) / 4;
     ringMat.color.setRGB(.6 + p * .4, .1 + p * .5, .35 + p * .4);
+    zoneMat.opacity = .35 + p * .5;
     floorMat.emissiveIntensity = .3 + p * .5;
     rings.forEach((r, i) => { r.rotation.z = Math.PI / 6 + t * .1 * (i % 2 ? 1 : -1); r.scale.setScalar(1 + p * .06); });
     lasers.forEach((l, i) => { l.rotation.z = (i < 4 ? -1 : 1) * (.25 + (i % 4) * .22 + Math.sin(t * .7 + i) * .18); });
@@ -314,13 +347,14 @@ export const Slash = {
         for (let k = 1; k <= 8 && !hit; k++) {
           _q.slerpQuaternions(this.qPrev, this.qCur, k / 8);
           bladeDir(_q, _d);
-          _a.copy(_d).multiplyScalar(BLADE0).add(HAND);
-          _b.copy(_d).multiplyScalar(REACH).add(HAND);
+          const hx = lerp(this.handPrev.x, this.handCur.x, k / 8), hy = lerp(this.handPrev.y, this.handCur.y, k / 8), hz = lerp(this.handPrev.z, this.handCur.z, k / 8);
+          _a.set(hx, hy, hz).addScaledVector(_d, BLADE0);
+          _b.set(hx, hy, hz).addScaledVector(_d, REACH);
           const c = _d.set(n.obj.position.x, n.obj.position.y, lerp(zPrev, z, k / 8));
-          hit = segBox(_a, _b, c, (n.type === 'bomb' ? .2 : SIZE / 2) + .1);
+          hit = segBox(_a, _b, c, (n.type === 'bomb' ? .18 : SIZE / 2) + .14);
         }
       }
-      if (hit && n.type === 'block' && !n.dot && angDiff(Math.atan2(this.tipVel.y, this.tipVel.x), n.dir) > 100 * D2R) hit = false; // backswing: ignore
+      if (hit && n.type === 'block' && !n.dot && angDiff(Math.atan2(this.tipVel.y, this.tipVel.x), n.dir) > BACKSWING * D2R) hit = false; // backswing: ignore
       if (hit) { this.cut(n); scene.remove(n.obj); this.live.splice(i, 1); continue; }
       if (z > .6) {
         scene.remove(n.obj); this.live.splice(i, 1);
@@ -354,7 +388,7 @@ export const Slash = {
     const vx = this.tipVel.x, vy = this.tipVel.y;
     const swingAng = Math.atan2(vy, vx);
     const err = n.dot ? 0 : angDiff(swingAng, n.dir);
-    const good = n.dot || err < 70 * D2R;
+    const good = n.dot || err < DIR_OK * D2R;
     // halves, split along the swing
     const nrm = new THREE.Vector3(-Math.sin(swingAng), Math.cos(swingAng), 0);
     for (const s of [-1, 1]) {
@@ -370,7 +404,7 @@ export const Slash = {
       return;
     }
     const spd = clamp(Math.max(inp.speed / 650, this.tipVel.length() / 7), 0, 1);
-    const pts = Math.round(40 + 60 * spd + 15 * (1 - err / (70 * D2R)));
+    const pts = Math.round(40 + 60 * spd + 15 * (1 - err / (DIR_OK * D2R)));
     this.hits++; this.combo++; this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.multHits++;
     const need = { 1: 2, 2: 4, 4: 8, 8: Infinity }[this.mult];

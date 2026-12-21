@@ -31,16 +31,16 @@
 
   // ---------- sensors ----------
   // W3C: R = Rz(alpha) * Rx(beta) * Ry(gamma). We want where the phone's top edge points.
+  // Full orientation as a quaternion (W3C: R = Rz(alpha)·Rx(beta)·Ry(gamma), world frame x east, y north, z up).
+  // A quaternion has no gimbal problems, so pointing straight up or holding the phone upright stays smooth.
+  let quat = [0, 0, 0, 1];
   function onOri(e) {
     if (e.alpha == null && e.beta == null) return;
     if (!gotOri) { gotOri = true; if (via) showStatus(); }
-    const a = (e.alpha || 0) * D, b = (e.beta || 0) * D, g = (e.gamma || 0) * D;
-    const sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b), sg = Math.sin(g);
-    const fx = -sa * cb, fy = ca * cb, fz = sb;   // device Y axis in world coords
-    const xz = -sg * cb;                          // z of device X axis
-    yaw = Math.atan2(fx, fy) / D;
-    pitch = Math.asin(Math.max(-1, Math.min(1, fz))) / D;
-    roll = Math.asin(Math.max(-1, Math.min(1, -xz))) / D;
+    const x = (e.beta || 0) * D / 2, y = (e.gamma || 0) * D / 2, z = (e.alpha || 0) * D / 2;
+    const cX = Math.cos(x), cY = Math.cos(y), cZ = Math.cos(z), sX = Math.sin(x), sY = Math.sin(y), sZ = Math.sin(z);
+    quat = [sX * cY * cZ - cX * sY * sZ, cX * sY * cZ + sX * cY * sZ, cX * cY * sZ + sX * sY * cZ, cX * cY * cZ - sX * sY * sZ];
+    sample();   // send every sensor reading as it happens
   }
   function onMotion(e) {
     const r = e.rotationRate;
@@ -77,7 +77,6 @@
       // publish on every broker we reach; the TV may only reach some of them, and duplicates are harmless
       const up = mqs.filter(c => c.connected);
       if (!up.length) return;
-      if (obj.t === 's' && (relayTick++ & 1)) return; // ~30 samples/s over the relay
       for (const c of up) c.publish(RELAY_TOPIC + code + '/up', m, { qos: 0 });
     } catch (_) {}
   }
@@ -85,12 +84,21 @@
     let m; try { m = JSON.parse(typeof d === 'string' ? d : d.toString()); } catch (_) { return; }
     if (m.t === 'buzz' && navigator.vibrate) navigator.vibrate(m.ms || 30);
   }
+  // one message per sensor reading (≤ ~120/s), stamped with the phone's clock so the TV can interpolate smoothly
+  let lastSend = 0, lastRelay = 0;
+  function sample(force) {
+    if (!via) return;
+    const now = performance.now();
+    if (!force && now - lastSend < 7) return;
+    const direct = conn && conn.open;
+    if (!direct && !force && now - lastRelay < 28) return;   // ~35/s over the relay
+    lastSend = now; if (!direct) lastRelay = now;
+    send({ t: 's', ts: Math.round(now * 10) / 10, q: quat.map(v => Math.round(v * 1e4) / 1e4), s: Math.round(speed), b: btn.a | (btn.b << 1), j: [+stick.x.toFixed(2), +stick.y.toFixed(2)] });
+    $('bar').style.width = Math.min(100, speed / 15) + '%';
+  }
   function startStream() {
     clearInterval(timer);
-    timer = setInterval(() => {
-      send({ t: 's', o: [+yaw.toFixed(2), +pitch.toFixed(2), +roll.toFixed(2)], s: Math.round(speed), b: btn.a | (btn.b << 1), j: [+stick.x.toFixed(2), +stick.y.toFixed(2)] });
-      $('bar').style.width = Math.min(100, speed / 15) + '%';
-    }, 16);
+    timer = setInterval(() => sample(true), 120);   // keep-alive when the phone is lying still (no sensor events)
     setTimeout(() => { if (!gotOri) status('Linked, but no motion data. This phone may lack a gyroscope, or motion access is blocked.', 'err'); }, 2500);
   }
 

@@ -1,7 +1,7 @@
 // Ping Pong: the paddle follows your phone 1:1 (aim = position, roll/tilt = face angle) and the ball
 // bounces off it with real reflection physics plus the paddle's own velocity. First to 11, win by 2.
 // Table coordinates: centre at the origin, your end at +z, the CPU's end at -z, y up.
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=7';
+import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, setRecenterHook, toast } from './core.js?v=8';
 
 const T = { hl: 1.37, hw: .7625, top: .76, netH: .1525 };
 const R = .02, G = 9.8;
@@ -97,15 +97,19 @@ const sfxP = {
 };
 
 // ---------- paddle from the phone ----------
-const _e = new THREE.Euler(), _q = new THREE.Quaternion(), _n = new THREE.Vector3();
-function paddleTarget() {
-  // turning moves the paddle sideways, tilting moves it up/down; roll and tilt angle the face
-  const x = clamp(inp.ayaw / 30, -1.35, 1.35) * .8;
-  const y = T.top + .2 + clamp(inp.apitch / 26, -1, 1.5) * .3;
-  _e.set(-.08, -clamp(inp.ayaw, -60, 60) * D2R * .45, -inp.sroll * D2R, 'YXZ');   // slightly closed face; height comes from tilt, not face angle
-  _q.setFromEuler(_e);
-  return { x, y, q: _q };
-}
+// Hold the phone like a paddle (grip the bottom, screen facing the TV). That "ready pose" is captured at GO and on
+// Recenter. From then on the paddle copies every rotation of the phone, and swings in an arc around your elbow, so
+// a forearm swing moves it like a real stroke. Your feet (left/right, crouch) move automatically to meet the ball.
+const refQ = new THREE.Quaternion(), refInv = new THREE.Quaternion(), qRel = new THREE.Quaternion();
+const PAD_REST = new THREE.Quaternion().setFromEuler(new THREE.Euler(-.12, 0, 0));   // ready pose: face to the opponent, a touch closed
+const ARM_REST = new THREE.Vector3(.17, -.06, -.36);    // elbow → hand at the ready pose
+const HEAD = new THREE.Vector3(0, .11, 0);              // hand → paddle centre (along the handle)
+const _hand = new THREE.Vector3(), _head = new THREE.Vector3();
+// forearm + hand, so you can see what's holding the paddle
+const skinM = new THREE.MeshStandardMaterial({ color: 0xf1c08f, roughness: .7 });
+const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(.027, .28, 4, 10), skinM); forearm.castShadow = true; scene.add(forearm);
+const fist = new THREE.Mesh(new THREE.SphereGeometry(.045, 14, 10), skinM); scene.add(fist);
+const _up = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3(), _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _qn = new THREE.Quaternion();
 // launch helper: velocity that lands at (tx, tz) on the table after time t, raised if needed to clear the net
 function aimVel(p, tx, tz, t) {
   const v = new THREE.Vector3();
@@ -124,10 +128,15 @@ export const Pong = {
   enter() {
     Object.assign(this, { score: [0, 0], pointNo: 0, state: 'count', t: 3.4, msg: '', msgT: 0, rally: 0 });
     this.ball = { p: new THREE.Vector3(0, 1, PADDLE_Z), v: new THREE.Vector3(), live: false, last: '', bounceMine: 0, bounceCpu: 0 };
-    this.pad = { p: new THREE.Vector3(0, 1, PADDLE_Z), v: new THREE.Vector3(), hist: [] };
+    this.pad = { p: new THREE.Vector3(.3, 1, PADDLE_Z), v: new THREE.Vector3(), hist: [], q: new THREE.Quaternion(), off: new THREE.Vector3(.3, .2, 0) };
+    this.body = { x: 0, y: 0 };
     this.cpu = { x: 0, y: 1 };
+    this.captureReady();
+    setRecenterHook(() => { this.captureReady(); toast('Paddle ready pose set'); });
     sparks.clear();
   },
+  exit() { setRecenterHook(null); },
+  captureReady() { refQ.copy(inp.qRaw); refInv.copy(refQ).invert(); },
   server() { return Math.floor(this.pointNo / 2) % 2 === 0 ? 'me' : 'cpu'; },
   startPoint() {
     const b = this.ball; b.live = false; b.bounceMine = b.bounceCpu = 0; this.rally = 0; b.last = '';
@@ -153,31 +162,61 @@ export const Pong = {
   swingStart() {},
   // ---- per frame ----
   updatePaddle(dt) {
-    const tg = paddleTarget(), P = this.pad;
-    P.p.set(tg.x, tg.y, PADDLE_Z);
-    myPaddle.position.copy(P.p); myPaddle.quaternion.copy(tg.q);
-    // paddle velocity over the last ~70 ms, plus a forward push from how fast you're swinging
+    const P = this.pad, B = this.body, b = this.ball;
+    (P.pPrev || (P.pPrev = new THREE.Vector3())).copy(P.p);
+    (P.qPrev || (P.qPrev = new THREE.Quaternion())).copy(P.q);
+    qRel.copy(inp.qRaw).multiply(refInv);                       // rotation since the ready pose (world axes)
+    P.q.copy(qRel).multiply(PAD_REST);
+    // auto footwork: line the ball up with where your paddle usually sits (a slow average, so backhand stance works too)
+    let tx = 0, ty = 0;
+    if (b.live && b.last === 'cpu' && b.v.z > 0) {
+      const t = (PADDLE_Z - b.p.z) / b.v.z;
+      tx = b.p.x + b.v.x * t - P.off.x;
+      let py = b.p.y + b.v.y * t - .5 * 9.8 * t * t;
+      if (b.bounceMine === 0) py = T.top + .28;                  // not bounced yet: aim for a typical contact height
+      ty = clamp(py - (1.08 + P.off.y), -.3, .25);
+    } else if (this.state === 'serve') tx = 0;
+    B.x += clamp(tx - B.x, -3.2 * dt, 3.2 * dt);
+    B.x = clamp(B.x, -1.3, 1.3);
+    B.y = lerp(B.y, ty, Math.min(1, dt * 6));
+    // forearm: elbow fixed to the body, hand swings around it with the phone's rotation
+    const elbow = _hand.set(B.x + .17, 1.06 + B.y, PADDLE_Z + .4);
+    const handPos = ARM_REST.clone().applyQuaternion(qRel).add(elbow);
+    _head.copy(HEAD).applyQuaternion(P.q).add(handPos);
+    P.p.copy(_head);
+    myPaddle.position.copy(P.p); myPaddle.quaternion.copy(P.q);
+    fist.position.copy(handPos);
+    forearm.position.copy(elbow).add(handPos).multiplyScalar(.5);
+    forearm.quaternion.setFromUnitVectors(_up, handPos.clone().sub(elbow).normalize());
+    // where the paddle sits relative to the body, averaged over ~1 s
+    P.off.x = lerp(P.off.x, P.p.x - B.x, Math.min(1, dt));
+    P.off.y = lerp(P.off.y, P.p.y - (1.08 + B.y), Math.min(1, dt));
+    // paddle velocity from its real motion over the last ~60 ms
     const tn = performance.now() / 1000;
     P.hist.push({ t: tn, p: P.p.clone() });
-    while (P.hist.length > 2 && tn - P.hist[1].t > .07) P.hist.shift();
+    while (P.hist.length > 2 && tn - P.hist[1].t > .06) P.hist.shift();
     const o = P.hist[0], span = tn - o.t;
     if (span > .01) P.v.subVectors(P.p, o.p).divideScalar(span); else P.v.set(0, 0, 0);
-    P.v.multiplyScalar(.45); P.v.y *= .3;
-    P.v.z = -clamp((inp.speed - 60) / 110, 0, 7);
   },
   update(dt) {
     this.msgT -= dt;
-    this.updatePaddle(dt);
     const b = this.ball;
-    if (this.state === 'count') { const bf = Math.ceil(this.t); this.t -= dt; if (Math.ceil(this.t) !== bf) sfx.beep(this.t <= 0); if (this.t <= 0) this.startPoint(); }
+    if (this.state === 'count') {
+      const bf = Math.ceil(this.t); this.t -= dt; if (Math.ceil(this.t) !== bf) sfx.beep(this.t <= 0);
+      if (this.t <= .4) this.captureReady();                      // the pose you hold at GO is your ready pose
+      if (this.t <= 0) this.startPoint();
+    }
     else if (this.state === 'between') { this.t -= dt; if (this.t <= 0) this.startPoint(); }
-    else if (this.state === 'serve') {
-      // ball floats in front of your paddle; swing to serve
+    this.updatePaddle(dt);
+    if (this.state === 'serve') {
+      // ball tossed up in front of you; hit it with a swing
       this.t += dt;
-      b.p.set(this.pad.p.x, this.pad.p.y + .12 + Math.sin(this.t * 6) * .03, PADDLE_Z - .12);
-      if (this.t > .4 && inp.speed > 260) {
-        const tx = clamp(inp.ayaw / 30 * .5, -.55, .55);
-        b.v.copy(aimVel(b.p, tx, rand(-1.15, -.6), lerp(.75, .5, clamp((inp.speed - 260) / 700, 0, 1))));
+      const ph = (this.t % 1.4) / 1.4, h = Math.sin(ph * Math.PI) * .32;
+      b.p.set(this.body.x + this.pad.off.x, T.top + .2 + h, PADDLE_Z - .2);
+      if (this.t > .5 && inp.speed > 240 && h > .05) {
+        _head.set(0, 0, -1).applyQuaternion(this.pad.q);
+        const tx = clamp(b.p.x + _head.x * 1.4, -.6, .6);
+        b.v.copy(aimVel(b.p, tx, rand(-1.15, -.6), lerp(.75, .5, clamp((inp.speed - 240) / 700, 0, 1))));
         b.live = true; b.last = 'me'; this.state = 'rally'; sfxP.paddle(4); buzz(30); this.rally = 1;
       }
     } else if (this.state === 'cpuServe') {
@@ -199,6 +238,8 @@ export const Pong = {
     cpuPaddle.position.set(this.cpu.x, this.cpu.y, CPU_Z);
     cpuBody.position.x = lerp(cpuBody.position.x, this.cpu.x - .25, .2);
     sparks.update(dt);
+    camera.position.set(this.body.x * .55, 1.52 + this.body.y * .4, 2.95);
+    camera.lookAt(this.body.x * .3, .8, -.9);
   },
   physics(dt) {
     const b = this.ball, steps = 6, h = dt / steps;
@@ -206,12 +247,10 @@ export const Pong = {
       const prev = b.p.clone();
       b.v.y -= G * h; b.v.multiplyScalar(1 - .04 * h);
       b.p.addScaledVector(b.v, h);
-      // net
       if (prev.z * b.p.z < 0 && b.p.y < T.top + T.netH + R && Math.abs(b.p.x) < .915) {
         b.p.z = prev.z > 0 ? .03 : -.03; b.v.z *= -.2; b.v.x *= .3; sfxP.net();
         this.point(b.last === 'me' ? 'cpu' : 'me', 'Net'); return;
       }
-      // table
       if (b.v.y < 0 && b.p.y <= T.top + R && prev.y > T.top + R - .02 && Math.abs(b.p.x) <= T.hw && Math.abs(b.p.z) <= T.hl) {
         b.p.y = T.top + R; b.v.y *= -.88; b.v.x *= .97; b.v.z *= .97; sfxP.table();
         const mine = b.p.z > 0;
@@ -223,15 +262,17 @@ export const Pong = {
           if (++b.bounceMine >= 2) { this.point('cpu', 'Missed it'); return; }
         }
       }
-      // your paddle: swept test of the ball against the paddle face
-      if (b.last === 'cpu' && b.bounceMine === 1 && b.v.z > 0) {
-        _n.set(0, 0, -1).applyQuaternion(myPaddle.quaternion);
-        const d0 = prev.clone().sub(this.pad.p).dot(_n), d1 = b.p.clone().sub(this.pad.p).dot(_n);
-        const crossed = d0 > -.01 && d1 < .05;
-        const lat = b.p.clone().sub(this.pad.p); lat.addScaledVector(_n, -lat.dot(_n));
-        if (crossed && lat.length() < .16) { this.hitByMe(); continue; }
+      // your paddle: swept test in the paddle's moving frame (it moves between frames too, so a fast
+      // swing can't jump past the ball), against whichever face the ball is on
+      if (b.last === 'cpu' && b.bounceMine === 1) {
+        const P = this.pad, ta = s / steps, tb = (s + 1) / steps;
+        const pA = _pa.lerpVectors(P.pPrev || P.p, P.p, ta), pB = _pb.lerpVectors(P.pPrev || P.p, P.p, tb);
+        _qn.slerpQuaternions(P.qPrev || P.q, P.q, tb); _n.set(0, 0, -1).applyQuaternion(_qn);
+        if (_t1.subVectors(prev, pA).dot(_n) < 0) _n.negate();
+        const d0 = _t1.subVectors(prev, pA).dot(_n), d1 = _t2.subVectors(b.p, pB).dot(_n);
+        const lat = _t2.addScaledVector(_n, -d1);
+        if (d0 > -.01 && d1 < .04 && lat.length() < .15) { this.hitByMe(); continue; }
       }
-      // fell off / out
       if (b.p.y < .3 || Math.abs(b.p.z) > 3.2 || Math.abs(b.p.x) > 2.5) {
         if (b.last === 'me') this.point(b.bounceCpu ? 'me' : 'cpu', b.bounceCpu ? 'Point!' : 'Out');
         else this.point(b.bounceMine ? 'cpu' : 'me', b.bounceMine ? 'Missed it' : 'Out');
@@ -241,13 +282,13 @@ export const Pong = {
   },
   hitByMe() {
     const b = this.ball, P = this.pad;
-    // reflect relative to the moving paddle
+    // reflect off the moving paddle face (normal _n points towards where the ball came from)
     const vr = b.v.clone().sub(P.v), vn = vr.dot(_n);
-    let out = b.v.clone();
-    if (vn < 0) { out = vr.addScaledVector(_n, -(1 + .8) * vn).add(P.v); }
-    else out = P.v.clone();
-    if (out.z > -1.5) out.z = -1.5;                         // always at least pops back over
-    const spd = clamp(out.length(), 3, 13);
+    let out;
+    if (vn < 0) { const tang = vr.clone().addScaledVector(_n, -vn).multiplyScalar(.85); out = tang.addScaledVector(_n, -.85 * vn).add(P.v); }
+    else out = P.v.clone().addScaledVector(_n, 1.5);
+    if (out.z > -1.8) out.z = -1.8;                         // it always pops back over to their side
+    const spd = clamp(out.length(), 2.5, 14);
     out.setLength(spd);
     // aim assist: where would this land?
     const p0 = b.p.clone(); p0.z = Math.min(p0.z, PADDLE_Z - .02);
@@ -303,11 +344,12 @@ export const Pong = {
     text(this.score[0] + '  –  ' + this.score[1], W / 2, H * .07, H * .055, '#fff');
     text('CPU', sx + sbw * .84, H * .07, H * .035, '#7ef0a4');
     text((this.server() === 'me' ? 'Your serve' : 'CPU serves') + ' · first to 11', W / 2, H * .14, H * .026, '#fff', 'center', 700, 6);
-    if (this.state === 'serve') text('Swing to serve', W / 2, H * .28, H * .045, '#fff', 'center', 800, 8);
+    if (this.state === 'serve') text('Swing to serve while the ball is up', W / 2, H * .28, H * .045, '#fff', 'center', 800, 8);
     if (this.msgT > 0) text(this.msg, W / 2, H * .34, H * .07, '#ffd84a', 'center', 800, 12);
     if (this.state === 'count') {
       const t = this.t - .4; text(t > 0 ? String(Math.ceil(t)) : 'GO!', W / 2, H * .42, H * .22, '#ffd84a', 'center', 800, 14);
-      text('The paddle follows your phone. Turn and tilt to move it, swing to hit, hold still to block.', W / 2, H * .62, H * .032, '#fff', 'center', 700, 8);
+      text('Hold your phone like a paddle: grip the bottom, screen facing the TV. That pose is set at GO.', W / 2, H * .6, H * .032, '#fff', 'center', 700, 8);
+      text('Swing your forearm to hit, rotate to angle the face, hold still to block. Recenter resets the ready pose.', W / 2, H * .66, H * .028, '#e8dcff', 'center', 600, 6);
     }
     if (this.state === 'over') results(this.won ? 'You win!' : 'CPU wins', [this.score[0] + ' – ' + this.score[1], this.won ? 'Table tennis champion' : 'Have another go'], this.isBest, '#d8233a');
   }
