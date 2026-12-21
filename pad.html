@@ -32,6 +32,7 @@ button:active{transform:scale(.97)}
 #knob{position:absolute;left:50%;top:50%;width:38%;height:38%;margin:-19% 0 0 -19%;border-radius:50%;background:#5c84b5;box-shadow:0 4px 0 #2d4a6e;pointer-events:none}
 #B{background:#3b5a80;color:#fff}#B.on{background:#5c84b5}
 #rc{background:#1f3a5c;color:#fff;font-size:17px}
+#hm{background:#16304f;color:#9fd0ff;font-size:13px;flex:.6}#hm.off{color:#7f93ad}
 #meter{height:10px;border-radius:5px;background:#0a1a2e;overflow:hidden}
 #bar{height:100%;width:0;background:#7ef0a4;transition:width .05s}
 small{color:#7f93ad;font-size:13px;text-align:center}
@@ -39,7 +40,7 @@ small{color:#7f93ad;font-size:13px;text-align:center}
 </head>
 <body>
 <div id="app">
-  <h1>Swing!<small style="font-size:12px;color:#7f93ad"> v12</small></h1>
+  <h1>Swing!<small style="font-size:12px;color:#7f93ad"> v13</small></h1>
   <div id="status">Enter the code shown on the TV.</div>
   <div id="you"></div>
   <div id="hint"></div>
@@ -58,6 +59,7 @@ small{color:#7f93ad;font-size:13px;text-align:center}
       <div class="col">
         <button id="B">B · Back</button>
         <button id="rc">Recenter</button>
+        <button id="hm">Hand motion: on</button>
       </div>
     </div>
     <div id="meter"><div id="bar"></div></div>
@@ -83,6 +85,6 @@ swingCheckUpdate();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="pad.js?v=12"></script>
+<script src="pad.js?v=13"></script>
 </body>
 </html>

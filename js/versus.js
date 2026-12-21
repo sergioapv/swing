@@ -2,8 +2,8 @@
 // Your saber copies your phone 1:1 (like Beat Slash). Swing through the other player's body to score;
 // blades that meet clash and bounce. 5 hits wins a round, best of 3 rounds.
 import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, pop, Particles, canvasTex,
-  store, clamp, lerp, rand, D2R, AC, master, audio, renderer, tone, noise, PCOLORS, roomCode, tvHost, tvJoin, tvSend, tvLeave, setTvHandler, tvInfo, pointer, sfx as _sfx } from './core.js?v=12';
-import { makeSaber, segSeg, Hum } from './saber.js?v=12';
+  store, clamp, lerp, rand, D2R, AC, master, audio, renderer, tone, noise, PCOLORS, roomCode, tvHost, tvJoin, tvSend, tvLeave, setTvHandler, tvInfo, pointer, sfx as _sfx } from './core.js?v=13';
+import { makeSaber, segSeg, Hum } from './saber.js?v=13';
 
 const D = .85;                         // each player stands this far from the middle
 const BL = 1.22;                       // blade length
@@ -133,6 +133,7 @@ export const Versus = {
     const want = clamp((p.speed - 150) / 500, 0, 1) * .3;
     f.lunge = lerp(f.lunge, want, 1 - Math.exp(-(want > f.lunge ? 18 : 5) * dt));
     _a.set(HAND0.x + clamp(fl.x, -1, 1) * .24, HAND0.y + clamp(fl.y, -.6, 1) * .22, HAND0.z - f.lunge - Math.max(0, -fl.z) * .06);
+    _a.x += clamp(p.hand.x, -.5, .5); _a.y += clamp(p.hand.y, -.45, .5); _a.z += clamp(p.hand.z, -.45, .25);   // real hand movement
     toWorld(f, _a, f.h);
     if (snap) { f.hPrev.copy(f.h); f.qPrev.copy(f.q); }
     this.dressFighter(f, dt);

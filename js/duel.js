@@ -1,8 +1,8 @@
 // Saber Duel: your saber copies the phone 1:1. The enemy winds up a strike (a ghost arc shows its path):
 // put your blade across that path to block. A block staggers them: then hit their body. Five hits wins the round.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, AC, master, audio, renderer, quality, tone, noise } from './core.js?v=12';
-import { makeSaber, segSeg, Hum } from './saber.js?v=12';
+  store, clamp, lerp, rand, pick, D2R, AC, master, audio, renderer, quality, tone, noise } from './core.js?v=13';
+import { makeSaber, segSeg, Hum } from './saber.js?v=13';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -134,6 +134,7 @@ export const Duel = {
     const f = _d.set(0, 0, -1).applyQuaternion(this.qCur);
     this.hPrev.copy(this.hCur);
     this.hCur.set(HAND0.x + clamp(f.x, -1, 1) * .26, HAND0.y + clamp(f.y, -.6, 1) * .22, HAND0.z - Math.max(0, -f.z) * .08);
+    this.hCur.x += clamp(inp.hand.x, -.5, .5); this.hCur.y += clamp(inp.hand.y, -.45, .5); this.hCur.z += clamp(inp.hand.z, -.4, .25);   // real hand movement
     saber.position.copy(this.hCur); saber.quaternion.copy(this.qCur);
     blueL.position.copy(f).multiplyScalar(.7).add(this.hCur);
     if (this.hum) this.hum.set(inp.speed);

@@ -272,7 +272,8 @@ class Player {
       needCal: true, q: new THREE.Quaternion(), qRaw: new THREE.Quaternion(), qCal: new THREE.Quaternion(),
       qs: new THREE.Quaternion(), qsRaw: new THREE.Quaternion(), qAim: new THREE.Quaternion(), sayaw: 0, sapitch: 0, ssroll: 0, pitch0: 0, angSpeed: 0,
       ayaw: 0, apitch: 0, sroll: 0, jx: 0, jy: 0, rx: 0, ry: 0, x: view.W / 2, y: view.H / 2, speed: 0, a: 0, b: 0,
-      mx: view.W / 2, my: view.H / 2, lastMx: view.W / 2, lastMy: view.H / 2, last: 0, latency: 0, onRecenter: null, reel: 0 });
+      mx: view.W / 2, my: view.H / 2, lastMx: view.W / 2, lastMy: view.H / 2, last: 0, latency: 0, onRecenter: null, reel: 0,
+      handRaw: new THREE.Vector3(), hand: new THREE.Vector3() });
     this.sb = { buf: [], offs: [], offMin: 0, jit: 20, lastJit: 0, rt: null, rtLast: 0 };
     this.fx = new OneEuro(1, .005); this.fy = new OneEuro(1, .005);
     this.qPrev = new THREE.Quaternion();
@@ -311,7 +312,9 @@ class Player {
     sb.offMin = mn;
     const last = sb.buf[sb.buf.length - 1];
     if (last && m.ts <= last.ts) return;
-    sb.buf.push({ ts: m.ts, q: toThree(m.q, new THREE.Quaternion()), s: m.s });
+    // hand offset from the phone (mm, world east/north/up) → metres in Three.js axes (x east, y up, -z north)
+    const hp = Array.isArray(m.p) ? new THREE.Vector3(m.p[0] / 1000, m.p[2] / 1000, -m.p[1] / 1000) : null;
+    sb.buf.push({ ts: m.ts, q: toThree(m.q, new THREE.Quaternion()), s: m.s, p: hp });
     while (sb.buf.length > 2 && m.ts - sb.buf[1].ts > 1000) sb.buf.shift();
     if (recv - sb.lastJit > 250) {
       sb.lastJit = recv;
@@ -331,7 +334,12 @@ class Player {
     let i = B.length - 1;
     while (i > 0 && B[i].ts > rt) i--;
     const a = B[i], b = B[i + 1];
-    if (b) { const t = (rt - a.ts) / (b.ts - a.ts); out.slerpQuaternions(a.q, b.q, clamp(t, 0, 1)); return lerp(a.s, b.s, clamp(t, 0, 1)); }
+    if (b) {
+      const t = clamp((rt - a.ts) / (b.ts - a.ts), 0, 1); out.slerpQuaternions(a.q, b.q, t);
+      if (a.p && b.p) this.handRaw.lerpVectors(a.p, b.p, t); else this.handRaw.set(0, 0, 0);
+      return lerp(a.s, b.s, t);
+    }
+    if (a.p) this.handRaw.copy(a.p); else this.handRaw.set(0, 0, 0);
     const p = B[i - 1];
     if (p && rt > a.ts) { const t = 1 + Math.min(rt - a.ts, 40) / Math.max(4, a.ts - p.ts); out.slerpQuaternions(p.q, a.q, Math.min(t, 1.6)); }
     else out.copy(a.q);
@@ -375,6 +383,7 @@ class Player {
       this.q.copy(this.qCal).multiply(this.qRaw);
       _fw.set(0, 0, -1).applyQuaternion(this.q); _rt.set(1, 0, 0).applyQuaternion(this.q);
       this.ayaw = Math.atan2(_fw.x, -_fw.z) / D2R; this.apitch = Math.asin(clamp(_fw.y, -1, 1)) / D2R; this.sroll = Math.asin(clamp(-_rt.y, -1, 1)) / D2R;
+      this.hand.copy(this.handRaw).multiplyScalar(1.3).applyQuaternion(this.qCal);     // hand offset, in your frame (-z = towards the TV)
     } else if (this.mode === 'mouse' || this.mode === 'bot') {
       if (this.mode === 'mouse') {
         const v = Math.hypot(this.mx - this.lastMx, this.my - this.lastMy) / Math.max(dt, .001);
