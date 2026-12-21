@@ -38,7 +38,7 @@ small{color:#7f93ad;font-size:13px;text-align:center}
 </head>
 <body>
 <div id="app">
-  <h1>Swing!<small style="font-size:12px;color:#7f93ad"> v9</small></h1>
+  <h1>Swing!<small style="font-size:12px;color:#7f93ad"> v10</small></h1>
   <div id="status">Enter the code shown on the TV.</div>
   <div id="hint"></div>
 
@@ -66,7 +66,7 @@ small{color:#7f93ad;font-size:13px;text-align:center}
 
 <script>
 // Self-update: an open tab or a cached page keeps running old code, so check for a newer version and reload.
-window.SWING_V = 9;
+window.SWING_V = 10;
 window.__errs = [];
 addEventListener('error', e => window.__errs.push(String(e.message || e.error || 'error').slice(0, 160)));
 addEventListener('unhandledrejection', e => { const m = String(e.reason && e.reason.message || e.reason); if (!/gesture|resume|play\(|AudioContext|NotAllowed/i.test(m)) window.__errs.push(m.slice(0, 160)); });
@@ -81,6 +81,6 @@ swingCheckUpdate();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="pad.js?v=9"></script>
+<script src="pad.js?v=10"></script>
 </body>
 </html>

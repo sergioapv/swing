@@ -1,7 +1,7 @@
 // Archery: the phone is your sight. Hold A to draw, aim by pointing, release A to shoot.
 // Arrows fly with gravity and wind. 3 ends × 5 arrows at 15, 25 and 35 m (the last one moves), plus balloons.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=9';
+  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=10';
 
 const scene = new THREE.Scene();
 scene.background = canvasTex(4, 256, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5aa8e8'); g.addColorStop(.6, '#bfe0f5'); g.addColorStop(1, '#f6e2b8'); c.fillStyle = g; c.fillRect(0, 0, w, h); });
@@ -102,9 +102,11 @@ export const Archery = {
   enter() {
     for (const a of this.arrows || []) scene.remove(a.obj);
     for (const b of this.balloons || []) scene.remove(b.obj);
+    this.aimQ.copy(inp.qAim);
     Object.assign(this, { end: 0, shot: 0, score: 0, ends: [[], [], []], arrows: [], balloons: [], drawing: false, draw: 0, state: 'aim', t: 0, msg: '', msgT: 0 });
     this.newEnd();
   },
+  begin() { this.aimQ.copy(inp.qAim); },
   newEnd() {
     const d = DIST[this.end];
     target.position.set(0, 1.3, -d); this.tx = 0;
@@ -128,7 +130,13 @@ export const Archery = {
     if (this.draw < .2 || this.state !== 'aim') { this.draw = 0; return; }
     this.shoot();
   },
-  aimDir(out) { return out.set(0, 0, -1).applyQuaternion(inp.q); },
+  // the sight: recentred so your recentre pose aims at the middle, and extra-steady (steadier still at full draw)
+  aimQ: new THREE.Quaternion(),
+  updateAim(dt) {
+    const fc = (this.drawing ? 1.4 : 2.6) + inp.angSpeed * .012, a = 1 / (1 + 1 / (2 * Math.PI * fc * Math.max(dt, 1 / 240)));
+    this.aimQ.slerp(inp.qAim, inp.mode === 'mouse' ? 1 : a);
+  },
+  aimDir(out) { return out.set(0, 0, -1).applyQuaternion(this.aimQ); },
   shoot() {
     const dir = this.aimDir(new THREE.Vector3());
     const speed = 28 + 42 * this.draw;
@@ -149,9 +157,11 @@ export const Archery = {
     if (this.drawing) this.draw = Math.min(1, this.draw + dt / .9);
     camera.fov = lerp(camera.fov, 50 - this.draw * 12, Math.min(1, dt * 6)); camera.updateProjectionMatrix();
     // bow follows the aim, slightly below and left of the eye
-    _f.set(0, 0, -1).applyQuaternion(inp.q); _r.set(1, 0, 0).applyQuaternion(inp.q); _u.set(0, 1, 0).applyQuaternion(inp.q);
+    this.updateAim(dt);
+    const AQ = this.aimQ;
+    _f.set(0, 0, -1).applyQuaternion(AQ); _r.set(1, 0, 0).applyQuaternion(AQ); _u.set(0, 1, 0).applyQuaternion(AQ);
     bow.position.copy(EYE).addScaledVector(_f, .62).addScaledVector(_r, -.26).addScaledVector(_u, -.2);
-    bow.quaternion.copy(inp.q); bow.rotateZ(.35); bow.scale.setScalar(.7);   // canted, off to the left like a real bow hold
+    bow.quaternion.copy(AQ); bow.rotateZ(.35); bow.scale.setScalar(.7);   // canted, off to the left like a real bow hold
     const pull = .03 + this.draw * .36;
     stringGeo.attributes.position.setXYZ(0, 0, .58, .03); stringGeo.attributes.position.setXYZ(1, 0, 0, pull);
     stringGeo.attributes.position.setXYZ(2, 0, -.58, .03); stringGeo.attributes.position.needsUpdate = true;

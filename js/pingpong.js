@@ -1,7 +1,7 @@
 // Ping Pong: the paddle follows your phone 1:1 (aim = position, roll/tilt = face angle) and the ball
 // bounces off it with real reflection physics plus the paddle's own velocity. First to 11, win by 2.
 // Table coordinates: centre at the origin, your end at +z, the CPU's end at -z, y up.
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, setRecenterHook, toast } from './core.js?v=9';
+import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, setRecenterHook, toast } from './core.js?v=10';
 
 const T = { hl: 1.37, hw: .7625, top: .76, netH: .1525 };
 const R = .02, G = 9.8;
@@ -147,7 +147,7 @@ export const Pong = {
     sparks.clear();
   },
   exit() { setRecenterHook(null); },
-  captureReady() { refQ.copy(inp.qRaw); refInv.copy(refQ).invert(); },
+  captureReady() { refQ.copy(inp.qsRaw); refInv.copy(refQ).invert(); },
   server() { return Math.floor(this.pointNo / 2) % 2 === 0 ? 'me' : 'cpu'; },
   startPoint() {
     const b = this.ball; b.live = false; b.bounceMine = b.bounceCpu = 0; this.rally = 0; b.last = '';
@@ -176,7 +176,7 @@ export const Pong = {
     const P = this.pad, B = this.body, b = this.ball;
     (P.pPrev || (P.pPrev = new THREE.Vector3())).copy(P.p);
     (P.qPrev || (P.qPrev = new THREE.Quaternion())).copy(P.q);
-    qRel.copy(inp.qRaw).multiply(refInv);                       // rotation since the ready pose (world axes)
+    qRel.copy(inp.qsRaw).multiply(refInv);                      // rotation since the ready pose (world axes), smoothed
     P.q.copy(qRel).multiply(PAD_REST);
     // auto footwork: line the ball up with where your paddle usually sits (a slow average, so backhand stance works too)
     let tx = 0, ty = 0;
@@ -187,8 +187,11 @@ export const Pong = {
       if (b.bounceMine === 0) py = T.top + .28;                  // not bounced yet: aim for a typical contact height
       ty = clamp(py - (1.08 + P.off.y), -.3, .25);
     } else if (this.state === 'serve') tx = 0;
-    B.x += clamp(tx - B.x, -3.2 * dt, 3.2 * dt);
-    B.x = clamp(B.x, -1.3, 1.3);
+    // footwork glides: accelerate towards the target position instead of snapping
+    B.vx = B.vx || 0;
+    const want = clamp((tx - B.x) * 6, -3.2, 3.2);
+    B.vx += clamp(want - B.vx, -14 * dt, 14 * dt);
+    B.x = clamp(B.x + B.vx * dt, -1.3, 1.3);
     B.y = lerp(B.y, ty, Math.min(1, dt * 6));
     // forearm: elbow fixed to the body, hand swings around it with the phone's rotation
     const elbow = _hand.set(B.x + .17, 1.06 + B.y, PADDLE_Z + .4);
@@ -249,8 +252,11 @@ export const Pong = {
     cpuPaddle.position.set(this.cpu.x, this.cpu.y, CPU_Z);
     cpuBody.position.x = lerp(cpuBody.position.x, this.cpu.x - .25, .2);
     sparks.update(dt);
-    camera.position.set(this.body.x * .55, 1.52 + this.body.y * .4, 2.95);
-    camera.lookAt(this.body.x * .3, .8, -.9);
+    // the camera follows your footwork gently
+    this.camX = lerp(this.camX ?? 0, this.body.x * .55, Math.min(1, dt * 3));
+    this.camY = lerp(this.camY ?? 0, this.body.y * .4, Math.min(1, dt * 3));
+    camera.position.set(this.camX, 1.52 + this.camY, 2.95);
+    camera.lookAt(this.camX * .55, .8, -.9);
   },
   physics(dt) {
     const b = this.ball, steps = 6, h = dt / steps;

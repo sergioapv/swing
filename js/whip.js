@@ -1,5 +1,5 @@
 // Whip: 3D desert shooting gallery. Aim with the circle, flick to crack. 60 seconds.
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, hudBox, results, toScreen, pop, Particles, canvasTex, store, clamp, lerp, rand, pick } from './core.js?v=9';
+import { THREE, view, ctx, inp, sfx, buzz, go, games, text, hudBox, results, toScreen, pop, Particles, canvasTex, store, clamp, lerp, rand, pick } from './core.js?v=10';
 
 const scene = new THREE.Scene();
 scene.background = canvasTex(4, 256, (c, w, h) => {
@@ -200,7 +200,7 @@ export const Whip = {
     _dir.subVectors(aim, HAND).normalize();
     // handle points along the aim, tilted up a little
     // the handle is the phone: same orientation (its top edge is the whip's direction)
-    const hd = new THREE.Vector3(0, 0, -1).applyQuaternion(inp.q);
+    const hd = new THREE.Vector3(0, 0, -1).applyQuaternion(inp.qs);
     handle.position.copy(HAND); handle.quaternion.setFromUnitVectors(UP, hd);
     const tipH = HAND.clone().addScaledVector(hd, .34);
     rope[0].p.copy(tipH); rope[0].o.copy(tipH);

@@ -1,7 +1,7 @@
 // Fishing: the phone is the rod. Lift back + flick forward to cast; jerk up when the bobber goes under;
 // circle your thumb on the phone's stick to reel. Keep the line tension in the green.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=9';
+  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=10';
 
 const FISH = [
   { name: 'Perch', min: .2, max: .9, col: 0x8a9a3a, pull: .7, stam: 5 },
@@ -91,14 +91,14 @@ export const Fishing = {
     if (this.state === 'over') { if (k === 'a') this.enter(); else go(games.menu); return; }
     if (k === 'b') go(games.menu);
   },
-  tip(out) { return out.copy(HAND).addScaledVector(_f.set(0, 0, -1).applyQuaternion(inp.q), ROD_L); },
+  tip(out) { return out.copy(HAND).addScaledVector(_f.set(0, 0, -1).applyQuaternion(inp.qs), ROD_L); },
   waterY(x, z, t) { return Math.sin(x * .3 + t * 1.3) * .06 + Math.sin(z * .25 + t * .9) * .05; },
   update(dt, t) {
     this.msgT -= dt;
     // waves
     for (let i = 0; i < wPos.count; i++) { const x = wBase[i * 3], z = wBase[i * 3 + 2] - 80; wPos.setY(i, this.waterY(x, z, t)); }
     wPos.needsUpdate = true; waterGeo.computeVertexNormals();
-    rod.position.copy(HAND); rod.quaternion.copy(inp.q);
+    rod.position.copy(HAND); rod.quaternion.copy(inp.qs);
     this.tip(_tip);
     const reelDelta = inp.reel - (this.reelLast ?? inp.reel); this.reelLast = inp.reel;
     const pitch = inp.apitch;
@@ -110,7 +110,7 @@ export const Fishing = {
         if (pitch > 50) this.backT = .9;
         this.backT -= dt;
         if (this.backT > 0 && inp.speed > 320 && pitch < 35) {
-          const f = _f.set(0, 0, -1).applyQuaternion(inp.q);
+          const f = _f.set(0, 0, -1).applyQuaternion(inp.qs);
           const power = clamp((inp.speed - 300) / 700, .15, 1);
           this.lv.set(f.x * 6, 4 + power * 3, -(7 + power * 13));
           this.lure.copy(_tip); this.state = 'cast'; this.backT = 0;
@@ -159,7 +159,7 @@ export const Fishing = {
         const surging = this.surge > 0;
         const reeling = Math.max(0, reelDelta) / Math.max(dt, .001);           // rad/s of thumb circling
         // pointing the rod against the fish's run eases tension
-        const against = clamp(-this.surgeDir * inp.ayaw / 30, -1, 1);
+        const against = clamp(-this.surgeDir * inp.sayaw / 30, -1, 1);
         const pull = (surging ? 1 : .35) * F.sp.pull * (.6 + F.kg / 8);
         const target = clamp(pull * (surging ? .75 : .45) + Math.min(.45, reeling * .035) - against * (surging ? .25 : .05), 0, 1.3);
         this.tension = lerp(this.tension, target, Math.min(1, dt * 4));

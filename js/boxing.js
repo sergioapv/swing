@@ -1,7 +1,7 @@
 // Boxing: the phone is your fist. Jab (straight), hook (sideways arc) or uppercut (upward arc) — the phone tells
 // them apart from its own sensors. Read the opponent's guard; lean (tilt) to dodge or hold A to block.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=9';
+  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=10';
 
 // ---------- scene ----------
 const scene = new THREE.Scene();
@@ -116,13 +116,14 @@ export const Boxing = {
   update(dt, t) {
     this.msgT -= dt; this.flash = Math.max(0, this.flash - dt * 2.5); this.shake = Math.max(0, this.shake - dt * 2.5);
     // lean by tilting the phone
-    const tiltLean = clamp(inp.sroll / 30, -1, 1);
-    this.lean = lerp(this.lean, Math.abs(tiltLean) > .4 ? Math.sign(tiltLean) : 0, Math.min(1, dt * 10));
+    // lean follows the tilt smoothly (a small dead zone so you stand still when holding level)
+    const r = inp.ssroll, dz = 6, tiltLean = clamp(Math.sign(r) * Math.max(0, Math.abs(r) - dz) / 24, -1, 1);
+    this.lean = lerp(this.lean, tiltLean, Math.min(1, dt * 9));
     camera.position.copy(CAM).add(new THREE.Vector3(this.lean * .35, -Math.abs(this.lean) * .08, 0));
     if (this.shake) camera.position.add(new THREE.Vector3(rand(-1, 1), rand(-1, 1), 0).multiplyScalar(this.shake * .05));
     camera.lookAt(this.lean * .15, 1.45, -2); camera.rotation.z -= this.lean * .12;
     // your gloves: off hand guards, punching hand follows the phone a little + punch animation
-    _f.set(0, 0, -1).applyQuaternion(inp.q);
+    _f.set(0, 0, -1).applyQuaternion(inp.qs);
     const base = camera.position.clone().add(new THREE.Vector3(.22, -.32, -.5)).addScaledVector(new THREE.Vector3(_f.x, _f.y, 0), .12);
     let ext = 0, up = 0, side = 0;
     if (this.punch) {

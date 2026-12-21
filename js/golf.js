@@ -1,7 +1,7 @@
 // Golf: the phone is the club. Address the ball (phone pointing at the floor, hold still), then swing across your
 // body from right to left while facing the TV. Clubhead speed = distance, path = direction, face twist = curve.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=9';
+  store, clamp, lerp, rand, pick, D2R, tone, noise } from './core.js?v=10';
 
 const CLUBS = [
   { name: 'Driver', loft: 13, k: 4.3, max: 66 },
@@ -172,10 +172,10 @@ export const Golf = {
       // address: pointing down and still → capture the pose
       const down = _w.set(0, 0, -1).applyQuaternion(inp.qRaw).y < -.7;
       if (down && inp.speed < 45) this.still += dt; else if (!this.ready) this.still = 0;
-      if (!this.ready && this.still > .45) { refInv.copy(inp.qRaw).invert(); this.ready = true; this.hist = []; tone(990, .08, { type: 'square', vol: .06 }); }
-      if (this.ready && down && inp.speed < 30 && this.still > 1.4) { refInv.copy(inp.qRaw).invert(); this.still = .5; }   // re-address if you settle again
+      if (!this.ready && this.still > .45) { refInv.copy(inp.qsRaw).invert(); this.ready = true; this.hist = []; tone(990, .08, { type: 'square', vol: .06 }); }
+      if (this.ready && down && inp.speed < 30 && this.still > 1.4) { refInv.copy(inp.qsRaw).invert(); this.still = .5; }   // re-address if you settle again
       if (this.ready) {
-        const ch = this.clubAt(inp.qRaw, new THREE.Vector3());
+        const ch = this.clubAt(inp.qsRaw, new THREE.Vector3());
         const now = performance.now() / 1000;
         this.hist.push({ t: now, p: ch.clone() }); while (this.hist.length > 2 && now - this.hist[1].t > .05) this.hist.shift();
         const prev = this.hist.length > 1 ? this.hist[this.hist.length - 2].p : ch;

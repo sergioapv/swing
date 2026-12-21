@@ -58,7 +58,9 @@ export function go(g, ...args) {
   sfx.blip();
 }
 function startFromIntro() {
-  intro = null; recenter();
+  // poses that point at the screen also recentre up/down; held-differently poses (club, paddle) only recentre heading
+  const pointing = !['club', 'paddle'].includes(cur.howto.pose);
+  intro = null; recenter(pointing);
   if (cur.begin) cur.begin();
   sendPhone({ t: 'hint', text: cur.howto.phone });
 }
@@ -240,8 +242,12 @@ export const sfx = {
 //   inp.q    : same, with the heading recentred so "pointing at the TV" is straight ahead
 //   inp.ayaw / inp.apitch / inp.sroll : degrees derived from inp.q (where the top edge points, and twist)
 //   inp.x / inp.y : on-screen pointer, lightly filtered so it holds still when your hand does
+// Smoothed versions (adaptive: strong smoothing when your hand is still, almost none when you swing fast):
+//   inp.qs / inp.qsRaw / inp.sayaw / inp.sapitch / inp.ssroll — used by every game except the swords
+//   inp.qAim — inp.qs with the recentred up/down too, so "where you pointed when you recentred" = screen centre
 export const inp = { mode: null, conn: null, needCal: true,
   q: new THREE.Quaternion(), qRaw: new THREE.Quaternion(), qCal: new THREE.Quaternion(),
+  qs: new THREE.Quaternion(), qsRaw: new THREE.Quaternion(), qAim: new THREE.Quaternion(), sayaw: 0, sapitch: 0, ssroll: 0, pitch0: 0, angSpeed: 0,
   ayaw: 0, apitch: 0, sroll: 0, jx: 0, jy: 0, rx: 0, ry: 0, x: view.W / 2, y: view.H / 2, speed: 0, a: 0, b: 0,
   mx: view.W / 2, my: view.H / 2, lastMx: view.W / 2, lastMy: view.H / 2, last: 0, latency: 0, onRecenter: null };
 export const PXDEG = () => (view.W / 2) / 26; // screen px per degree of pointing
@@ -260,8 +266,19 @@ const Q_DEV = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0)
 const _fw = new THREE.Vector3(), _rt = new THREE.Vector3(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
 function toThree(arr, out) { return out.set(arr[0], arr[1], arr[2], arr[3]).premultiply(Q_W2T).multiply(Q_DEV); }
 export function headingOf(q) { _fw.set(0, 0, -1).applyQuaternion(q); return Math.atan2(_fw.x, -_fw.z); }
-function recenter() {
+// Recentre: wherever the phone points now becomes straight ahead (left/right) and, for pointing poses,
+// also the middle of the screen (up/down). Pointing far up/down (club, paddle) never moves the pointer centre.
+function recenter(withPitch = true) {
+  if (inp.mode === 'mouse' || inp.mode === 'bot') {           // a mouse points at the screen directly: nothing to recentre
+    inp.qCal.identity(); inp.pitch0 = 0; inp.qsRaw.copy(inp.qRaw);
+    if (inp.onRecenter) inp.onRecenter();
+    return;
+  }
   inp.qCal.setFromAxisAngle(new THREE.Vector3(0, 1, 0), headingOf(inp.qRaw));
+  _fw.set(0, 0, -1).applyQuaternion(inp.qRaw);
+  const p = Math.asin(clamp(_fw.y, -1, 1)) / D2R;
+  if (withPitch && !inp.onRecenter && Math.abs(p) < 50) inp.pitch0 = p;
+  inp.qsRaw.copy(inp.qRaw);
   if (inp.onRecenter) inp.onRecenter();
 }
 export function setRecenterHook(f) { inp.onRecenter = f; }
@@ -321,7 +338,7 @@ function onMsg(raw) {
     if (m.j) { inp.jx = m.j[0]; inp.jy = m.j[1]; }
     setBtn('a', m.b & 1); setBtn('b', (m.b >> 1) & 1);
   } else if (m.t === 'btn') setBtn(m.k, m.d);
-  else if (m.t === 'recenter') { recenter(); toast('Recentered'); }
+  else if (m.t === 'recenter') { recenter(true); toast(inp.onRecenter ? 'Recentered' : 'Recentered: pointing here is now the middle of the screen'); }
   // instant events detected on the phone from its raw sensors (no smoothing delay)
   else if (m.t === 'hit') { if (cur && !intro && !lobbyShown && cur.onHit) cur.onHit(m.v || 600); }
   else if (m.t === 'punch') { if (cur && !intro && !lobbyShown && cur.onPunch) cur.onPunch(m); }
@@ -337,7 +354,8 @@ class OneEuro {
     return this.x;
   }
 }
-const fx_ = new OneEuro(), fy_ = new OneEuro();
+const fx_ = new OneEuro(1, .005), fy_ = new OneEuro(1, .005);
+const _qPrev = new THREE.Quaternion(), _px = new THREE.Quaternion();
 const _eu = new THREE.Euler(0, 0, 0, 'YXZ');
 // mouse/keyboard fallback
 addEventListener('pointermove', e => { inp.mx = e.clientX; inp.my = e.clientY; });
@@ -387,8 +405,28 @@ function updateInput(dt) {
     _eu.set(inp.apitch * D2R, -inp.ayaw * D2R, -inp.sroll * D2R, 'YXZ');
     inp.q.setFromEuler(_eu); inp.qRaw.copy(inp.q);
   }
-  inp.rx = W / 2 + inp.ayaw * k; inp.ry = H / 2 - inp.apitch * k;
+  // ---- adaptive smoothing of the orientation ----
   const d = Math.max(dt, 1 / 240);
+  const ang = _qPrev.angleTo(inp.qRaw) / D2R / d;              // how fast the phone is turning (deg/s)
+  _qPrev.copy(inp.qRaw);
+  inp.angSpeed = lerp(inp.angSpeed, ang, .5);
+  if (inp.mode === 'mouse') inp.qsRaw.copy(inp.qRaw);
+  else {
+    const fc = 2.2 + inp.angSpeed * .02;                          // Hz: 2 when still, ~12 at 500 deg/s, ~22 at 1000
+    const a = 1 / (1 + 1 / (2 * Math.PI * fc * d));
+    inp.qsRaw.slerp(inp.qRaw, a);
+  }
+  inp.qs.copy(inp.qCal).multiply(inp.qsRaw);
+  _fw.set(0, 0, -1).applyQuaternion(inp.qs); _rt.set(1, 0, 0).applyQuaternion(inp.qs);
+  inp.sayaw = Math.atan2(_fw.x, -_fw.z) / D2R;
+  inp.sapitch = Math.asin(clamp(_fw.y, -1, 1)) / D2R;
+  inp.ssroll = Math.asin(clamp(-_rt.y, -1, 1)) / D2R;
+  _px.setFromAxisAngle(_rt.set(1, 0, 0), -inp.pitch0 * D2R);
+  inp.qAim.copy(_px).multiply(inp.qs);
+  // ---- on-screen pointer: recentred in both directions ----
+  const pp = inp.mode === 'mouse' ? inp.apitch : inp.sapitch - inp.pitch0;
+  const py = inp.mode === 'mouse' ? inp.ayaw : inp.sayaw;
+  inp.rx = W / 2 + py * k; inp.ry = H / 2 - pp * k;
   inp.x = clamp(inp.mode === 'mouse' ? inp.rx : fx_.f(inp.rx, d), 10, W - 10);
   inp.y = clamp(inp.mode === 'mouse' ? inp.ry : fy_.f(inp.ry, d), 10, H - 10);
 }

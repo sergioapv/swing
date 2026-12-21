@@ -1,8 +1,8 @@
 // Air Drums: the phone is a drumstick. Point it at a drum and strike down; A is the kick pedal.
 // Strikes are detected on the phone itself (instant). Rhythm mode: rings shrink onto the drum to hit, on the beat.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, AC, master, audio, getNoise } from './core.js?v=9';
-import { SynthSong } from './music.js?v=9';
+  store, clamp, lerp, rand, pick, D2R, AC, master, audio, getNoise } from './core.js?v=10';
+import { SynthSong } from './music.js?v=10';
 
 const GROOVE = { id: 'groove', name: 'Backbeat', bpm: 96, level: 1, root: 57, color: '#ff7a3a', seed: 5, speed: 8, prog: [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]] };
 
@@ -163,13 +163,15 @@ export const Drums = {
   onKey(k) { if (k === 'k' && this.state === 'play') this.strike('kick', 1); },
   // which drum the stick points at
   aimedDrum() {
-    const f = _f.set(0, 0, -1).applyQuaternion(inp.q), h = this.hand;
+    const f = _f.set(0, 0, -1).applyQuaternion(inp.qs), h = this.hand || HAND0;
     let best = null, ba = 1e9;
     for (const d of DRUMS) {
-      const a = f.angleTo(_d.subVectors(d.pos, h).normalize());
+      // the drum you're already on gets a 6° bonus, so pointing between two drums doesn't flicker
+      const a = f.angleTo(_d.subVectors(d.pos, h).normalize()) - (d === this.lastAim ? 6 * D2R : 0);
       if (a < ba) { ba = a; best = d; }
     }
-    return ba < 34 * D2R ? best : null;
+    this.lastAim = ba < 34 * D2R ? best : null;
+    return this.lastAim;
   },
   onHit(v) {
     if (this.state !== 'play') return;
@@ -199,9 +201,9 @@ export const Drums = {
   },
   update(dt, t) {
     // stick: same feel as the saber, hand drifts towards where you point
-    const f = _f.set(0, 0, -1).applyQuaternion(inp.q);
+    const f = _f.set(0, 0, -1).applyQuaternion(inp.qs);
     this.hand = V(HAND0.x + clamp(f.x, -1, 1) * .22, HAND0.y + clamp(f.y, -.8, .8) * .14, HAND0.z);
-    stick.position.copy(this.hand); stick.quaternion.copy(inp.q);
+    stick.position.copy(this.hand); stick.quaternion.copy(inp.qs);
     const aimed = this.state === 'play' || this.state === 'select' ? this.aimedDrum() : null;
     for (const d of DRUMS) {
       d.wob = Math.max(0, d.wob - dt * 5);
