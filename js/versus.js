@@ -2,8 +2,8 @@
 // Your saber copies your phone 1:1 (like Beat Slash). Swing through the other player's body to score;
 // blades that meet clash and bounce. 5 hits wins a round, best of 3 rounds.
 import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, pop, Particles, canvasTex,
-  store, clamp, lerp, rand, D2R, AC, master, audio, renderer, tone, noise, PCOLORS, roomCode, tvHost, tvJoin, tvSend, tvLeave, setTvHandler, tvInfo, pointer, sfx as _sfx } from './core.js?v=18';
-import { makeSaber, segSeg, Hum } from './saber.js?v=18';
+  store, clamp, lerp, rand, D2R, AC, master, audio, renderer, tone, noise, PCOLORS, roomCode, tvHost, tvJoin, tvSend, tvLeave, setTvHandler, tvInfo, pointer, sfx as _sfx } from './core.js?v=19';
+import { makeSaber, segSeg, Hum } from './saber.js?v=19';
 
 const D = .85;                         // each player stands this far from the middle
 const BL = 1.22;                       // blade length

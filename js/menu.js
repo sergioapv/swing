@@ -1,5 +1,5 @@
 // Main menu: animated 3D backdrop with game cards on the HUD layer.
-import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=18';
+import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=19';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0e1640);
@@ -27,6 +27,8 @@ const GAMES = [
   { id: 'wizard', name: 'Wizard Duel', sub: 'Solo or 1 v 1', c: '#5a3ad0', c2: '#371f96', how: 'The phone is your wand. Hold A and draw a shape in the air to cast its spell.' },
   { id: 'plane', name: 'Sky Pilot', sub: 'Fly & land', c: '#2f8fe0', c2: '#1c5c9c', how: 'Hold the phone sideways like a yoke. Turn to bank, tilt to climb or dive, then land.' },
   { id: 'conductor', name: 'Conductor', sub: 'Lead an orchestra', c: '#a8323a', c2: '#701c24', how: 'The phone is your baton. The orchestra follows your beat, faster or slower.' },
+  { id: 'football', name: 'Football', sub: '5-a-side · 1 or 2', c: '#1f9a4a', c2: '#126a30', how: 'Stick to run, A to pass or tackle, flick the phone to shoot.' },
+  { id: 'keeper', name: 'Goalkeeper', sub: 'Saves & penalties', c: '#8aa81a', c2: '#5c720e', how: 'Your gloves go where you point. With 2 phones: penalty shootout.' },
   { id: 'archery', name: 'Archery', sub: '3 ends + Rapid Fire', c: '#d8a020', c2: '#9a6a10', how: 'Point at the TV to aim. Hold A to draw, let go to shoot.' },
   { id: 'golf', name: 'Golf', sub: '3 holes', c: '#2f9a4a', c2: '#1d6a30', how: 'Phone pointing at the floor like a club. Swing right to left.' },
   { id: 'pong', name: 'Ping Pong', sub: 'First to 11', c: '#3a6ad8', c2: '#24449a', how: 'Hold it like a paddle, screen facing the TV. Swing your forearm.' },
@@ -36,7 +38,7 @@ const GAMES = [
   { id: 'whip', name: 'Whip', sub: 'Desert gallery', c: '#c88a2a', c2: '#8a5a14', how: 'Aim with the circle, then flick your wrist to crack the whip.' }
 ];
 const BEST = {
-  wizard: () => store.get('wizard'), plane: () => store.get('plane'), conductor: () => store.get('conductor'), versus: () => 0, online: () => 0, slash: () => Math.max(store.get('slash-drive'), store.get('slash-rain'), store.get('slash-clock')), duel: () => store.get('duel'), archery: () => store.get('archery'),
+  football: () => store.get('football'), keeper: () => store.get('keeper'), wizard: () => store.get('wizard'), plane: () => store.get('plane'), conductor: () => store.get('conductor'), versus: () => 0, online: () => 0, slash: () => Math.max(store.get('slash-drive'), store.get('slash-rain'), store.get('slash-clock')), duel: () => store.get('duel'), archery: () => store.get('archery'),
   golf: () => store.get('golf') ? store.get('golf') + ' strokes' : 0, pong: () => store.get('pong'), fishing: () => store.get('fishing') ? store.get('fishing') + ' kg' : 0,
   drums: () => store.get('drums'), boxing: () => store.get('boxing'), whip: () => store.get('whip')
 };
@@ -76,6 +78,10 @@ function drawIcon(id, x, y, s, t) {
     ctx.rotate(.5 + Math.sin(t * 2) * .12); ctx.lineCap = 'round'; ctx.strokeStyle = '#3a2412'; ctx.lineWidth = s * .1; ctx.beginPath(); ctx.moveTo(0, s * .6); ctx.lineTo(0, -s * .4); ctx.stroke();
     ctx.strokeStyle = '#f4efe6'; ctx.beginPath(); ctx.moveTo(0, -s * .3); ctx.lineTo(0, -s * .42); ctx.stroke();
     for (let i = 0; i < 8; i++) { const a = i * .785 + t, r = s * (.14 + .1 * Math.sin(t * 5 + i * 2)); ctx.fillStyle = i % 2 ? '#ffd84a' : '#9fe8ff'; ctx.beginPath(); ctx.arc(Math.cos(a) * r, -s * .58 + Math.sin(a) * r, s * .045, 0, 7); ctx.fill(); }
+  } else if (id === 'football' || id === 'keeper') {
+    const bx = id === 'football' ? 0 : s * .05, by = id === 'football' ? -s * .15 + Math.abs(Math.sin(t * 3)) * -s * .2 : -s * .42, r = s * (id === 'football' ? .48 : .28);
+    if (id === 'keeper') { ctx.fillStyle = '#eaff6a'; for (const q of [-1, 1]) { ctx.save(); ctx.translate(q * s * .34, s * .25); ctx.rotate(q * -.22 + Math.sin(t * 3) * .05); rrect(-s * .22, -s * .1, s * .44, s * .45, s * .12); ctx.fill(); for (let i = 0; i < 4; i++) { rrect(-s * .21 + i * s * .11, -s * .42 + (i % 3 ? 0 : s * .06), s * .09, s * .42, s * .045); ctx.fill(); } ctx.fillStyle = '#20243a'; ctx.fillRect(-s * .2, s * .33, s * .4, s * .12); ctx.fillStyle = '#eaff6a'; ctx.restore(); } }
+    ctx.save(); ctx.translate(bx, by); ctx.rotate(t * 1.5); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.save(); ctx.clip(); ctx.fillStyle = '#1a2440'; const pent = (x, y, q) => { ctx.beginPath(); for (let i = 0; i < 5; i++) { const a = i * 1.2566 - 1.57; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } ctx.fill(); }; pent(0, 0, r * .36); for (let i = 0; i < 5; i++) { const a = i * 1.2566 - 1.57; pent(Math.cos(a) * r * .98, Math.sin(a) * r * .98, r * .34); } ctx.restore(); ctx.restore();
   } else if (id === 'plane') {
     ctx.rotate(-.35 + Math.sin(t * 1.6) * .12); ctx.fillStyle = '#fff';
     ctx.beginPath(); ctx.ellipse(0, -s * .1, s * .75, s * .13, 0, 0, 7); ctx.fill();
@@ -141,8 +147,8 @@ export const Menu = {
   id: 'menu', scene, camera,
   enter() { this.hover = -1; this.t = 0; },
   rects() {
-    const { W, H } = view, cols = 7, n = GAMES.length;
-    const cw = Math.min(W * .92 / (cols + (cols - 1) * .1), H * .3), ch = cw * 1.12, gap = cw * .1;
+    const { W, H } = view, cols = 8, n = GAMES.length;
+    const cw = Math.min(W * .94 / (cols + (cols - 1) * .1), H * .3), ch = cw * 1.12, gap = cw * .1;
     return GAMES.map((g, i) => {
       const row = i < cols ? 0 : 1, inRow = row ? n - cols : cols, col = row ? i - cols : i;
       const x0 = (W - (cw * inRow + gap * (inRow - 1))) / 2;

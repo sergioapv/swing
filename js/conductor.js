@@ -1,10 +1,9 @@
 // Conductor: the phone is the baton. Every downward beat you give is one beat of the music: beat faster and the orchestra
 // speeds up, beat bigger and it plays louder, stop and it holds. Point at a section and press A to cue it in.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, canvasTex, store, clamp, lerp, rand,
-  noise, AC, master, audio, getNoise, fx } from './core.js?v=18';
-import { glow, reflections, motes, beam, crowd as makeCrowd, Rings } from './look.js?v=18';
+  noise, AC, master, audio, getNoise, fx } from './core.js?v=19';
+import { glow, reflections, motes, beam, crowd as makeCrowd, Rings, bake } from './look.js?v=19';
 
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // ---------- the music (all public domain), in beats ----------
@@ -89,13 +88,6 @@ scene.add(new THREE.HemisphereLight(0xffd8b0, 0x3a1c10, .75)); const spot = new 
 motes(scene, 120, [-5, 5, .4, 5, -9, 1], { size: .014, opacity: .5, color: 0xffe0b0 });
 const SECT = { violin: { name: 'Violins', yaw: -38, col: '#ffb03a' }, wind: { name: 'Woodwinds', yaw: -11, col: '#7ec8ff' }, brass: { name: 'Brass', yaw: 14, col: '#ffe27a' }, cello: { name: 'Cellos', yaw: 38, col: '#ff8a6a' }, timp: { name: 'Timpani', yaw: 2, col: '#c8a8ff' } };
 const folk = [];
-// merge every mesh under `root` (except inside `keep`) into one or two meshes with the colours baked in: far fewer draws
-const matte = new THREE.MeshLambertMaterial({ vertexColors: true }), gloss = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .28, metalness: .45, side: THREE.DoubleSide });
-function bake(root, keep = []) {
-  root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(), B = new Map(), gone = [];
-  (function walk(o) { if (keep.includes(o)) return; if (o.isMesh) { const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(inv.clone().multiply(o.matrixWorld)); g.deleteAttribute('uv'); const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) o.material.color.toArray(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); const m = o.material.isMeshStandardMaterial ? gloss : matte; B.has(m) || B.set(m, []); B.get(m).push(g); gone.push(o); } o.children.slice().forEach(walk); })(root);
-  gone.forEach(o => o.parent.remove(o)); for (const [m, gs] of B) root.add(new THREE.Mesh(mergeGeometries(gs), m));
-}
 {
   const suit = new THREE.MeshLambertMaterial({ color: 0x16161c }), shirt = new THREE.MeshLambertMaterial({ color: 0xf0ece4 }), gown = new THREE.MeshLambertMaterial({ color: 0x24182c }), wood = new THREE.MeshStandardMaterial({ color: 0x9a4a1a, roughness: .28 }), brass = new THREE.MeshStandardMaterial({ color: 0xf0b838, metalness: 1, roughness: .2 }), black = new THREE.MeshStandardMaterial({ color: 0x18181c, roughness: .3 }), copper = new THREE.MeshStandardMaterial({ color: 0xb8683a, metalness: .9, roughness: .3 }), bowM = new THREE.MeshLambertMaterial({ color: 0xe8d8b8 });
   const G = { body: new THREE.CylinderGeometry(.13, .19, .52, 10), hip: new THREE.CylinderGeometry(.2, .22, .22, 10), leg: new THREE.BoxGeometry(.32, .12, .42), head: new THREE.SphereGeometry(.115, 14, 11), hair: new THREE.SphereGeometry(.124, 14, 9, 0, 6.3, 0, 1.75), arm: new THREE.CapsuleGeometry(.042, .28, 3, 6), sh: new THREE.BoxGeometry(.09, .2, .02) };

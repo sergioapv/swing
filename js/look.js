@@ -1,10 +1,11 @@
 // Shared look: sky with clouds, reflections, glow + grading, crowds, grass, light beams, faces.
-import { THREE, view, renderer, quality, rand } from './core.js?v=18';
+import { THREE, view, renderer, quality, rand } from './core.js?v=19';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const C = c => new THREE.Color(c);
 
@@ -182,4 +183,12 @@ export function rippleNormals() {
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const dx = H[y * n + (x + 1) % n] - H[y * n + x], dy = H[((y + 1) % n) * n + x] - H[y * n + x], v = new THREE.Vector3(-dx * 5, -dy * 5, 1).normalize(), i = (y * n + x) * 4; d[i] = v.x * 127 + 128; d[i + 1] = v.y * 127 + 128; d[i + 2] = v.z * 127 + 128; d[i + 3] = 255; }
   _wn = new THREE.DataTexture(d, n, n); _wn.wrapS = _wn.wrapT = THREE.RepeatWrapping; _wn.magFilter = THREE.LinearFilter; _wn.minFilter = THREE.LinearMipmapLinearFilter; _wn.generateMipmaps = true; _wn.anisotropy = 8; _wn.needsUpdate = true;
   return _wn;
+}
+
+// merge every mesh under `root` (except inside `keep`) into one or two meshes with the colours baked in: far fewer draws
+const matte = new THREE.MeshLambertMaterial({ vertexColors: true }), gloss = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .28, metalness: .45, side: THREE.DoubleSide });
+export function bake(root, keep = []) {
+  root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(), B = new Map(), gone = [];
+  (function walk(o) { if (keep.includes(o)) return; if (o.isMesh) { const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(inv.clone().multiply(o.matrixWorld)); g.deleteAttribute('uv'); const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) o.material.color.toArray(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); const m = o.material.isMeshStandardMaterial ? gloss : matte; B.has(m) || B.set(m, []); B.get(m).push(g); gone.push(o); } o.children.slice().forEach(walk); })(root);
+  gone.forEach(o => o.parent.remove(o)); for (const [m, gs] of B) root.add(new THREE.Mesh(mergeGeometries(gs), m));
 }

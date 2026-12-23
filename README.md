@@ -1,12 +1,14 @@
 # Swing! — Wii-style 3D motion games, phone as the controller
 
-Fourteen 3D games on the TV (Three.js), for 1 to 4 phones. In each one the phone *is* the object (saber, bow sight, club, paddle, rod, drumstick, fist), copied 1:1 from its orientation. Every game opens with a **how to hold your phone** screen: a side-view diagram, how to play, and the same hint on the phone. Pressing A calibrates to the pose you're holding.
+Sixteen 3D games on the TV (Three.js), for 1 to 4 phones. In each one the phone *is* the object (saber, bow sight, club, paddle, rod, drumstick, fist), copied 1:1 from its orientation. Every game opens with a **how to hold your phone** screen: a side-view diagram, how to play, and the same hint on the phone. Pressing A calibrates to the pose you're holding.
 
 | Game | Hold the phone like… | Play |
 |---|---|---|
 | **Beat Slash** | a sword handle, screen up, top edge at the TV | Slash blocks to the music in their arrow's direction; dodge bombs. 3 synth tracks + your own audio file. **Co-op** with a second phone: player 1 cuts red, player 2 blue |
 | **Saber Versus** | a sword handle | **2 players, split screen.** Swing through the other fighter to score; blades that meet clash. 5 hits a round, best of 3 |
 | **Online Versus** | a sword handle | Saber Versus against a friend on **another TV, anywhere**. One TV picks Host and shows a code (or a `#vs=CODE` link); the other picks Join. Each TV streams its fighter's pose and judges its own blade; the host keeps the score |
+| **Football** | a remote, thumb on the stick | 5-a-side with boards. Stick = run, A = pass / tackle, flick = shoot (harder flick = harder shot, stick up/down picks the corner). Three rivals, or **1 v 1** with a second phone |
+| **Goalkeeper** | a remote | Gloves go where you point; A as the ball arrives = catch. Endless waves, five goals and you're out. With a second phone: **penalty shootout** |
 | **Wizard Duel** | a wand | Hold A, draw a shape, let go: caret = Fire, V = Ice, Z = Lightning, circle = Shield, line up = Heal. Fire > Ice > Lightning > Fire. Five wizards solo, or **1 v 1** with a second phone |
 | **Sky Pilot** | sideways in both hands, like a yoke | Turn = bank, lean the top away = dive, towards you = climb. Three flights: First Landing, Island Tour, Storm Landing |
 | **Conductor** | a baton | Each downward beat is one beat of music; the orchestra follows your tempo, size = loudness, point + A to cue a section. Ode to Joy, Mountain King, Can-Can (all public domain) |
@@ -95,3 +97,4 @@ Both the phone and the TV lobby show a status line (`Direct: … · Relay: …`)
 - `js/plane.js`: the yoke is read from gravity only (tilt of the screen + turn around it), so it can't drift and works whichever way round the phone is held. The TV sends `pad: 'yoke'` with the hint and the phone shows big Power / Slow buttons.
 - `js/wizard.js`: `recognize()` resamples a stroke to 40 points and compares it with templates.
 - `js/conductor.js`: a beat is the bottom of a downward stroke; tempo and phase follow it, and the music holds when beats stop.
+- `js/soccer.js`: stadium, goal with a live net, ball, footballers and flick detection shared by `js/football.js` and `js/keeper.js`.

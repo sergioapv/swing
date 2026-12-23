@@ -1,8 +1,8 @@
 // Wizard Duel: the phone is a wand. Hold A and draw a shape in the air, let go and the spell flies.
 // Solo: a ladder of five wizards. With a second phone: 1 v 1, seen from the side.
 import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex, store, clamp, lerp, rand, pick,
-  tone, noise, fx, audio, PCOLORS } from './core.js?v=18';
-import { glow, reflections, sky, motes, dot, Rings, face } from './look.js?v=18';
+  tone, noise, fx, audio, PCOLORS } from './core.js?v=19';
+import { glow, reflections, sky, motes, dot, Rings, face } from './look.js?v=19';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const SPELLS = {
