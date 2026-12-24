@@ -1,6 +1,6 @@
 // Shared by Football and Goalkeeper: stadium, goal with a live net, ball, animated players, crowd noise, flick detection.
-import { THREE, players, AC, master, getNoise, canvasTex, clamp, lerp, rand, tone, noise, D2R, store } from './core.js?v=19';
-import { sky, reflections, crowd as makeCrowd, face, bake } from './look.js?v=19';
+import { THREE, players, AC, master, getNoise, canvasTex, clamp, lerp, rand, tone, noise, D2R, store } from './core.js?v=20';
+import { sky, reflections, crowd as makeCrowd, face, bake } from './look.js?v=20';
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const G = 9.8, BR = .16;                              // gravity, ball radius (a little big, to read well on a TV)
 

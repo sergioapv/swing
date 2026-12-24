@@ -1,5 +1,5 @@
 // Main menu: animated 3D backdrop with game cards on the HUD layer.
-import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=19';
+import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC, open, openingGame } from './core.js?v=20';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0e1640);
@@ -166,7 +166,7 @@ export const Menu = {
     if (h !== this.hover && h >= 0) sfx.blip();
     this.hover = h;
   },
-  press(k) { if (k === 'a' && this.hover >= 0) go(games[GAMES[this.hover].id]); },
+  press(k) { if (k === 'a' && this.hover >= 0) open(GAMES[this.hover].id); },
   draw2d(t) {
     const { W, H } = view;
     text('Swing!', W / 2, H * .11, H * .12, '#ffd84a', 'center', 800, 14);
@@ -188,5 +188,7 @@ export const Menu = {
     else text(inp.mode === 'mouse' ? 'Mouse mode: move to aim, click = A, right-click = B, move fast = swing' : 'B goes back · tap Recenter on your phone if the cursor drifts', W / 2, H * .935, H * .03, '#8fb0d6', 'center', 600, 5);
     if (!AC || AC.state !== 'running') text('Click this screen once to turn on sound', W / 2, H * .975, H * .024, '#ffd84a', 'center', 600, 5);
     pointer('#ffd84a');
+    const op = openingGame(), og = op && GAMES.find(g => g.id === op);
+    if (og) { ctx.fillStyle = 'rgba(8,10,30,.78)'; ctx.fillRect(0, 0, W, H); text(og.name, W / 2, H * .45, H * .1, '#fff', 'center', 800, 12); text('Loading…', W / 2, H * .57, H * .045, '#ffd84a', 'center', 700, 7); }
   }
 };

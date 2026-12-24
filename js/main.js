@@ -1,32 +1,31 @@
-// Entry point: registers the games and starts the loop.
-import { players, games, start, setOnConnect, current, go, inp, inIntro } from './core.js?v=19';
-import { Menu } from './menu.js?v=19';
-import { Slash } from './slash.js?v=19';
-import { Whip } from './whip.js?v=19';
-import { Pong } from './pingpong.js?v=19';
-import { Duel } from './duel.js?v=19';
-import { Archery } from './archery.js?v=19';
-import { Golf } from './golf.js?v=19';
-import { Fishing } from './fishing.js?v=19';
-import { Drums } from './drums.js?v=19';
-import { Boxing } from './boxing.js?v=19';
-import { Football } from './football.js?v=19';
-import { Keeper } from './keeper.js?v=19';
-import { Wizard } from './wizard.js?v=19';
-import { Plane } from './plane.js?v=19';
-import { Conductor } from './conductor.js?v=19';
-import { Versus, Online } from './versus.js?v=19';
+// Entry point: starts with just the menu; each game is its own file, fetched and built the first time it's opened.
+import './compat.js?v=20';
+import * as core from './core.js?v=20';
+import { Menu } from './menu.js?v=20';
+const { players, games, start, setOnConnect, current, go, inp, inIntro, setLoader } = core;
 
-Object.assign(games, { menu: Menu, slash: Slash, versus: Versus, online: Online, duel: Duel, football: Football, keeper: Keeper, wizard: Wizard, plane: Plane, conductor: Conductor, archery: Archery, golf: Golf, pong: Pong, fishing: Fishing, drums: Drums, boxing: Boxing, whip: Whip });
+games.menu = Menu;
+const LOAD = {
+  slash: () => import('./slash.js?v=20').then(m => m.Slash), versus: () => import('./versus.js?v=20').then(m => m.Versus), online: () => import('./versus.js?v=20').then(m => m.Online),
+  duel: () => import('./duel.js?v=20').then(m => m.Duel), football: () => import('./football.js?v=20').then(m => m.Football), keeper: () => import('./keeper.js?v=20').then(m => m.Keeper),
+  wizard: () => import('./wizard.js?v=20').then(m => m.Wizard), plane: () => import('./plane.js?v=20').then(m => m.Plane), conductor: () => import('./conductor.js?v=20').then(m => m.Conductor),
+  archery: () => import('./archery.js?v=20').then(m => m.Archery), golf: () => import('./golf.js?v=20').then(m => m.Golf), pong: () => import('./pingpong.js?v=20').then(m => m.Pong),
+  fishing: () => import('./fishing.js?v=20').then(m => m.Fishing), drums: () => import('./drums.js?v=20').then(m => m.Drums), boxing: () => import('./boxing.js?v=20').then(m => m.Boxing), whip: () => import('./whip.js?v=20').then(m => m.Whip)
+};
+const load = id => games[id] ? Promise.resolve(games[id]) : LOAD[id]().then(g => (games[id] = g));
+setLoader(load);
+
 // a "#vs=CODE" link joins that TV's online match as soon as this TV has a controller
 const vsJoin = (location.hash.match(/vs=([A-Z]{4})/i) || [])[1];
+let joined = false;
 setOnConnect(() => {
-  if (vsJoin && !Online.joinedFromLink) { Online.joinedFromLink = true; Online.pendingJoin = vsJoin.toUpperCase(); go(Online); return; }
+  if (vsJoin && !joined) { joined = true; load('online').then(o => { o.pendingJoin = vsJoin.toUpperCase(); go(o); }); return; }
   const c = current();
   if (!c || c === Menu) go(Menu);
   else if (c.resume) c.resume();
 });
 start(Menu);
+window.__started = true;
 
 // hook for automated tests
-window.__swing = { players,  games, current, go, inp, inIntro };
+window.__swing = { players, games, current, go, inp, inIntro, load, core, all: Object.keys(LOAD) };

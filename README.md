@@ -85,6 +85,10 @@ Both the phone and the TV lobby show a status line (`Direct: … · Relay: …`)
 - **Choppy 3D**: use a laptop or desktop browser with hardware acceleration on. Some smart-TV browsers are slow at WebGL.
 - **Vibration on hits** works on Android only.
 
+## Building
+
+The TV page runs `dist/`, not `js/`. After changing anything in `js/`: `npm install` (once), `npm run build`, then commit `dist/`. The build bundles three.js, lowers the syntax for older TV browsers (tested on Chromium 69, 79 and 87) and splits each game into its own file, loaded when opened. Samsung TVs from 2018 and earlier can't run it (no modern JavaScript or WebGL 2): use a laptop over HDMI.
+
 ## Look and feel
 
 - `js/look.js`: sky with moving clouds, baked reflections, glow + grading, crowds, trees, grass, light beams, water ripples.
