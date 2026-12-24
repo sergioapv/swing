@@ -1,8 +1,8 @@
 // Sky Pilot: the phone, held sideways in both hands, is the yoke. Turn it like a wheel to bank, lean its top away to
 // push the nose down or towards you to pull up. Fly the rings, then land: flare gently and touch down on the centreline.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, Particles, canvasTex, store, clamp, lerp, rand,
-  D2R, tone, noise, fx, setRecenterHook, AC, master, audio, getNoise } from './core.js?v=20';
-import { glow, reflections, sky, rippleNormals, dot, Rings } from './look.js?v=20';
+  D2R, tone, noise, fx, setRecenterHook, AC, master, audio, getNoise } from './core.js?v=21';
+import { glow, reflections, sky, rippleNormals, dot, Rings } from './look.js?v=21';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const RW = { half: 20, len: 900, y: 12, aim: -150 };       // runway: x = 0, from z = 0 to z = -len, landing towards -z

@@ -841,16 +841,6 @@ function frame(now) {
   }
 }
 setInterval(() => { if ((lobbyShown || (cur && cur.id === 'menu')) && window.swingCheckUpdate) window.swingCheckUpdate(); }, 60000);
-// open a game by id, fetching it first if needed
-let loader = null, opening = '';
-export function setLoader(f) { loader = f; }
-export const openingGame = () => opening;
-export function open(id) {
-  if (opening) return; if (games[id]) { go(games[id]); return; }
-  opening = id;
-  // two frames so the "Loading" label is on screen before the TV gets busy building the game
-  requestAnimationFrame(() => requestAnimationFrame(() => loader(id).then(g => { opening = ''; go(g); }, e => { opening = ''; loader && console.error(e); toast('Could not load this game. Check the TV\u2019s internet and try again.'); })));
-}
 export function start(first) {
   document.getElementById('loading').style.display = 'none';
   showLobby(true);

@@ -8,66 +8,48 @@
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
 <style>
 html,body{margin:0;height:100%;background:#0b0820;overflow:hidden;font-family:'Baloo 2',system-ui,sans-serif;color:#fff}
-canvas{position:fixed;top:0;left:0;right:0;bottom:0;width:100vw;height:100vh;display:block}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 #hud{pointer-events:none}
-#lobby{position:fixed;top:0;left:0;right:0;bottom:0;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#1d4a80,#10243f 70%);z-index:5}
-#lobby .box>*+*{margin-left:3vw}
-#lobby .box{display:flex;align-items:center;padding:4vw;max-width:1200px}
-#lobby h1{font-size:9vw;font-size:clamp(56px,9vw,130px);line-height:.9;margin:0;color:#ffd84a;letter-spacing:-2px;text-shadow:0 6px 0 #b8521e}
-#lobby p{font-size:2vw;font-size:clamp(18px,2vw,28px);margin:.6em 0 0;color:#cfe0f5;max-width:22em;line-height:1.3}
-#code{font-size:8vw;font-size:clamp(60px,8vw,120px);font-weight:800;letter-spacing:.15em;color:#fff;line-height:1;margin-top:.3em}
+#lobby{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#1d4a80,#10243f 70%);z-index:5}
+#lobby .box{display:flex;gap:6vw;align-items:center;padding:4vw;max-width:1200px}
+#lobby h1{font-size:clamp(56px,9vw,130px);line-height:.9;margin:0;color:#ffd84a;letter-spacing:-2px;text-shadow:0 6px 0 #b8521e}
+#lobby p{font-size:clamp(18px,2vw,28px);margin:.6em 0 0;color:#cfe0f5;max-width:22em;line-height:1.3}
+#code{font-size:clamp(60px,8vw,120px);font-weight:800;letter-spacing:.15em;color:#fff;line-height:1;margin-top:.3em}
 #qr{background:#fff;padding:18px;border-radius:24px;min-width:200px;min-height:200px;display:grid;place-items:center;color:#10243f}
-#qr img,#qr canvas{position:static!important;display:block;width:320px;width:min(30vw,320px);height:auto}
-#url{font-size:1.4vw;font-size:clamp(14px,1.4vw,20px);color:#8fb0d6;word-break:break-all;margin-top:.5em}
+#qr img,#qr canvas{position:static!important;display:block;width:min(30vw,320px);height:auto}
+#url{font-size:clamp(14px,1.4vw,20px);color:#8fb0d6;word-break:break-all;margin-top:.5em}
 #err{color:#ff9d9d}
-#net{font:600 15px system-ui,sans-serif;font:600 clamp(12px,1.1vw,16px) system-ui,sans-serif;color:#8fb0d6;margin-top:.6em}
+#net{font:600 clamp(12px,1.1vw,16px) system-ui,sans-serif;color:#8fb0d6;margin-top:.6em}
 .btn{margin-top:1.2em;font:600 18px 'Baloo 2',system-ui;background:transparent;color:#cfe0f5;border:2px solid #3b5a80;border-radius:12px;padding:8px 16px;cursor:pointer}
 #songbar{position:fixed;left:50%;bottom:4vh;transform:translateX(-50%);display:none;gap:12px;align-items:center;z-index:4;
   font:600 18px 'Baloo 2',system-ui;color:#e8dcff;background:rgba(20,8,48,.85);border:2px solid #7a4dff;border-radius:16px;padding:10px 16px}
 #songbar span{white-space:nowrap}
 #songbar label{white-space:nowrap;cursor:pointer;background:#ff2d78;color:#fff;border-radius:10px;padding:6px 14px}
 #songbar input{display:none}
-#loading{position:fixed;top:0;left:0;right:0;bottom:0;display:grid;place-items:center;font:800 28px 'Baloo 2',system-ui;color:#cfe0f5;z-index:6;background:#0b0820}
-#join{position:fixed;left:1.4vw;top:2.2vh;display:none;align-items:center;z-index:3;background:rgba(10,16,50,.72);border-radius:18px;padding:10px 14px 10px 10px;color:#cfe0f5;font:600 16px/1.3 sans-serif;font:600 clamp(12px,1.25vw,17px)/1.3 system-ui}
-#joinqr{background:#fff;border-radius:10px;padding:6px;width:6vw;width:clamp(60px,6vw,92px);height:6vw;height:clamp(60px,6vw,92px);overflow:hidden;flex:none}
+#loading{position:fixed;inset:0;display:grid;place-items:center;font:800 28px 'Baloo 2',system-ui;color:#cfe0f5;z-index:6;background:#0b0820}
+#join{position:fixed;left:1.4vw;top:2.2vh;display:none;gap:12px;align-items:center;z-index:3;background:rgba(10,16,50,.72);border-radius:18px;padding:10px 14px 10px 10px;color:#cfe0f5;font:600 clamp(12px,1.25vw,17px)/1.3 system-ui}
+#joinqr{background:#fff;border-radius:10px;padding:6px;width:clamp(60px,6vw,92px);height:clamp(60px,6vw,92px);overflow:hidden;flex:none}
 #joinqr img,#joinqr canvas{position:static!important;width:100%!important;height:auto!important;display:block}
-#joinqr{margin-right:12px}
 #join b{color:#ffd84a;font-size:1.35em;letter-spacing:2px}
-@media (max-width:800px){#lobby .box{flex-direction:column;text-align:center}#lobby .box>*+*{margin:20px 0 0}}
+@media (max-width:800px){#lobby .box{flex-direction:column;text-align:center}}
 </style>
 <script>
-// Plain old JavaScript on purpose: this part must run on any TV browser, to say what's wrong if the game can't.
-window.SWING_V = 20;
-if (typeof globalThis === 'undefined') window.globalThis = window;
+// Self-update: an open tab or a cached page keeps running old code, so check for a newer version and reload.
+window.SWING_V = 21;
 window.__errs = [];
-window.addEventListener('error', function (e) {
-  var t = e.target, m = t && t.src ? 'could not download ' + String(t.src).split('/').pop().split('?')[0] : String(e.message || e.error || 'error');
-  window.__errs.push(m.slice(0, 160)); if (!window.__started) swingFail(m);
-}, true);
-window.addEventListener('unhandledrejection', function (e) {
-  var m = String(e.reason && e.reason.message || e.reason);
-  if (!/gesture|resume|play\(|AudioContext|NotAllowed/i.test(m)) { window.__errs.push(m.slice(0, 160)); if (!window.__started) swingFail(m); }
-});
-function swingFail(why) {
-  if (/qrcode|fonts/.test(why)) return;
-  var b = document.getElementById('loading'); if (!b) { setTimeout(function () { swingFail(why); }, 300); return; }
-  var v = (/Chrom(?:e|ium)\/(\d+)/.exec(navigator.userAgent) || [])[1];
-  b.innerHTML = '<div style="max-width:80%;text-align:center;line-height:1.4"><div style="color:#ffd84a;font-size:1.4em">Swing! can\u2019t start on this browser</div><div style="font-weight:600;font-size:.8em;margin:.6em 0">This TV\u2019s built-in browser is too old for 3D games. Connect a laptop to the TV with an HDMI cable and open this page there.</div><div id="why" style="font:500 15px monospace;color:#8fb0d6;word-break:break-word"></div></div>';
-  document.getElementById('why').textContent = 'v' + window.SWING_V + ' | ' + (v ? 'Chrome ' + v : navigator.userAgent.slice(-90)) + ' | ' + String(why).slice(0, 200);
-}
-setTimeout(function () { var b = document.getElementById('loading'); if (!window.__started && b && b.innerText.indexOf('Loading') === 0) b.innerHTML = '<div style="text-align:center">Still loading\u2026<div style="font-size:.65em;font-weight:600;color:#8fb0d6;margin-top:.5em">Slow connection or a slow TV. Give it a moment.</div></div>'; }, 12000);
-setTimeout(function () { if (!window.__started) swingFail('nothing started after 60 seconds'); }, 60000);
-window.swingCheckUpdate = function () {
-  if (!window.fetch) return;
-  return fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
-    if (j.v > window.SWING_V) {
-      var k = 'swing-reload-' + j.v, done = false;
-      try { done = sessionStorage.getItem(k); sessionStorage.setItem(k, '1'); } catch (_) {}
-      if (!done) location.replace(location.pathname + '?r=' + j.v + location.hash);
-    }
-  }).catch(function () {});
-};
+addEventListener('error', e => window.__errs.push(String(e.message || e.error || 'error').slice(0, 160)));
+addEventListener('unhandledrejection', e => { const m = String(e.reason && e.reason.message || e.reason); if (!/gesture|resume|play\(|AudioContext|NotAllowed/i.test(m)) window.__errs.push(m.slice(0, 160)); });
+window.swingCheckUpdate = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
+  if (j.v > window.SWING_V) {
+    let k = 'swing-reload-' + j.v, done = false;
+    try { done = sessionStorage.getItem(k); sessionStorage.setItem(k, '1'); } catch (_) {}
+    if (!done) location.replace(location.pathname + '?r=' + j.v + location.hash);
+  }
+}).catch(() => {});
 swingCheckUpdate();
+</script>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
 </script>
 </head>
 <body>
@@ -89,18 +71,17 @@ swingCheckUpdate();
       <div id="url"></div>
       <div id="err"></div>
       <div id="net"></div>
-      <div style="position:absolute;right:16px;bottom:10px;color:#5d7aa3;font:600 14px system-ui">v20</div>
-      <div id="snd" style="margin-top:.8em;color:#ffd84a;font-size:1.4vw;font-size:clamp(14px,1.4vw,20px)">Tip: click anywhere on this TV page once, so it's allowed to play sound.</div>
+      <div style="position:absolute;right:16px;bottom:10px;color:#5d7aa3;font:600 14px system-ui">v21</div>
+      <div id="snd" style="margin-top:.8em;color:#ffd84a;font-size:clamp(14px,1.4vw,20px)">Tip: click anywhere on this TV page once, so it's allowed to play sound.</div>
       <button id="mouse" class="btn">No phone? Try with the mouse</button>
     </div>
     <div id="qr">Loading…</div>
   </div>
 </div>
 <div id="loading">Loading…</div>
-<script src="dist/peerjs.js?v=20"></script>
-<script src="dist/mqtt.js?v=20"></script>
-<script src="vendor/qrcode.min.js"></script>
-<script type="module" src="dist/main.js?v=20"></script>
-<script nomodule>swingFail('this browser is too old (no module support)');</script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script type="module" src="js/main.js?v=21"></script>
 </body>
 </html>
