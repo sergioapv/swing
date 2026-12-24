@@ -1,5 +1,5 @@
 // Shared look: sky with clouds, reflections, glow + grading, crowds, grass, light beams, faces.
-import { THREE, view, renderer, quality, rand } from './core.js?v=21';
+import { THREE, view, renderer, quality, rand } from './core.js?v=22';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';

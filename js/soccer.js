@@ -1,6 +1,6 @@
 // Shared by Football and Goalkeeper: stadium, goal with a live net, ball, animated players, crowd noise, flick detection.
-import { THREE, players, AC, master, getNoise, canvasTex, clamp, lerp, rand, tone, noise, D2R, store } from './core.js?v=21';
-import { sky, reflections, crowd as makeCrowd, face, bake } from './look.js?v=21';
+import { THREE, players, AC, master, getNoise, canvasTex, clamp, lerp, rand, tone, noise, D2R, store } from './core.js?v=22';
+import { sky, reflections, crowd as makeCrowd, face, bake } from './look.js?v=22';
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const G = 9.8, BR = .16;                              // gravity, ball radius (a little big, to read well on a TV)
 
@@ -86,11 +86,11 @@ export function thump(k = 1) { tone(150, .13, { vol: .45 + .4 * k, f2: 55 }); no
 
 // ---------- flick: fires once per quick movement of the phone, for any player ----------
 export class Flick {
-  constructor(i, on = 330) { this.i = i; this.on = on; this.s = null; this.rest = 0; }
+  constructor(i, on = 330, max = .13) { this.i = i; this.on = on; this.max = max; this.s = null; this.rest = 0; }
   update(dt) {                                              // → {dx, dy (px), peak (deg/s)} on the frame the flick is recognised
     const p = players[this.i]; this.rest -= dt; if (!p.active) return null;
     if (!this.s) { if (p.speed > this.on && this.rest <= 0) this.s = { x: this.px ?? p.rx, y: this.py ?? p.ry, t: 0, peak: p.speed }; this.px = p.rx; this.py = p.ry; if (!this.s) return null; }
     const s = this.s; s.t += dt; s.peak = Math.max(s.peak, p.speed); this.px = p.rx; this.py = p.ry;
-    if (s.t > .13 || (s.t > .05 && p.speed < s.peak * .6)) { this.s = null; this.rest = .35; return { dx: p.rx - s.x, dy: p.ry - s.y, peak: s.peak }; } return null;
+    if (s.t > this.max || (s.t > .05 && p.speed < s.peak * .6)) { this.s = null; this.rest = .35; return { dx: p.rx - s.x, dy: p.ry - s.y, peak: s.peak }; } return null;
   }
 }
