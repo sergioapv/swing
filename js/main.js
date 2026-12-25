@@ -1,25 +1,26 @@
 // Entry point: registers the games and starts the loop.
-import { players, games, start, setOnConnect, current, go, inp, inIntro } from './core.js?v=22';
-import { Menu } from './menu.js?v=22';
-import { Slash } from './slash.js?v=22';
-import { Whip } from './whip.js?v=22';
-import { Pong } from './pingpong.js?v=22';
-import { Duel } from './duel.js?v=22';
-import { Archery } from './archery.js?v=22';
-import { Golf } from './golf.js?v=22';
-import { Fishing } from './fishing.js?v=22';
-import { Drums } from './drums.js?v=22';
-import { Boxing } from './boxing.js?v=22';
-import { Football } from './football.js?v=22';
-import { Keeper } from './keeper.js?v=22';
-import { Wizard } from './wizard.js?v=22';
-import { Plane } from './plane.js?v=22';
-import { Conductor } from './conductor.js?v=22';
-import { Darts } from './darts.js?v=22';
-import { Dice } from './dice.js?v=22';
-import { Versus, Online } from './versus.js?v=22';
+import { players, games, start, setOnConnect, current, go, inp, inIntro } from './core.js?v=23';
+import { Menu } from './menu.js?v=23';
+import { Slash } from './slash.js?v=23';
+import { Whip } from './whip.js?v=23';
+import { Pong } from './pingpong.js?v=23';
+import { Duel } from './duel.js?v=23';
+import { Archery } from './archery.js?v=23';
+import { Golf } from './golf.js?v=23';
+import { Fishing } from './fishing.js?v=23';
+import { Drums } from './drums.js?v=23';
+import { Boxing } from './boxing.js?v=23';
+import { Football } from './football.js?v=23';
+import { Keeper } from './keeper.js?v=23';
+import { Wizard } from './wizard.js?v=23';
+import { Plane } from './plane.js?v=23';
+import { Conductor } from './conductor.js?v=23';
+import { Darts } from './darts.js?v=23';
+import { Dice } from './dice.js?v=23';
+import { Sniper } from './sniper.js?v=23';
+import { Versus, Online } from './versus.js?v=23';
 
-Object.assign(games, { menu: Menu, slash: Slash, versus: Versus, online: Online, duel: Duel, football: Football, keeper: Keeper, wizard: Wizard, plane: Plane, conductor: Conductor, archery: Archery, golf: Golf, pong: Pong, fishing: Fishing, drums: Drums, boxing: Boxing, whip: Whip, darts: Darts, dice: Dice });
+Object.assign(games, { menu: Menu, slash: Slash, versus: Versus, online: Online, duel: Duel, football: Football, keeper: Keeper, wizard: Wizard, plane: Plane, conductor: Conductor, archery: Archery, golf: Golf, pong: Pong, fishing: Fishing, drums: Drums, boxing: Boxing, whip: Whip, darts: Darts, dice: Dice, sniper: Sniper });
 // a "#vs=CODE" link joins that TV's online match as soon as this TV has a controller
 const vsJoin = (location.hash.match(/vs=([A-Z]{4})/i) || [])[1];
 setOnConnect(() => {

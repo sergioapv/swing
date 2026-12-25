@@ -1,7 +1,7 @@
 // Darts for 1 to 4 people, one after another. Point to aim, flick to throw. The circle breathes: throw when it's small.
-import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex, store, clamp, lerp, rand, fx, audio, tone, noise, PCOLORS } from './core.js?v=22';
-import { glow, reflections, motes, Rings } from './look.js?v=22';
-import { Flick } from './soccer.js?v=22';
+import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex, store, clamp, lerp, rand, fx, audio, tone, noise, PCOLORS } from './core.js?v=23';
+import { glow, reflections, motes, Rings } from './look.js?v=23';
+import { Flick } from './soccer.js?v=23';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), hyp = Math.hypot;
 const ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];

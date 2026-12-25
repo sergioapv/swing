@@ -1,5 +1,5 @@
 // Main menu: animated 3D backdrop with game cards on the HUD layer.
-import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=22';
+import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=23';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0e1640);
@@ -29,6 +29,7 @@ const GAMES = [
   { id: 'conductor', name: 'Conductor', sub: 'Lead an orchestra', c: '#a8323a', c2: '#701c24', how: 'The phone is your baton. The orchestra follows your beat, faster or slower.' },
   { id: 'football', name: 'Football', sub: '5-a-side · 1 or 2', c: '#1f9a4a', c2: '#126a30', how: 'Stick to run, A to pass or tackle, flick the phone to shoot.' },
   { id: 'keeper', name: 'Goalkeeper', sub: 'Saves & penalties', c: '#8aa81a', c2: '#5c720e', how: 'Your gloves go where you point. With 2 phones: penalty shootout.' },
+  { id: 'sniper', name: 'Sniper', sub: '1 to 4 at once', c: '#3a7a5a', c2: '#22523a', how: 'Hold A to look through your scope, let go to fire paint. Hunt robots or find the spy.' },
   { id: 'darts', name: 'Darts', sub: '1 to 4 players', c: '#c8402f', c2: '#86261a', how: 'Point to aim, flick to throw. 301 or High Score, up to 4 people taking turns.' },
   { id: 'dice', name: 'Dice Dash', sub: '1 to 4 at once', c: '#e8901a', c2: '#a8600a', how: 'Race to the target number. Gentle flick = small roll, hard flick = big roll.' },
   { id: 'archery', name: 'Archery', sub: '3 ends + Rapid Fire', c: '#d8a020', c2: '#9a6a10', how: 'Point at the TV to aim. Hold A to draw, let go to shoot.' },
@@ -40,6 +41,7 @@ const GAMES = [
   { id: 'whip', name: 'Whip', sub: 'Desert gallery', c: '#c88a2a', c2: '#8a5a14', how: 'Aim with the circle, then flick your wrist to crack the whip.' }
 ];
 const BEST = {
+  sniper: () => store.get('sniper-hunt'),
   darts: () => store.get('darts'), dice: () => store.get('dice') ? store.get('dice') + ' wins' : 0,
   football: () => store.get('football'), keeper: () => store.get('keeper'), wizard: () => store.get('wizard'), plane: () => store.get('plane'), conductor: () => store.get('conductor'), versus: () => 0, online: () => 0, slash: () => Math.max(store.get('slash-drive'), store.get('slash-rain'), store.get('slash-clock')), duel: () => store.get('duel'), archery: () => store.get('archery'),
   golf: () => store.get('golf') ? store.get('golf') + ' strokes' : 0, pong: () => store.get('pong'), fishing: () => store.get('fishing') ? store.get('fishing') + ' kg' : 0,
@@ -81,6 +83,9 @@ function drawIcon(id, x, y, s, t) {
     ctx.rotate(.5 + Math.sin(t * 2) * .12); ctx.lineCap = 'round'; ctx.strokeStyle = '#3a2412'; ctx.lineWidth = s * .1; ctx.beginPath(); ctx.moveTo(0, s * .6); ctx.lineTo(0, -s * .4); ctx.stroke();
     ctx.strokeStyle = '#f4efe6'; ctx.beginPath(); ctx.moveTo(0, -s * .3); ctx.lineTo(0, -s * .42); ctx.stroke();
     for (let i = 0; i < 8; i++) { const a = i * .785 + t, r = s * (.14 + .1 * Math.sin(t * 5 + i * 2)); ctx.fillStyle = i % 2 ? '#ffd84a' : '#9fe8ff'; ctx.beginPath(); ctx.arc(Math.cos(a) * r, -s * .58 + Math.sin(a) * r, s * .045, 0, 7); ctx.fill(); }
+  } else if (id === 'sniper') {
+    ctx.translate(Math.sin(t * 1.3) * s * .06, -s * .15 + Math.cos(t * 1.7) * s * .04); ctx.fillStyle = '#bfe6f8'; ctx.beginPath(); ctx.arc(0, 0, s * .55, 0, 7); ctx.fill(); ctx.fillStyle = '#ff6a2a'; ctx.fillRect(-s * .17, s * .02, s * .34, s * .3); ctx.fillStyle = '#8a96a8'; ctx.fillRect(-s * .15, -s * .24, s * .3, s * .23); ctx.fillStyle = '#1c2430'; ctx.fillRect(-s * .11, -s * .18, s * .22, s * .1);
+    ctx.strokeStyle = '#14161e'; ctx.lineWidth = s * .12; ctx.beginPath(); ctx.arc(0, 0, s * .56, 0, 7); ctx.stroke(); ctx.lineWidth = s * .035; ctx.beginPath(); ctx.moveTo(-s * .5, 0); ctx.lineTo(s * .5, 0); ctx.moveTo(0, -s * .5); ctx.lineTo(0, s * .5); ctx.stroke(); ctx.fillStyle = '#ff2a3a'; ctx.beginPath(); ctx.arc(0, 0, s * .05, 0, 7); ctx.fill();
   } else if (id === 'darts') {
     for (const [r, c] of [[.62, '#181414'], [.54, '#1d9a4a'], [.47, '#f1e3c0'], [.32, '#d8262c'], [.26, '#f1e3c0'], [.11, '#1d9a4a'], [.05, '#d8262c']]) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(0, -s * .2, s * r, 0, 7); ctx.fill(); }
     ctx.save(); ctx.translate(0, -s * .2); ctx.rotate(-.75 + Math.sin(t * 9) * .02); ctx.fillStyle = '#e8ecf2'; ctx.fillRect(-s * .02, 0, s * .04, s * .3); ctx.fillStyle = '#ffd84a'; ctx.fillRect(-s * .045, s * .25, s * .09, s * .3); ctx.fillStyle = '#3fa9ff'; ctx.beginPath(); ctx.moveTo(0, s * .5); ctx.lineTo(s * .17, s * .68); ctx.lineTo(s * .17, s * .88); ctx.lineTo(0, s * .78); ctx.lineTo(-s * .17, s * .88); ctx.lineTo(-s * .17, s * .68); ctx.fill(); ctx.restore();
@@ -155,7 +160,7 @@ export const Menu = {
   id: 'menu', scene, camera,
   enter() { this.hover = -1; this.t = 0; },
   rects() {
-    const { W, H } = view, cols = 9, n = GAMES.length;
+    const { W, H } = view, cols = 10, n = GAMES.length;
     const cw = Math.min(W * .94 / (cols + (cols - 1) * .1), H * .3), ch = cw * 1.12, gap = cw * .1;
     return GAMES.map((g, i) => {
       const row = i < cols ? 0 : 1, inRow = row ? n - cols : cols, col = row ? i - cols : i;

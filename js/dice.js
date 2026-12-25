@@ -1,8 +1,8 @@
 // Dice Dash: everyone gets the same target number and rolls at the same time. First to land on it wins the round.
 // The skill: a gentle flick rolls small numbers, a hard flick rolls big ones.
-import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex, store, clamp, lerp, rand, fx, audio, tone, noise, PCOLORS } from './core.js?v=22';
-import { glow, reflections, sky, motes, Rings, face, trees } from './look.js?v=22';
-import { Flick } from './soccer.js?v=22';
+import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex, store, clamp, lerp, rand, fx, audio, tone, noise, PCOLORS } from './core.js?v=23';
+import { glow, reflections, sky, motes, Rings, face, trees } from './look.js?v=23';
+import { Flick } from './soccer.js?v=23';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TW = .56, X0 = -5.6;      // tile spacing, x of the start tile
 const LZ = [[0], [-.95, .95], [-1.7, 0, 1.7], [-2.4, -.8, .8, 2.4]];                          // lane z for 1..4 racers

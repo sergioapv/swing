@@ -22,6 +22,7 @@ Sixteen 3D games on the TV (Three.js), for 1 to 4 phones. In each one the phone 
 | **Whip** | a whip handle | Aim the circle (calmer than the menu pointer), flick sharply to crack bottles, cans and clay plates |
 | **Darts** | a dart / remote | 1 to 4 people taking turns, 301 or High Score. Point to aim, flick (or A) to throw while the breathing circle is small. With fewer phones than people, pass Player 1's phone around |
 | **Dice Dash** | a remote | 1 to 4 phones at once. Race along the track to the target number. Flick strength steers the roll: gentle = low, hard = high. Kids mode: reach or pass it. Classic: land exactly, or bounce back. Robots fill in when alone |
+| **Sniper** | a remote | 1 to 4 phones at once, each with its own magnifying scope. Hold A to zoom, let go to fire a paint pellet, B lowers the scope. Robot Hunt (90 s, far robots score more) or Find the Spy (spot the pictured person in a crowd, 8 rounds) |
 
 There's no server of your own: it's static files plus CDN libraries (Three.js, PeerJS, mqtt.js, qrcodejs).
 
@@ -32,7 +33,7 @@ There's no server of your own: it's static files plus CDN libraries (Three.js, P
 | `index.html` | TV page: lobby with QR + code, WebGL canvas, HUD canvas |
 | `js/core.js` | Renderer, HUD helpers, audio, phone/mouse input, networking, swing detection, main loop |
 | `js/music.js` | Synth engine, the three tracks, block-map generator, beat detection for your own audio |
-| `js/slash.js` `versus.js` `duel.js` `archery.js` `golf.js` `pingpong.js` `fishing.js` `drums.js` `boxing.js` `whip.js` `darts.js` `dice.js` | The games |
+| `js/slash.js` `versus.js` `duel.js` `archery.js` `golf.js` `pingpong.js` `fishing.js` `drums.js` `boxing.js` `whip.js` `darts.js` `dice.js` `sniper.js` | The games |
 | `js/saber.js` | Shared saber model, blade-vs-blade distance, saber hum |
 | `js/menu.js` · `js/main.js` | Menu and entry point |
 | `pad.html` + `pad.js` | The phone controller: orientation stream, A/B, thumbstick (move/reel), Recenter, and on-phone detection of drum strikes and punches |

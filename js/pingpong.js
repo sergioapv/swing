@@ -2,8 +2,8 @@
 // on time = straight and fast, early = pulled cross-court, late = pushed the other way. Swing speed = pace,
 // brushing up = topspin (dips), chopping down = slice (floats). First to 11, win by 2.
 // Table coordinates: centre at the origin, your end at +z, the CPU's end at -z, y up.
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, setRecenterHook, toast, fx } from './core.js?v=22';
-import { glow, reflections, crowd as makeCrowd, beam, face, motes, Rings } from './look.js?v=22';
+import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, canvasTex, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, setRecenterHook, toast, fx } from './core.js?v=23';
+import { glow, reflections, crowd as makeCrowd, beam, face, motes, Rings } from './look.js?v=23';
 
 const T = { hl: 1.37, hw: .7625, top: .76, netH: .1525 };
 const R = .02, G = 9.8;
