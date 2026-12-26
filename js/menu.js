@@ -1,5 +1,6 @@
 // Main menu: animated 3D backdrop with game cards on the HUD layer.
-import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=24';
+import { shown, open, loading } from './registry.js?v=25';
+import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=25';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0e1640);
@@ -19,28 +20,7 @@ for (let i = 0; i < 26; i++) {
   scene.add(m); shapes.push(m);
 }
 
-const GAMES = [
-  { id: 'slash', name: 'Beat Slash', sub: 'Rhythm sword · co-op', c: '#ff2d78', c2: '#a8124a', how: 'Hold like a sword handle. Slash blocks to the music.' },
-  { id: 'versus', name: 'Saber Versus', sub: '2 players', c: '#b8306a', c2: '#7a1a48', how: '2 phones. Split screen. Swing through the other player to score.' },
-  { id: 'online', name: 'Online Versus', sub: 'vs a friend\u2019s TV', c: '#7a3ad8', c2: '#4a1a9a', how: 'Saber Versus against a friend on another TV, anywhere. Host or join with a code.' },
-  { id: 'duel', name: 'Saber Duel', sub: 'Block & counter', c: '#2f7fd8', c2: '#1d4a9a', how: 'Hold like a sword handle. Block their strikes, then counter.' },
-  { id: 'wizard', name: 'Wizard Duel', sub: 'Solo or 1 v 1', c: '#5a3ad0', c2: '#371f96', how: 'The phone is your wand. Hold A and draw a shape in the air to cast its spell.' },
-  { id: 'plane', name: 'Sky Pilot', sub: 'Fly & land', c: '#2f8fe0', c2: '#1c5c9c', how: 'Hold the phone sideways like a yoke. Turn to bank, tilt to climb or dive, then land.' },
-  { id: 'conductor', name: 'Conductor', sub: 'Lead an orchestra', c: '#a8323a', c2: '#701c24', how: 'The phone is your baton. The orchestra follows your beat, faster or slower.' },
-  { id: 'football', name: 'Football', sub: '5-a-side · 1 or 2', c: '#1f9a4a', c2: '#126a30', how: 'Stick to run, A to pass or tackle, flick the phone to shoot.' },
-  { id: 'keeper', name: 'Goalkeeper', sub: 'Saves & penalties', c: '#8aa81a', c2: '#5c720e', how: 'Your gloves go where you point. With 2 phones: penalty shootout.' },
-  { id: 'sniper', name: 'Sniper', sub: '1 to 4 at once', c: '#3a7a5a', c2: '#22523a', how: 'Hold A to look through your scope, let go to fire paint. Hunt robots or find the spy.' },
-  { id: 'darts', name: 'Darts', sub: '1 to 4 players', c: '#c8402f', c2: '#86261a', how: 'Point to aim, flick to throw. 301 or High Score, up to 4 people taking turns.' },
-  { id: 'dice', name: 'Dice Dash', sub: '1 to 4 at once', c: '#e8901a', c2: '#a8600a', how: 'Race to the target number. Gentle flick = small roll, hard flick = big roll.' },
-  { id: 'archery', name: 'Archery', sub: '3 ends + Rapid Fire', c: '#d8a020', c2: '#9a6a10', how: 'Point at the TV to aim. Hold A to draw, let go to shoot.' },
-  { id: 'golf', name: 'Golf', sub: '3 holes', c: '#2f9a4a', c2: '#1d6a30', how: 'Phone pointing at the floor like a club. Swing right to left.' },
-  { id: 'pong', name: 'Ping Pong', sub: 'First to 11', c: '#3a6ad8', c2: '#24449a', how: 'Hold it like a paddle, screen facing the TV. Swing your forearm.' },
-  { id: 'fishing', name: 'Fishing', sub: '3 minutes', c: '#2fa8c8', c2: '#1d7088', how: 'Hold like a rod. Lift back and flick to cast, circle the stick to reel.' },
-  { id: 'drums', name: 'Air Drums', sub: 'Rhythm or jam', c: '#e86a2a', c2: '#a8441a', how: 'Hold like a drumstick. Point at a drum and strike down. A = kick.' },
-  { id: 'boxing', name: 'Boxing', sub: '3 rounds', c: '#d8302a', c2: '#9a1a14', how: 'Phone in your fist. Jab, hook, uppercut. Tilt to dodge, A to block.' },
-  { id: 'whip', name: 'Whip', sub: 'Desert gallery', c: '#c88a2a', c2: '#8a5a14', how: 'Aim with the circle, then flick your wrist to crack the whip.' }
-];
-const DUO = GAMES.find(g => g.id === 'versus'); export function soloMenu() { const i = GAMES.indexOf(DUO); if (inp.touch && i >= 0) GAMES.splice(i, 1); }      // Saber Versus needs a controller each
+let GAMES = shown();
 const BEST = {
   sniper: () => store.get('sniper-hunt'),
   darts: () => store.get('darts'), dice: () => store.get('dice') ? store.get('dice') + ' wins' : 0,
@@ -159,17 +139,17 @@ function drawIcon(id, x, y, s, t) {
 
 export const Menu = {
   id: 'menu', scene, camera,
-  enter() { soloMenu(); this.hover = -1; this.t = 0; },
+  enter() { GAMES = shown(); this.hover = -1; this.t = 0; },
   scroll(d) { this.sx = (this.sx || 0) + d; },
   rects() {
     if (inp.touch) {                                        // on a phone: big cards in two rows you can slide sideways
       const { W, H } = view, n = GAMES.length, cols = Math.ceil(n / 2), ch = H * .335, cw = ch * .92, gap = H * .03, full = cols * (cw + gap) - gap, room = Math.max(0, full - W * .92); this.sx = Math.min(room, Math.max(0, this.sx || 0));
       return GAMES.map((g, i) => ({ x: (room ? W * .04 : (W - full) / 2) - this.sx + (i % cols) * (cw + gap), y: H * .2 + (i / cols | 0) * (ch + gap), w: cw, h: ch }));
     }
-    const { W, H } = view, cols = 10, n = GAMES.length;
+    const { W, H } = view, cols = Math.ceil(GAMES.length / 3), n = GAMES.length;
     const cw = Math.min(W * .94 / (cols + (cols - 1) * .1), H * .3), ch = cw * 1.12, gap = cw * .1;
     return GAMES.map((g, i) => {
-      const row = i < cols ? 0 : 1, inRow = row ? n - cols : cols, col = row ? i - cols : i;
+      const row = i / cols | 0, inRow = Math.min(cols, n - row * cols), col = i % cols;
       const x0 = (W - (cw * inRow + gap * (inRow - 1))) / 2;
       return { x: x0 + col * (cw + gap), y: H * .27 + row * (ch + gap * 1.2), w: cw, h: ch };
     });
@@ -185,7 +165,7 @@ export const Menu = {
     if (h !== this.hover && h >= 0) sfx.blip();
     this.hover = h;
   },
-  press(k) { if (k === 'a' && this.hover >= 0) go(games[GAMES[this.hover].id]); },
+  press(k) { if (k === 'a' && this.hover >= 0) open(GAMES[this.hover].id); },
   draw2d(t) {
     const { W, H } = view;
     if (inp.touch) text('Swing!', W / 2, H * .1, H * .13, '#ffd84a', 'center', 800, 10);
@@ -207,6 +187,7 @@ export const Menu = {
     if (this.hover >= 0) text(GAMES[this.hover].how, W / 2, H * .935, H * .034, '#fff', 'center', 600, 6);
     else text(inp.mode === 'mouse' ? 'Mouse mode: move to aim, click = A, right-click = B, move fast = swing' : 'B goes back · tap Recenter on your phone if the cursor drifts', W / 2, H * .935, H * .03, '#8fb0d6', 'center', 600, 5);
     if (!AC || AC.state !== 'running') text('Click this screen once to turn on sound', W / 2, H * .975, H * .024, '#ffd84a', 'center', 600, 5);
+    if (loading()) text('Loading…', W / 2, H * .5, H * .08, '#fff', 'center', 800, 12);
     pointer('#ffd84a');
   }
 };

@@ -40,13 +40,19 @@ button:active{transform:scale(.97)}
 #yA{flex:5;background:#7ef0a4}#yC{flex:5;background:#ffb03a}#yA.on,#yC.on{background:#fff}
 #ymid{flex:2.2;display:flex;flex-direction:row-reverse;gap:8px}#yoke #ymid button{flex:1;padding:4px;font-size:16px;background:#3b5a80;color:#fff}
 @media (orientation:landscape){#yoke{flex-direction:row}#yoke button span{writing-mode:horizontal-tb}#ymid{flex-direction:column}}
+#pui{display:none;position:fixed;inset:0;z-index:6;background:#10243f;flex-direction:column;gap:10px;padding:calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
+#pui h2{margin:0;font-size:19px;text-align:center;color:#ffd84a}#pui canvas{width:100%;min-height:0;border-radius:16px;background:#0a1a2e;touch-action:none}
+#pui .bs{display:flex;gap:10px;flex:1;min-height:0;align-items:stretch}#pui .bs button{flex:1;min-width:0;font-size:24px;box-shadow:0 6px 0 rgba(0,0,0,.35)}#pui .bs button.on{transform:translateY(5px);box-shadow:none;filter:brightness(1.25)}
+#pui .ft{display:flex;gap:10px}#pui .ft button{flex:1;padding:11px;font-size:16px;background:#26466c;color:#fff}
+@media (orientation:landscape){#pui.wide .bs{flex-direction:row}#pui.wide h2{display:none}}@media (orientation:portrait){#pui.wide .bs{flex-direction:column}#pui.wide .bs button span{writing-mode:vertical-rl}#pui.wide .ft button span{writing-mode:vertical-rl}#pui.wide .ft button{padding:8px 4px}}
 small{color:#7f93ad;font-size:13px;text-align:center}
 </style>
 </head>
 <body>
 <div id="yoke"><button id="yA"><span>Power</span></button><div id="ymid"><button id="yV"><span>View</span></button><button id="yR"><span>Level</span></button><button id="yB"><span>Menu</span></button></div><button id="yC"><span>Slow</span></button></div>
+<div id="pui"></div>
 <div id="app">
-  <h1>Swing!<small style="font-size:12px;color:#7f93ad"> v24</small></h1>
+  <h1>Swing!<small style="font-size:12px;color:#7f93ad"> v25</small></h1>
   <div id="status">Enter the code shown on the TV.</div>
   <div id="you"></div>
   <div id="hint"></div>
@@ -76,7 +82,7 @@ small{color:#7f93ad;font-size:13px;text-align:center}
 
 <script>
 // Self-update: an open tab or a cached page keeps running old code, so check for a newer version and reload.
-window.SWING_V = 10;
+window.SWING_V = 25;
 window.__errs = [];
 addEventListener('error', e => window.__errs.push(String(e.message || e.error || 'error').slice(0, 160)));
 addEventListener('unhandledrejection', e => { const m = String(e.reason && e.reason.message || e.reason); if (!/gesture|resume|play\(|AudioContext|NotAllowed/i.test(m)) window.__errs.push(m.slice(0, 160)); });
@@ -89,8 +95,9 @@ window.swingCheckUpdate = () => fetch('version.json?t=' + Date.now(), { cache: '
 }).catch(() => {});
 swingCheckUpdate();
 </script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="pad.js?v=24"></script>
+<script src="pad.js?v=25"></script>
 </body>
 </html>

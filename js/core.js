@@ -56,7 +56,7 @@ export function go(g, ...args) {
   if (g.resize) g.resize();
   g.enter(...args);
   intro = g.howto ? { t: 0 } : null;
-  for (const p of players) p.send({ t: 'hint', pad: g.pad || '', text: g.howto ? g.howto.phone : (g.id === 'menu' ? (p.n ? 'Player ' + (p.n + 1) + ': Player 1 picks the game' : 'Point at a game and press A') : '') });
+  for (const p of players) { p.ui = null; p.send({ t: 'hint', pad: g.pad || '', text: g.howto ? g.howto.phone : (g.id === 'menu' ? (p.n ? 'Player ' + (p.n + 1) + ': Player 1 picks the game' : 'Point at a game and press A') : '') }); padUI(p.n, g.padUI || null); }
   sfx.blip();
 }
 function startFromIntro() {
@@ -67,6 +67,16 @@ function startFromIntro() {
   if (cur.begin) cur.begin();
   for (const p of players) p.send({ t: 'hint', pad: cur.pad || '', text: cur.howto.phone });
 }
+// ---- the phone as a second screen ----
+// game.padUI (or padUI(n, spec) at any time) describes the phone's page: { title, buttons: [{ k: 'a', label: 'Throttle', color: '#7ef0a4', size: 3 }], stick: true, screen: .5, layout: 'wide', module: 'games/ghost-pad.js' }
+//   buttons k: a b c v (b is Back and is always added) · screen: share of the page given to a canvas · layout 'wide' = made for holding the phone sideways · module: code that runs on the phone and draws on that canvas itself
+// padDraw(n, ops): draws on that canvas. Coordinates 0..1000 across, y in the same unit. ops: ['clear', col] ['rect', x, y, w, h, col, radius] ['circle', x, y, r, col, lineWidth?] ['line', x1, y1, x2, y2, col, w] ['text', s, x, y, size, col, align] ['poly', [x, y, …], col, lineWidth?]
+// padMsg(n, data): anything you like, for a phone module.  Touches on the canvas arrive as game.onPadTouch(n, { x, y, d }) with d: 1 down, 2 move, 0 up; messages from a module as game.onPadMsg(n, data).
+// padSound(n, { f, d, type, vol, f2 }): a short sound from the phone's own speaker.
+export function padUI(n, spec) { const p = players[n]; if (!spec && !p.ui) return; p.ui = spec; p.send({ t: 'ui', ui: spec }); }
+export function padDraw(n, ops) { players[n].send({ t: 'draw', ops }); }
+export function padMsg(n, data) { players[n].send({ t: 'mod', data }); }
+export function padSound(n, o) { if (!n && inp.touch) { tone(o.f, o.d || .1, { vol: o.vol || .3, type: o.type, f2: o.f2 }); return; } players[n].send({ t: 'snd', o }); }
 export function replayIntro() { if (cur && cur.howto) intro = { t: 0 }; }
 export const current = () => cur;
 
@@ -359,12 +369,15 @@ class Player {
     if (m.t === 's') {
       this.last = performance.now();
       if (m.q && m.ts != null) this.pushSample(m);
+      if (m.g != null) this.acc = m.g;                                     // how hard the phone is being shaken or jerked (m/s², gravity removed)
       if (m.j) { this.jx = m.j[0]; this.jy = m.j[1]; }
       this.setBtn('a', m.b & 1); this.setBtn('b', (m.b >> 1) & 1); this.setBtn('c', (m.b >> 2) & 1); this.setBtn('v', (m.b >> 3) & 1);
     } else if (m.t === 'btn') this.setBtn(m.k, m.d);
     else if (m.t === 'recenter') { this.recenter(true); toast((this.n ? 'Player ' + (this.n + 1) + ': ' : '') + (this.onRecenter ? 'Recentered' : 'Recentered: pointing here is now the middle of the screen')); }
     // instant events detected on the phone from its raw sensors (no smoothing delay)
     else if (m.t === 'hit') { if (cur && !intro && !lobbyShown) { if (cur.onHitP) cur.onHitP(this.n, m.v || 600); else if (!this.n && cur.onHit) cur.onHit(m.v || 600); } }
+    else if (m.t === 'pt') { if (cur && !intro && cur.onPadTouch) cur.onPadTouch(this.n, m); }
+    else if (m.t === 'mod') { if (cur && cur.onPadMsg) cur.onPadMsg(this.n, m.data); }
     else if (m.t === 'punch') { if (cur && !intro && !lobbyShown && !this.n && cur.onPunch) cur.onPunch(m); }
   }
   update(dt) {
@@ -508,7 +521,7 @@ function slotFor(id, via) {
 // once a new player's link is set up, tell their phone who they are
 function welcome(p) {
   if (!p.welcome) return; p.welcome = false;
-  p.send({ t: 'you', n: p.n + 1, color: p.color });
+  p.send({ t: 'you', n: p.n + 1, color: p.color }); if (cur && (p.ui = p.ui || cur.padUI)) p.send({ t: 'ui', ui: p.ui });
   if (cur) p.send({ t: 'hint', pad: cur.pad || '', text: cur.howto ? cur.howto.phone : (cur.id === 'menu' ? (p.n ? 'Player ' + (p.n + 1) + ': Player 1 picks the game' : 'Point at a game and press A') : '') });
 }
 function playerLost(p) {

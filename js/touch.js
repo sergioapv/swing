@@ -1,6 +1,6 @@
 // Playing on the phone itself, with no second screen. The finger stands in for the mouse pointer (see "mouse" mode in core.js),
 // swipes stand in for swings, and each game gets the on-screen buttons it needs. Tilting the phone steers the plane and nudges the aim.
-import { inp, view, current, inIntro, isLobby, playHere, setBtn, setStick, setTouchHelp, resizeView, toast, audio, clamp, D2R, PXDEG } from './core.js?v=24';
+import { inp, view, current, inIntro, isLobby, playHere, setBtn, setStick, setTouchHelp, resizeView, toast, audio, clamp, D2R, PXDEG } from './core.js?v=25';
 
 const $ = id => document.getElementById(id), gl = $('gl');
 // drag: 'abs' the pointer is under your finger · 'rel' the finger pushes the aim around like a trackpad · 'draw' like abs, with A held while touching
@@ -25,8 +25,9 @@ const A = l => ['a', l], CFG = {
   sniper: { drag: 'rel', tilt: 'aim', b: [A('Scope')], lines: ['Drag a finger, or tilt the phone, to aim.', 'Hold Scope to zoom in, let go to fire.', 'Aim slightly ahead of anyone who is walking.'] }
 };
 const PICK = ['select', 'setup', 'over', 'paused', 'online', 'joining', 'hosting', 'lost'];
-const cfg = () => CFG[(current() || {}).id] || {}, picking = () => { const c = current(); return !c || inIntro() || c.id === 'menu' || PICK.includes(c.state); };
-setTouchHelp(id => CFG[id] ? [...CFG[id].lines, ...(CFG[id].nogyro && !gyro.ok ? [CFG[id].nogyro] : [])] : null);
+const cfg = () => { const c = current() || {}; return c.touch || CFG[c.id] || {}; }, picking = () => { const c = current(); return !c || inIntro() || c.id === 'menu' || (c.picking ? c.picking() : PICK.includes(c.state)); };
+setTouchHelp(id => { const c = current(); if (c && c.touch && c.touch.lines) return c.touch.lines; return CFG[id] ? [...CFG[id].lines, ...(CFG[id].nogyro && !gyro.ok ? [CFG[id].nogyro] : [])] 
+ : null; });
 
 // ---------- layout: always sideways. If the phone's rotation is locked (or it's held upright) the picture itself is turned ----------
 let rot = false;
@@ -105,7 +106,7 @@ function onOri(e) {
   } else if (g.tilt) {
     // which way is up, seen along the picture's own right and top edges
     const ux = 2 * (q[0] * q[2] - q[3] * q[1]), uy = 2 * (q[1] * q[2] + q[3] * q[0]), R = clamp(ux * ca - uy * sa, -1, 1), U = clamp(ux * sa + uy * ca, -1, 1); const roll = Math.asin(-R) / D2R, lean = Math.asin(U) / D2R;
-    if (g.tilt === 'roll') { inp.sroll = roll; return; } if (gyro.level == null) gyro.level = clamp(lean, 5, 70); if (touches.size) return; inp.mx = view.W * (.5 + clamp(roll / 38, -1, 1) * .46); inp.my = view.H * (.5 + clamp((lean - gyro.level) / 24, -1, 1) * .46);
+    inp.tilt = { roll, lean }; if (g.tilt === 'raw') return; if (g.tilt === 'roll') { inp.sroll = roll; return; } if (gyro.level == null) gyro.level = clamp(lean, 5, 70); if (touches.size) return; inp.mx = view.W * (.5 + clamp(roll / 38, -1, 1) * .46); inp.my = view.H * (.5 + clamp((lean - gyro.level) / 24, -1, 1) * .46);
   }
 }
 

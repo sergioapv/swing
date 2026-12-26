@@ -16,7 +16,7 @@
   let peer = null, conn = null, timer = null, wake = null, waitTimer = null, directTimer = null;
   let code = '', via = '', relayTick = 0, sensorsOn = false;
   let mqs = [];                       // one client per relay broker
-  let yaw = 0, pitch = 0, roll = 0, speed = 0, gotOri = false;
+  let yaw = 0, pitch = 0, roll = 0, speed = 0, acc = 0, gotOri = false;
   const btn = { a: 0, b: 0, c: 0, v: 0 };
   // a stable id per phone tab, so the TV can tell players apart (and a reload keeps your player slot)
   let myId = ''; try { myId = sessionStorage.getItem('swing-id') || ''; } catch (_) {}
@@ -77,7 +77,7 @@
   }
   function onMotion(e) {
     if (via) detectEvents(e);
-    const r = e.rotationRate;
+    const r = e.rotationRate, l = e.acceleration; if (l) acc = Math.hypot(l.x || 0, l.y || 0, l.z || 0);
     if (r) speed = Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0); // deg/s
   }
   async function askPermission() {
@@ -120,6 +120,7 @@
     if (m.to && m.to !== myId) return;                 // the relay is shared by every phone in the room
     if (m.t === 'buzz' && navigator.vibrate) navigator.vibrate(m.ms || 30);
     if (m.t === 'you') { const y = $('you'); y.textContent = 'Player ' + m.n; y.style.background = m.color; y.style.display = 'block'; document.documentElement.style.setProperty('--pc', m.color); }
+    if (m.t === 'ui') buildUI(m.ui); if (m.t === 'draw') draw(m.ops); if (m.t === 'snd') sound(m.o); if (m.t === 'mod' && mod && mod.onMsg) mod.onMsg(m.data);
     if (m.t === 'full') status('This TV already has 4 players.', 'err');
     if (m.t === 'hint') { $('hint').textContent = m.text || ''; if (m.pad != null) $('yoke').style.display = m.pad === 'yoke' ? 'flex' : 'none'; }
   }
@@ -132,13 +133,36 @@
     const direct = conn && conn.open;
     if (!direct && !force && now - lastRelay < 28) return;   // ~35/s over the relay
     lastSend = now; if (!direct) lastRelay = now;
-    send({ t: 's', ts: Math.round(now * 10) / 10, q: quat.map(v => Math.round(v * 1e4) / 1e4), s: Math.round(speed), b: btn.a | (btn.b << 1) | (btn.c << 2) | (btn.v << 3), j: [+stick.x.toFixed(2), +stick.y.toFixed(2)] });
+    send({ t: 's', ts: Math.round(now * 10) / 10, q: quat.map(v => Math.round(v * 1e4) / 1e4), s: Math.round(speed), g: Math.round(acc * 10) / 10, b: btn.a | (btn.b << 1) | (btn.c << 2) | (btn.v << 3), j: [+stick.x.toFixed(2), +stick.y.toFixed(2)] });
     $('bar').style.width = Math.min(100, speed / 15) + '%';
   }
   function startStream() {
     clearInterval(timer);
     timer = setInterval(() => sample(true), 120);   // keep-alive when the phone is lying still (no sensor events)
     setTimeout(() => { if (!gotOri) status('Linked, but no motion data. This phone may lack a gyroscope, or motion access is blocked.', 'err'); }, 2500);
+  }
+
+  // ---------- pages made by games (see padUI in js/core.js) ----------
+  let cv = null, cx = null, mod = null, uiN = 0, AC = null;
+  function sound(o) { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); const t = AC.currentTime, d = o.d || .1, s = AC.createOscillator(), g = AC.createGain(); s.type = o.type || 'sine'; s.frequency.setValueAtTime(o.f, t); if (o.f2) s.frequency.exponentialRampToValueAtTime(o.f2, t + d); g.gain.setValueAtTime(o.vol || .4, t); g.gain.exponentialRampToValueAtTime(.001, t + d); s.connect(g).connect(AC.destination); s.start(t); s.stop(t + d + .02); } catch (_) {} }
+  addEventListener('pointerdown', () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); } catch (_) {} });
+  function sizeCv() { if (!cv) return; const r = cv.getBoundingClientRect(), k = Math.min(devicePixelRatio || 1, 2), w = Math.round(r.width * k), h = Math.round(r.height * k); if (w && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; if (mod && mod.resize) mod.resize(w, h); } }
+  function buildUI(ui) {
+    const el = $('pui'), n = ++uiN; if (mod && mod.stop) try { mod.stop(); } catch (_) {} mod = null; cv = cx = null; el.textContent = ''; el.style.display = ui ? 'flex' : 'none'; for (const k of ['a', 'b', 'c', 'v']) btn[k] = 0; if (!ui) { stick.x = stick.y = 0; return; } el.className = ui.layout || '';
+    const mk = (tag, p, txt, st) => { const e = document.createElement(tag); if (txt != null) { const s = document.createElement('span'); s.textContent = txt; e.appendChild(s); } if (st) Object.assign(e.style, st); p.appendChild(e); return e; };
+    if (ui.title) mk('h2', el, ui.title);
+    if (ui.screen) {
+      cv = mk('canvas', el, null, { flex: (ui.screen / Math.max(.08, 1 - ui.screen)) + ' 1 0' }); if (!ui.module) cx = cv.getContext('2d'); let id = null, lastT = 0; const at = (e, d) => { const r = cv.getBoundingClientRect(), k = 1000 / r.width; send({ t: 'pt', d, x: Math.round((e.clientX - r.left) * k), y: Math.round((e.clientY - r.top) * k) }); };
+      cv.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; cv.setPointerCapture(id); at(e, 1); }); cv.addEventListener('pointermove', e => { if (e.pointerId !== id || performance.now() - lastT < 25) return; lastT = performance.now(); at(e, 2); }); const up = e => { if (e.pointerId !== id) return; id = null; at(e, 0); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    }
+    const bs = (ui.buttons || []).filter(b => b.k !== 'b'); if (bs.length || ui.stick) { const row = mk('div', el, null); row.className = 'bs'; if (ui.stick) { const s = mk('div', row, null, { flex: '1', position: 'relative', borderRadius: '24px', background: '#16304f', border: '2px solid #3b5a80', touchAction: 'none' }), k = mk('div', s, null, { position: 'absolute', left: '50%', top: '50%', width: '64px', height: '64px', margin: '-32px 0 0 -32px', borderRadius: '50%', background: '#5c84b5', pointerEvents: 'none' }); let id = null; const set = e => { const r = s.getBoundingClientRect(), R = Math.min(r.width, r.height) * .36; let x = (e.clientX - r.left - r.width / 2) / R, y = (e.clientY - r.top - r.height / 2) / R; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } stick.x = x; stick.y = -y; k.style.transform = `translate(${x * R}px,${y * R}px)`; }; s.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; s.setPointerCapture(id); set(e); }); s.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); }); const end = e => { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; k.style.transform = ''; }; s.addEventListener('pointerup', end); s.addEventListener('pointercancel', end); } for (const b of bs) hold(mk('button', row, b.label || b.k.toUpperCase(), { background: b.color || '#7ef0a4', flexGrow: b.size || 1 }), b.k); }
+    const ft = mk('div', el, null); ft.className = 'ft'; hold(mk('button', ft, 'Back'), 'b'); if (ui.recenter !== false) mk('button', ft, ui.recenter || 'Recenter').addEventListener('click', () => { send({ t: 'recenter' }); });
+    requestAnimationFrame(sizeCv); if (ui.module) import('./js/' + ui.module + '?v=' + window.SWING_V).then(m => { if (n !== uiN) return; sizeCv(); mod = m.default({ canvas: cv, send: data => send({ t: 'mod', data }), quat: () => quat, buttons: btn, ask: ui.args }) || {}; }).catch(e => status('This game’s phone screen couldn’t load: ' + e.message, 'err'));
+  }
+  addEventListener('resize', () => setTimeout(sizeCv, 120));
+  function draw(ops) {
+    if (!cx || !cv.width) return; const k = cv.width / 1000; cx.setTransform(k, 0, 0, k, 0, 0);
+    for (const o of ops) { const [t, a, b, c, d, e, f] = o; if (t === 'clear') { cx.fillStyle = a; cx.fillRect(0, 0, 1000, cv.height / k); } else if (t === 'rect') { cx.fillStyle = e; cx.beginPath(); cx.roundRect ? cx.roundRect(a, b, c, d, f || 0) : cx.rect(a, b, c, d); cx.fill(); } else if (t === 'circle') { cx.beginPath(); cx.arc(a, b, c, 0, 7); if (e) { cx.strokeStyle = d; cx.lineWidth = e; cx.stroke(); } else { cx.fillStyle = d; cx.fill(); } } else if (t === 'line') { cx.strokeStyle = e; cx.lineWidth = f || 4; cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(a, b); cx.lineTo(c, d); cx.stroke(); } else if (t === 'text') { cx.fillStyle = e || '#fff'; cx.font = '700 ' + d + 'px system-ui'; cx.textAlign = f || 'center'; cx.textBaseline = 'middle'; cx.fillText(a, b, c); } else if (t === 'poly') { cx.beginPath(); for (let i = 0; i < a.length; i += 2) i ? cx.lineTo(a[i], a[i + 1]) : cx.moveTo(a[0], a[1]); if (c) { cx.strokeStyle = b; cx.lineWidth = c; cx.stroke(); } else { cx.closePath(); cx.fillStyle = b; cx.fill(); } } }
   }
 
   // ---------- link state ----------
