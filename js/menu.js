@@ -1,5 +1,5 @@
 // Main menu: animated 3D backdrop with game cards on the HUD layer.
-import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=23';
+import { THREE, view, ctx, inp, sfx, go, games, text, rrect, pointer, store, rand, AC } from './core.js?v=24';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0e1640);
@@ -40,6 +40,7 @@ const GAMES = [
   { id: 'boxing', name: 'Boxing', sub: '3 rounds', c: '#d8302a', c2: '#9a1a14', how: 'Phone in your fist. Jab, hook, uppercut. Tilt to dodge, A to block.' },
   { id: 'whip', name: 'Whip', sub: 'Desert gallery', c: '#c88a2a', c2: '#8a5a14', how: 'Aim with the circle, then flick your wrist to crack the whip.' }
 ];
+const DUO = GAMES.find(g => g.id === 'versus'); export function soloMenu() { const i = GAMES.indexOf(DUO); if (inp.touch && i >= 0) GAMES.splice(i, 1); }      // Saber Versus needs a controller each
 const BEST = {
   sniper: () => store.get('sniper-hunt'),
   darts: () => store.get('darts'), dice: () => store.get('dice') ? store.get('dice') + ' wins' : 0,
@@ -158,8 +159,13 @@ function drawIcon(id, x, y, s, t) {
 
 export const Menu = {
   id: 'menu', scene, camera,
-  enter() { this.hover = -1; this.t = 0; },
+  enter() { soloMenu(); this.hover = -1; this.t = 0; },
+  scroll(d) { this.sx = (this.sx || 0) + d; },
   rects() {
+    if (inp.touch) {                                        // on a phone: big cards in two rows you can slide sideways
+      const { W, H } = view, n = GAMES.length, cols = Math.ceil(n / 2), ch = H * .335, cw = ch * .92, gap = H * .03, full = cols * (cw + gap) - gap, room = Math.max(0, full - W * .92); this.sx = Math.min(room, Math.max(0, this.sx || 0));
+      return GAMES.map((g, i) => ({ x: (room ? W * .04 : (W - full) / 2) - this.sx + (i % cols) * (cw + gap), y: H * .2 + (i / cols | 0) * (ch + gap), w: cw, h: ch }));
+    }
     const { W, H } = view, cols = 10, n = GAMES.length;
     const cw = Math.min(W * .94 / (cols + (cols - 1) * .1), H * .3), ch = cw * 1.12, gap = cw * .1;
     return GAMES.map((g, i) => {
@@ -182,8 +188,8 @@ export const Menu = {
   press(k) { if (k === 'a' && this.hover >= 0) go(games[GAMES[this.hover].id]); },
   draw2d(t) {
     const { W, H } = view;
-    text('Swing!', W / 2, H * .11, H * .12, '#ffd84a', 'center', 800, 14);
-    text('Point at a game and press A', W / 2, H * .2, H * .035, '#cfe0f5', 'center', 600, 6);
+    if (inp.touch) text('Swing!', W / 2, H * .1, H * .13, '#ffd84a', 'center', 800, 10);
+    else { text('Swing!', W / 2, H * .11, H * .12, '#ffd84a', 'center', 800, 14); text('Point at a game and press A', W / 2, H * .2, H * .035, '#cfe0f5', 'center', 600, 6); }
     const rs = this.rects();
     GAMES.forEach((gm, i) => {
       const r = rs[i], on = i === this.hover, s = on ? 1.06 : 1;
@@ -197,6 +203,7 @@ export const Menu = {
       const b = BEST[gm.id] && BEST[gm.id](); if (b) text('Best ' + b.toLocaleString(), r.w / 2, r.h * .93, r.w * .06, 'rgba(255,255,255,.75)', 'center', 600);
       ctx.restore();
     });
+    if (inp.touch) { text('Tap a game · slide sideways for more', W / 2, H * .95, H * .045, '#8fb0d6', 'center', 600, 4); return; }
     if (this.hover >= 0) text(GAMES[this.hover].how, W / 2, H * .935, H * .034, '#fff', 'center', 600, 6);
     else text(inp.mode === 'mouse' ? 'Mouse mode: move to aim, click = A, right-click = B, move fast = swing' : 'B goes back · tap Recenter on your phone if the cursor drifts', W / 2, H * .935, H * .03, '#8fb0d6', 'center', 600, 5);
     if (!AC || AC.state !== 'running') text('Click this screen once to turn on sound', W / 2, H * .975, H * .024, '#ffd84a', 'center', 600, 5);

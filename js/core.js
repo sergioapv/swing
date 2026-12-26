@@ -33,7 +33,7 @@ export const games = {};  // filled by main.js
 function fitCamera(g) { if (g && g.camera) { g.camera.aspect = view.W / view.H; g.camera.updateProjectionMatrix(); } }
 function resize() {
   view.DPR = quality.min ? .7 : Math.min(window.devicePixelRatio || 1, quality.high ? 1.75 : 1);
-  view.W = innerWidth; view.H = innerHeight;
+  [view.W, view.H] = view.fixed || [innerWidth, innerHeight];      // `fixed` is set when playing on the phone itself
   renderer.setPixelRatio(view.DPR);
   renderer.setSize(view.W, view.H, false);
   hud.width = view.W * view.DPR; hud.height = view.H * view.DPR;
@@ -71,7 +71,11 @@ export function replayIntro() { if (cur && cur.howto) intro = { t: 0 }; }
 export const current = () => cur;
 
 // ---------- HUD helpers ----------
+// the same screens are used when playing on a phone alone, so controller words become touch words
+const WORDS = [[/^A$/, ''], [/^A = pass.*$/, 'Pass · swipe to shoot'], [/^A = tackle$/, 'Pass = tackle'], [/^Gloves follow your phone.*$/, 'Gloves follow your finger · Catch as it arrives'], [/^Load an audio file on the TV first$/, 'Tap to pick from this phone'], [/^Want a co-op partner.*$/, ''], [/Gentle flick = small number · Hard flick/, 'Slow swipe = small number · Fast swipe'], [/Point( at \w+ \w+)?( and|:)? (and )?press A/i, 'Tap to choose'], [/point and press A|point and click/i, 'tap one'], [/Pick a flight and click/, 'Tap a flight'], [/^A · play again\s+B · menu$/, 'Tap to play again'], [/^Power · next flight.*$/, 'Tap for the next flight'], [/^Mouse = yoke.*$/, 'Turn the phone like a wheel to fly'], [/^Mouse: hold the button.*$/, 'Hold Swing to build power, let go to hit'], [/Hold A to draw/, 'Hold Draw'], [/Hold A to zoom in/, 'Hold Scope to zoom in'], [/Hold A to reel/, 'Hold Reel'], [/Tip the rod up, then flick it forward to cast/, 'Swipe down fast to cast'], [/Flick the rod up \(or press A\)/i, 'Press Reel'], [/Flick up \(or press A\)/, 'Press Reel'], [/Aim… flick when/, 'Aim… press Throw when'], [/^Now! Flick!$/, 'Now! Throw!'], [/Aim with the circle, flick your wrist to crack/, 'Tap things to crack the whip'], [/Hold A while you draw/, 'Draw a bigger shape'], [/Hold A/g, 'Hold the button'], [/hold A/g, 'hold the button'], [/press A/gi, 'tap'], [/Flick/g, 'Swipe'], [/flick/g, 'swipe'], [/ · B goes back.*$|  ·  B goes back.*$/, '']], said = new Map();
+function touchWords(s) { let r = said.get(s); if (r == null) { r = s; for (const [a, b] of WORDS) r = r.replace(a, b); if (said.size > 800) said.clear(); said.set(s, r); } return r; }
 export function text(s, x, y, size, color = '#fff', align = 'center', weight = 800, stroke = 0, strokeColor = 'rgba(10,8,30,.85)') {
+  if (inp.touch) s = touchWords(String(s));
   ctx.font = `${weight} ${size}px 'Baloo 2', system-ui, sans-serif`;
   ctx.textAlign = align; ctx.textBaseline = 'middle';
   if (stroke) { ctx.lineWidth = stroke; ctx.strokeStyle = strokeColor; ctx.lineJoin = 'round'; ctx.strokeText(s, x, y); }
@@ -415,16 +419,17 @@ export const players = [0, 1, 2, 3].map(n => new Player(n));
 export const inp = players[0];
 export const activePlayers = () => players.filter(p => p.active);
 export function sendPhone(obj, n = 0) { players[n].send(obj); }
-export function buzz(ms, n = 0) { players[n].send({ t: 'buzz', ms }); }
+export function buzz(ms, n = 0) { if (!n && inp.touch && navigator.vibrate) navigator.vibrate(ms); players[n].send({ t: 'buzz', ms }); }
 function recenter(withPitch = true) { inp.recenter(withPitch); }
 export function setRecenterHook(f) { inp.onRecenter = f; }
-function setBtn(k, v) { inp.setBtn(k, v); }
+export function setBtn(k, v) { inp.setBtn(k, v); }
+export function setStick(x, y) { inp.jx = x; inp.jy = y; }
 function updateInput(dt) { for (const p of players) p.update(dt); }
 
 // mouse/keyboard fallback (player 1)
-addEventListener('pointermove', e => { inp.mx = e.clientX; inp.my = e.clientY; });
-glCanvas.addEventListener('pointerdown', e => { if (inp.mode === 'mouse') { inp.mx = e.clientX; inp.my = e.clientY; if (e.button === 2) setBtn('b', 1); else setBtn('a', 1); } });
-addEventListener('pointerup', () => { if (inp.mode === 'mouse') { setBtn('a', 0); setBtn('b', 0); } });
+addEventListener('pointermove', e => { if (inp.touch) return; inp.mx = e.clientX; inp.my = e.clientY; });
+glCanvas.addEventListener('pointerdown', e => { if (inp.mode === 'mouse' && !inp.touch) { inp.mx = e.clientX; inp.my = e.clientY; if (e.button === 2) setBtn('b', 1); else setBtn('a', 1); } });
+addEventListener('pointerup', () => { if (inp.mode === 'mouse' && !inp.touch) { setBtn('a', 0); setBtn('b', 0); } });
 glCanvas.addEventListener('contextmenu', e => e.preventDefault());
 const keys = {};
 function keyStick() {
@@ -649,7 +654,10 @@ function host() {
     c.on('close', () => { if (tv.conn === c) tv.conn = null; const p = players.find(x => x.conn === c); if (p) { p.conn = null; playerLost(p); } });
   });
 }
-document.getElementById('mouse').addEventListener('click', () => { audio(); inp.mode = 'mouse'; showLobby(false); onConnect(); });
+export function playHere() { audio(); inp.mode = 'mouse'; showLobby(false); onConnect(); }
+document.getElementById('mouse').addEventListener('click', playHere);
+export const resizeView = () => resize();
+let touchHelp = null; export function setTouchHelp(f) { touchHelp = f; }
 
 // ---------- reel: circling the thumbstick on the phone ----------
 // p.reel accumulates how far you've turned the stick around its centre (radians, clockwise positive)
@@ -716,7 +724,12 @@ export function drawPose(pose, cx, cy, s, t = 0) {
   ctx.restore();
 }
 function drawIntro(h, t) {
-  const { W, H } = view;
+  const { W, H } = view, own = inp.touch && touchHelp && touchHelp(cur.id);
+  if (own) {                                                // playing on the phone itself: bigger words, no "how to hold it" drawing
+    ctx.fillStyle = 'rgba(8,10,28,.86)'; ctx.fillRect(0, 0, W, H); text(h.title, W / 2, H * .15, H * .12, h.color || '#ffd84a', 'center', 800); const size = H * .056, w = Math.min(W * .78, H * 1.75), x = (W - w) / 2; let y = H * .33;
+    for (const line of own) { ctx.fillStyle = h.color || '#ffd84a'; ctx.beginPath(); ctx.arc(x - size * .7, y, size * .2, 0, 7); ctx.fill(); y += wrapText(line, x, y, w, size, size * 1.25) * size * 1.25 + size * .55; }
+    ctx.globalAlpha = .7 + .3 * Math.sin(t * 4); text('Tap to start', W / 2, H * .9, H * .07, '#fff', 'center', 800); ctx.globalAlpha = 1; return;
+  }
   ctx.fillStyle = 'rgba(8,10,28,.78)'; ctx.fillRect(0, 0, W, H);
   const pw = Math.min(W * .86, 1180), ph = Math.min(H * .78, 640), px = (W - pw) / 2, py = (H - ph) / 2;
   ctx.fillStyle = 'rgba(20,26,60,.96)'; rrect(px, py, pw, ph, 30); ctx.fill();

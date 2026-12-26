@@ -1,9 +1,9 @@
 // Air Drums: the phone is a drumstick. Point it at a drum and strike down; A is the kick pedal.
 // Strikes are detected on the phone itself (instant). Rhythm mode: rings shrink onto the drum to hit, on the beat.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, AC, master, audio, getNoise, fx } from './core.js?v=23';
-import { glow, reflections, crowd as makeCrowd, beam, motes, Rings } from './look.js?v=23';
-import { SynthSong } from './music.js?v=23';
+  store, clamp, lerp, rand, pick, D2R, AC, master, audio, getNoise, fx } from './core.js?v=24';
+import { glow, reflections, crowd as makeCrowd, beam, motes, Rings } from './look.js?v=24';
+import { SynthSong } from './music.js?v=24';
 
 const GROOVE = { id: 'groove', name: 'Backbeat', bpm: 96, level: 1, root: 57, color: '#ff7a3a', seed: 5, speed: 8, prog: [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]] };
 
@@ -180,6 +180,9 @@ export const Drums = {
   onKey(k) { if (k === 'k' && this.state === 'play') this.strike('kick', 1); },
   // which drum the stick points at
   aimedDrum(q = inp.q) {
+    if (inp.touch) {                                        // on the phone's own screen: the drum under your finger
+      let b = null, bd = view.H * .27; for (const d of DRUMS) { _d.copy(d.pos).project(this.camera); const D = Math.hypot((_d.x + 1) / 2 * view.W - inp.mx, (1 - _d.y) / 2 * view.H - inp.my); if (D < bd) { bd = D; b = d; } } this.lastAim = b; return b;
+    }
     const f = _f.set(0, 0, -1).applyQuaternion(q), h = this.hand || HAND0;
     let best = null, ba = 1e9;
     for (const d of DRUMS) {

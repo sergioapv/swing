@@ -1,8 +1,8 @@
 // Dice Dash: everyone gets the same target number and rolls at the same time. First to land on it wins the round.
 // The skill: a gentle flick rolls small numbers, a hard flick rolls big ones.
-import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex, store, clamp, lerp, rand, fx, audio, tone, noise, PCOLORS } from './core.js?v=23';
-import { glow, reflections, sky, motes, Rings, face, trees } from './look.js?v=23';
-import { Flick } from './soccer.js?v=23';
+import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex, store, clamp, lerp, rand, fx, audio, tone, noise, PCOLORS } from './core.js?v=24';
+import { glow, reflections, sky, motes, Rings, face, trees } from './look.js?v=24';
+import { Flick } from './soccer.js?v=24';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TW = .56, X0 = -5.6;      // tile spacing, x of the start tile
 const LZ = [[0], [-.95, .95], [-1.7, 0, 1.7], [-2.4, -.8, .8, 2.4]];                          // lane z for 1..4 racers
@@ -63,6 +63,7 @@ export const Dice = {
   pressP(n, k) { if (k === 'a') this.charge(n, true); }, releaseP(n, k) { if (k === 'a') this.charge(n, false); },
   charge(n, on) { const r = this.R.find(q => q.i === n && !q.bot); if (!r) return; if (on) { r.hold = this.free(r) ? .001 : 0; } else if (r.hold) { const q = this.meter(r); r.hold = 0; this.roll(r, q); } },      // holding A swings the strength meter back and forth
   meter(r) { return .5 - .5 * Math.cos(r.hold * 2.6); },
+  swipe(q) { const r = this.R.find(r => r.i === 0 && !r.bot); if (r) this.roll(r, q); },                       // phone only: strength measured from the finger
   free(r) { return this.state === 'race' && !r.roll && !r.path.length; },
   roll(r, q) { if (!this.free(r)) return; const n = rollFor(q), d = r.die; r.q = q; r.roll = { n, t: 0, T: .72 + q * .22, from: V(X0 - 2.6, .9 + q * .7, r.z + rand(-.1, .1)), spin: V(rand(-1, 1), rand(-.4, .4), -1.4).normalize(), turns: 9 + q * 12, end: new THREE.Quaternion().setFromAxisAngle(UP, rand(-.35, .35)).multiply(new THREE.Quaternion().setFromUnitVectors(NRM[n], UP)) }; r.rolls++; noise(.12, { f: 1800, vol: .12 + q * .15 }); if (!r.bot) buzz(18 + q * 40, r.i); },
   settle(r) {
@@ -75,7 +76,7 @@ export const Dice = {
     if (this.state === 'show') { const c = Math.ceil(this.t); if (c !== this.tick && this.t < 1.6 && c > 0) tone(520, .1, { vol: .2 }); this.tick = c; if (this.t <= 0) { this.state = 'race'; tone(1040, .3, { vol: .25 }); } }
     for (const r of this.R) {
       if (r.hold) r.hold += dt; r.lastT = (r.lastT || 0) - dt;
-      if (this.state === 'race') { if (!r.bot && f[r.i]) this.roll(r, clamp((f[r.i].peak - 170) / 600, 0, 1)); if (r.bot && this.free(r) && (r.wait -= dt) <= 0) { const nd = this.T - r.pos, slow = this.mode.id === 'kids' ? 1.5 : 1; this.roll(r, clamp((clamp(nd, 1, 6) - 1) / 5 + rand(-.28, .28), 0, 1)); r.wait = rand(.55, 1.5) * slow; } }
+      if (this.state === 'race') { if (!r.bot && f[r.i] && !(inp.touch && !r.i)) this.roll(r, clamp((f[r.i].peak - 170) / 600, 0, 1)); if (r.bot && this.free(r) && (r.wait -= dt) <= 0) { const nd = this.T - r.pos, slow = this.mode.id === 'kids' ? 1.5 : 1; this.roll(r, clamp((clamp(nd, 1, 6) - 1) / 5 + rand(-.28, .28), 0, 1)); r.wait = rand(.55, 1.5) * slow; } }
       const d = r.die, q = r.roll; if (q) { q.t += dt / q.T; const u = Math.min(1, q.t), e = 1 - Math.pow(1 - u, 2.2), b = Math.abs(Math.cos(Math.pow(u, .8) * Math.PI * 2.5)) * Math.pow(1 - u, 1.4); d.position.set(lerp(q.from.x, X0 - 1.15, e), .31 + b * q.from.y * 1.3, lerp(q.from.z, r.z, e)); const h = Math.floor(Math.pow(u, .8) * 2.5 + .5); if (h !== q.h) { q.h = h; if (h) { noise(.04, { f: 900, vol: .22 * (1 - u) + .06 }); dust.spawn(V(d.position.x, .1, d.position.z), 3, ['#ffffff'], .8, .03, -2, .3); } } d.quaternion.setFromAxisAngle(q.spin, (1 - e) * q.turns).multiply(q.end); if (u >= 1) this.settle(r); }
       const P = r.p; if (r.path.length) { r.hop += dt / .13; const n = r.path[0], u = Math.min(1, r.hop); r.shown = lerp(r.fromN, n, u); P.b.position.y = Math.sin(u * Math.PI) * .34; P.b.scale.set(1 - Math.sin(u * Math.PI) * .08, 1 + Math.sin(u * Math.PI) * .14, 1); if (u >= 1) { r.path.shift(); r.fromN = r.shown = n; r.hop = 0; tone(420 + n * 26, .06, { vol: .13, type: 'triangle' }); if (!r.path.length) { P.b.position.y = 0; P.b.scale.set(1, 1, 1); if (r.pos === this.T && this.state === 'race') this.win(r); else if (r.over) { r.over = false; const s = toScreen(V(this.x(r.pos), 1.2, r.z), camera); pop(s.x, s.y, 'Too far! Back you go', '#ffb0a0', 32); if (!r.bot) buzz(90, r.i); tone(220, .2, { vol: .2, f2: 130 }); } } } }
       else if (this.state === 'won' || this.state === 'over') P.b.position.y = r === this.w ? Math.abs(Math.sin(t * 7)) * .5 : 0; else P.b.position.y = Math.abs(Math.sin(t * 3 + r.i)) * .02; P.g.position.set(this.x(r.shown), .12, r.z); P.g.rotation.y = r === this.w && this.state === 'won' ? t * 6 : .35;
@@ -94,7 +95,7 @@ export const Dice = {
     // the target, always on show
     ctx.fillStyle = 'rgba(14,36,72,.88)'; rrect(W / 2 - H * .17, H * .02, H * .34, H * .13, 18); ctx.fill(); text('Target', W / 2 - H * .075, H * .086, H * .036, '#cfe4ff', 'center', 700); text(String(this.T), W / 2 + H * .075, H * .088, H * .1, '#ffd84a', 'center', 800);
     // one card per racer
-    const n = this.R.length, w = Math.min(W * .235, W * .94 / n - W * .01), h = H * .165, y = H * .815; this.R.forEach((r, i) => {
+    const n = this.R.length, w = Math.min(W * (inp.touch ? .205 : .235), W * .94 / n - W * .01), h = H * .165, y = H * .815; this.R.forEach((r, i) => {
       const x = W / 2 + (i - (n - 1) / 2) * (w + W * .01) - w / 2, c = PCOLORS[r.i], need = this.T - r.pos, idle = this.free(r); ctx.fillStyle = 'rgba(14,30,62,.88)'; rrect(x, y, w, h, 16); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = c; rrect(x, y, w, h, 16); ctx.stroke(); text(this.name(r), x + w * .05, y + h * .19, h * .19, c, 'left', 800); for (let s = 0; s < WINS; s++) text(s < r.stars ? '★' : '☆', x + w * .95 - (WINS - 1 - s) * h * .2, y + h * .2, h * .2, '#ffd84a', 'center', 800);
       text(String(r.pos), x + w * .05, y + h * .55, h * .42, '#fff', 'left', 800); text(need ? need + ' to go' : 'Done!', x + w * .95, y + h * .55, h * .23, need <= 6 ? '#ffd84a' : '#cfe4ff', 'right', 800);
       // strength meter: soft … hard, with the last roll (or the swinging charge) marked

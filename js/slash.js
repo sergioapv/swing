@@ -1,8 +1,8 @@
 // Beat Slash: 3D rhythm sword game. Blocks fly at you on the beat; cut each one in its arrow's direction.
 import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pointer, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=23';
-import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=23';
-import { renderer, quality } from './core.js?v=23';
+  store, clamp, lerp, rand, D2R, angDiff, audio, AC } from './core.js?v=24';
+import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=24';
+import { renderer, quality } from './core.js?v=24';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -268,6 +268,7 @@ export const Slash = {
       if (k === 'b') { go(games.menu); return; }
       const it = this.cards()[this.hover];
       if (!it) return;
+      if (it.kind === 'none' && inp.touch) { document.getElementById('songfile').click(); return; }
       if (it.kind === 'none') { songmsg.textContent = 'Use the button here on the TV (mouse/remote) or drop a file'; return; }
       audio(); this.beginSong(it);
     } else if (s === 'play') {

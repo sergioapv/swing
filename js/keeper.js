@@ -1,7 +1,7 @@
 // Goalkeeper: you're in goal and your gloves go where you point the phone. Two phones: a penalty shootout.
-import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, PCOLORS } from './core.js?v=23';
-import { glow, Rings } from './look.js?v=23';
-import { V, G, BR, stadium, pitchTex, stand, Goal, makeBall, makePlayer, ambience, roar, whistle, thump, Flick } from './soccer.js?v=23';
+import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, PCOLORS } from './core.js?v=24';
+import { glow, Rings } from './look.js?v=24';
+import { V, G, BR, stadium, pitchTex, stand, Goal, makeBall, makePlayer, ambience, roar, whistle, thump, Flick } from './soccer.js?v=24';
 
 const GW = 5.6, GH = 2.3, HZ = -.3, X0 = GW / 2 - .2;       // goal at z = 0, the pitch is towards -z
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, view.W / view.H, .05, 400);
@@ -61,7 +61,7 @@ export const Keeper = {
   // ---- buttons ----
   press(k) { if (this.state === 'over') { if (this.t > .8) k === 'a' ? this.setup() : go(games.menu); return; } if (k === 'b') { go(games.menu); return; } if (k === 'a') { this.aT = this.clock || 0; if (this.state === 'fly' && !this.duo) gloves.forEach(g => { g.squeeze = 1; }); } },
   pressP(n, k) { if (n === 1 && k === 'a' && this.state === 'over' && this.t > .8) this.setup(); },
-  aimOf(i, flip = 1) { const p = players[i], P = p.mode === 'mouse' ? p.apitch : p.apitch - p.pitch0; return [clamp(flip * p.ayaw / 24 * X0, -X0 - .15, X0 + .15), clamp(1.1 + P / 17 * 1.05, .12, GH - .05)]; },      // small, comfortable angles cover the whole goal
+  aimOf(i, flip = 1) { if (inp.touch && !i) return [clamp((inp.mx / view.W - .5) * 2.24 * X0, -X0 - .15, X0 + .15), clamp((.87 - inp.my / view.H) / .69 * GH, .12, GH - .05)]; const p = players[i], P = p.mode === 'mouse' ? p.apitch : p.apitch - p.pitch0; return [clamp(flip * p.ayaw / 24 * X0, -X0 - .15, X0 + .15), clamp(1.1 + P / 17 * 1.05, .12, GH - .05)]; },      // small, comfortable angles cover the whole goal
   update(dt, t) {
     this.clock = (this.clock || 0) + dt; this.t += this.state === 'over' ? dt : -dt; const f = [this.fl[0].update(dt), this.fl[1].update(dt)]; goal.update(dt); crowds.forEach(c => c.update(dt, t)); rings.update(dt); dust.update(dt); spark.update(dt); trail.update(dt);
     this.duo ? this.pens(dt, t, f) : this.solo(dt, t); ballM.place(this.bp); ballM.spin(this.bv.lengthSq() ? this.bv : V(0, 0, 0), dt); wall.forEach(p => { p.animate(dt, 0, t); if (p.jump > 0) { p.jump -= dt * 1.7; p.in_.position.y = Math.sin(clamp(p.jump, 0, 1) * Math.PI) * .45; } });

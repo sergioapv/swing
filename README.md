@@ -101,3 +101,7 @@ Both the phone and the TV lobby show a status line (`Direct: … · Relay: …`)
 - `js/wizard.js`: `recognize()` resamples a stroke to 40 points and compares it with templates.
 - `js/conductor.js`: a beat is the bottom of a downward stroke; tempo and phase follow it, and the music holds when beats stop.
 - `js/soccer.js`: stadium, goal with a live net, ball, footballers and flick detection shared by `js/football.js` and `js/keeper.js`.
+
+## Phone only
+
+Open the main page on a phone and tap **Play on this phone**. `js/touch.js` reuses the mouse mode: finger = pointer, swipe = swing, plus on-screen buttons per game (the `CFG` table). Tilt steers the plane, nudges the aim (archery, darts, sniper) and dodges in boxing. The picture is always sideways and is rotated in CSS when the phone is upright. Saber Versus is hidden because it needs a controller each.

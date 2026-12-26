@@ -1,8 +1,8 @@
 // Fishing: the phone is the rod. Lift back + flick forward to cast; jerk up when the bobber goes under;
 // circle your thumb on the phone's stick to reel. Keep the line tension in the green.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise, fx } from './core.js?v=23';
-import { glow, reflections, sky, grass, trees, motes, rippleNormals, Rings } from './look.js?v=23';
+  store, clamp, lerp, rand, pick, D2R, tone, noise, fx } from './core.js?v=24';
+import { glow, reflections, sky, grass, trees, motes, rippleNormals, Rings } from './look.js?v=24';
 
 const FISH = [
   { name: 'Perch', min: .2, max: .9, col: 0x8a9a3a, pull: .7, stam: 5 },
@@ -138,7 +138,7 @@ export const Fishing = {
         const CH = this.castH || (this.castH = []), now = performance.now();
         CH.push([now, pitch]); while (CH.length > 2 && now - CH[0][0] > 550) CH.shift();
         let hi = -Infinity; for (const h of CH) hi = Math.max(hi, h[1]);
-        if (hi - pitch > 25 && hi > 15 && inp.speed > 250) {
+        if (inp.touch ? hi - pitch > 7 && inp.speed > 130 : hi - pitch > 25 && hi > 15 && inp.speed > 250) {
           CH.length = 0;
           const f = _f.set(0, 0, -1).applyQuaternion(inp.q);
           const power = clamp((inp.speed - 250) / 650, .2, 1);
