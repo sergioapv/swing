@@ -1,8 +1,8 @@
 // Woodshop: a wood lathe. The phone is the chisel. The wood is a live profile (radius along its length) drawn by the graphics card,
 // so it really changes shape, and its rings and heartwood are solid: cut deeper and you see what was inside.
-import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, pop, toScreen, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, noise, canvasTex, padUI, AC, master, getNoise, D2R } from '../core.js?v=28';
-import { glow, reflections, motes, dot, Rings } from '../look.js?v=28';
-import { loadModel, part } from '../assets.js?v=28';
+import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, pop, toScreen, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, noise, canvasTex, padUI, AC, master, getNoise, D2R } from '../core.js?v=29';
+import { glow, reflections, motes, dot, Rings } from '../look.js?v=29';
+import { loadModel, part } from '../assets.js?v=29';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, N = 256, ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 const [LATHE, TOOLS, ROOM] = await Promise.all(['wood/lathe.glb', 'wood/tools.glb', 'wood/room.glb'].map(p => loadModel(p)));

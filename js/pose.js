@@ -1,8 +1,8 @@
 // The 3D "how to hold your phone" picture on the how-to screen: a gloved hand and a phone doing the move, with the TV in front of it.
 //   howto.pose: remote · bow · sword · paddle · club · rod · stick · wand · baton · fist · yoke/wheel · flat · dial · pan · iron · lens · throw · lift · twohand
 //   howto.anim (optional): t => ({ hold: 'point'|'wheel'|'flat'|'floor'|'up'|'mirror', yaw, pitch, roll, x, y, z, hands: 1|2 })  degrees / phone lengths, same signs as the test rig
-import { THREE, view, renderer, D2R, clamp } from './core.js?v=28';
-import { reflections } from './look.js?v=28';
+import { THREE, view, renderer, D2R, clamp } from './core.js?v=29';
+import { reflections } from './look.js?v=29';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const S = Math.sin, ease = k => k * k * (3 - 2 * k), beat = (t, T, a, b) => { const u = t % T; return u < a ? ease(u / a) : u < a + b ? 1 - ease((u - a) / b) : 0; };   // up in a, back in b, once every T

@@ -73,7 +73,7 @@ body.known #manual{display:none}body:not(.known) #other{display:none}#other{back
     <button id="other">Use a different code</button>
     <small id="diag"></small>
     <p class="opt">No TV or laptop around? <a href="./?phone">Play on this phone only</a></p>
-    <small class="opt">v28</small>
+    <small class="opt">v29</small>
   </div>
   <div id="pad" class="page">
     <div id="top"><span id="you">Player</span><span id="net"></span></div>
@@ -92,7 +92,7 @@ body.known #manual{display:none}body:not(.known) #other{display:none}#other{back
 </div>
 <script>
 // Self-update: an open tab or a cached page keeps running old code, so check for a newer version and reload.
-window.SWING_V = 28;
+window.SWING_V = 29;
 window.__errs = [];
 addEventListener('error', e => window.__errs.push(String(e.message || e.error || 'error').slice(0, 160)));
 addEventListener('unhandledrejection', e => { const m = String(e.reason && e.reason.message || e.reason); if (!/gesture|resume|play\(|AudioContext|NotAllowed/i.test(m)) window.__errs.push(m.slice(0, 160)); });
@@ -108,6 +108,6 @@ swingCheckUpdate();
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="pad.js?v=28"></script>
+<script src="pad.js?v=29"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@
 //   'wheel': phone held sideways in two hands like a steering wheel · 'flat': phone flat like a tray, screen up
 // Call level(player, hold) when play begins, so the way you hold it then is the middle.
 // Works with a phone controller, with the phone alone (touch.tilt: 'raw' in the game's touch config), and with the mouse or a finger as fallback.
-import { THREE, view, clamp, D2R } from './core.js?v=28';
+import { THREE, view, clamp, D2R } from './core.js?v=29';
 const u = new THREE.Vector3(), q = new THREE.Quaternion(), S = new WeakMap(), asin = v => Math.asin(clamp(v, -1, 1)) / D2R;
 function read(p, hold) {
   if (p.mode === 'mouse') { if (p.touch && p.tilt) return hold === 'wheel' ? [p.tilt.roll, -p.tilt.lean] : [p.tilt.roll, -p.tilt.lean]; return null; }

@@ -1,6 +1,6 @@
 // Playing on the phone itself, with no second screen. The finger stands in for the mouse pointer (see "mouse" mode in core.js),
 // swipes stand in for swings, and each game gets the on-screen buttons it needs. Tilting the phone steers the plane and nudges the aim.
-import { inp, view, current, inIntro, isLobby, playHere, setBtn, setStick, setTouchHelp, resizeView, toast, audio, clamp, D2R, PXDEG } from './core.js?v=28';
+import { inp, view, current, inIntro, isLobby, playHere, setBtn, setStick, setTouchHelp, resizeView, toast, audio, clamp, D2R, PXDEG } from './core.js?v=29';
 
 const $ = id => document.getElementById(id), gl = $('gl');
 // drag: 'abs' the pointer is under your finger · 'rel' the finger pushes the aim around like a trackpad · 'draw' like abs, with A held while touching

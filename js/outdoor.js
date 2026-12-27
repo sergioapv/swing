@@ -1,6 +1,6 @@
 // Nature kit shared by the outdoor games (archery, golf, fishing, whip): terrain with splat colours, grass and leafy trees that
 // bend in one common wind, rocks, mountain rings, clear water with reflections and ripples, birds, steady aiming, and small generative music.
-import { THREE, renderer, quality, clamp, lerp, AC, master, getNoise, view, D2R } from './core.js?v=28';
+import { THREE, renderer, quality, clamp, lerp, AC, master, getNoise, view, D2R } from './core.js?v=29';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), TAU = Math.PI * 2;
