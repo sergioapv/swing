@@ -1,296 +1,214 @@
-// Whip: 3D desert shooting gallery. Aim with the circle, flick to crack. 60 seconds.
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, hudBox, results, toScreen, pop, Particles, canvasTex, store, clamp, lerp, rand, pick, tone, noise, fx } from './core.js?v=31';
-import { glow, reflections, sky, motes, Rings } from './look.js?v=31';
+// Whip: aim with the circle, flick to crack. One minute in Rattle Gulch, then you chase the runaway pie train and stop it.
+// The whip is a rope of 36 weights: your wrist sends a loop down it and the tip snaps over at the end.
+import { THREE, view, ctx, inp, quality, sfx, buzz, go, games, text, rrect, hudBox, plate, fit, results, toScreen, pop, Particles, store, clamp, lerp, rand, pick, tone, noise, fx, AC, padSound, D2R } from './core.js?v=32';
+import { glow, reflections, sky, Rings, motes, dot } from './look.js?v=32';
+import { loadModel, part, instances } from './assets.js?v=32';
+import { V, C, TAU, ss, damp, rng, fbm, noise2, air, setWind, blow, land, terrain, meadow, rocks, birds, Ambience } from './outdoor.js?v=32';
 
-const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xf09a68, 35, 210);
-sky(scene, { top: 0x23306e, mid: 0xd0607a, low: 0xffb264, sun: 0xffc070, sunDir: [-.18, .1, -.98], clouds: .5, cloudCol: 0xffa58c, sunSize: 7 });
-reflections(scene, { top: 0x4a4a8c, mid: 0xffa070, ground: 0xb8683a, lamp: 0xffd0a0, lampPower: 3, intensity: .5 });
-const camera = new THREE.PerspectiveCamera(55, view.W / view.H, .05, 500);
-camera.position.set(0, 1.6, 1.2);
-camera.lookAt(0, 1.35, -8);
-scene.add(new THREE.HemisphereLight(0xffd6b0, 0x7a4022, .7));
-const sunL = new THREE.DirectionalLight(0xffb070, 1.8); sunL.position.set(-25, 14, -30); scene.add(sunL);
-const fill = new THREE.DirectionalLight(0x8fa8ff, .5); fill.position.set(10, 8, 10); scene.add(fill);
+const [SM, ST, TR] = await Promise.all(['small', 'street', 'train'].map(n => loadModel('whip/' + n + '.glb')));
+const cp = (root, n, x = 0, y = 0, z = 0, s = 1, ry = 0) => { const o = part(root, n).clone(); o.position.set(x, y, z); o.rotation.set(0, ry, 0); o.scale.setScalar(s); return o; };
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, view.W / view.H, .05, 700); scene.fog = new THREE.Fog(0xf0a070, 40, 260);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x7a4022, .8), sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .03; Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 13, bottom: -13, near: 1, far: 80 }); sun.target.position.set(0, 1, -9); scene.add(hemi, sun, sun.target);
+const STRATA = 'float st = fract(vWP.y * .13 + d2.b * .22), s2 = fract(vWP.y * .47 + d1.b * .2); c = mix(c, c * mix(vec3(1.2, 1.08, .95), vec3(.74, .6, .6), smoothstep(.3, .7, st)) * (.86 + .26 * smoothstep(.4, .6, s2)), rockK);';
+const sandMat = o => land({ grass: [0xc98e5a, 0xeabf86], dirt: 0xb07a50, rock: 0xc87a56, rock2: 0x8a4c44, sand: 0xf0d0a0, slope: [.6, .84], bump: .7, wind: .12, extra: STRATA, ...o });
+const G = [new THREE.Group(), new THREE.Group()]; scene.add(...G);
 
-// ground
-const sandTex = canvasTex(256, 256, (c, w, h) => {
-  c.fillStyle = '#d6955c'; c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 2500; i++) { c.fillStyle = Math.random() < .5 ? 'rgba(160,95,50,.25)' : 'rgba(255,220,170,.25)'; c.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
-}, [40, 40]);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ map: sandTex, roughness: 1 }));
-ground.rotation.x = -Math.PI / 2; ground.position.z = -100; scene.add(ground);
-// sun + mesas
-const mesaMat = new THREE.MeshStandardMaterial({ color: 0xa8483a, roughness: 1, flatShading: true });
-for (const [x, z, r, h] of [[30, -110, 16, 22], [55, -140, 12, 30], [-60, -150, 20, 18], [-20, -170, 10, 26], [90, -120, 9, 14], [-95, -110, 14, 20]]) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r * .8, r * 1.15, h, 7), mesaMat); m.position.set(x, h / 2, z); scene.add(m);
-}
-// cacti
-const cactusMat = new THREE.MeshStandardMaterial({ color: 0x3f7f3a, roughness: .8 });
-function cactus(x, z, s) {
-  const g = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CapsuleGeometry(.25, 2, 4, 10), cactusMat); trunk.position.y = 1.25; g.add(trunk);
-  for (const side of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.15, .6, 4, 8), cactusMat); arm.position.set(side * .45, 1.4 + side * .2, 0); g.add(arm);
-    const link = new THREE.Mesh(new THREE.CapsuleGeometry(.14, .3, 4, 8), cactusMat); link.rotation.z = Math.PI / 2; link.position.set(side * .3, 1.1 + side * .2, 0); g.add(link);
-  }
-  g.position.set(x, 0, z); g.scale.setScalar(s); scene.add(g);
-}
-cactus(-7, -14, 1.2); cactus(8, -18, 1.4); cactus(-14, -26, 1.6); cactus(16, -30, 1.3); cactus(4, -40, 1.8);
-// fence
-const wood = new THREE.MeshStandardMaterial({ color: 0x7a4a22, roughness: .9 });
-const FENCE_Z = -7, RAIL_Y = 1.05;
-for (let x = -5; x <= 5.01; x += 1.25) { const p = new THREE.Mesh(new THREE.BoxGeometry(.16, 1.3, .16), wood); p.position.set(x, .65, FENCE_Z); scene.add(p); }
-for (const [y, h] of [[RAIL_Y - .05, .1], [.55, .09]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(10.4, h, .12), wood); r.position.set(0, y, FENCE_Z); scene.add(r); }
-// wire for cans
-const WIRE_Y = 2.6, WIRE_Z = -10;
+// ---------- 1: Rattle Gulch ----------
+const FENCE_Z = -7, RAIL_Y = 1.05, WIRE_Y = 2.75, WIRE_Z = -10, SAL = V(-4.4, 0, -13.4), STO = V(2.7, 0, -14.2), BAN = V(8.6, 0, -13.8);
+const mesa = n => ss(.5, .545, n) * 20 + ss(.6, .635, n) * 14 + ss(.7, .73, n) * 9;
+const h1 = (x, z) => { const far = ss(-46, -84, z) + ss(38, 74, Math.abs(x)); return mesa(fbm(x * .021 + 4.2, z * .021 + 2.4, 3) + .05) * clamp(far, 0, 1) + (fbm(x * .11, z * .11) - .45) * (.35 + 1.4 * ss(12, 26, Math.abs(x) + Math.max(0, -z - 18) * .6)); };
 {
-  const wm = new THREE.MeshStandardMaterial({ color: 0x2a1a10 });
-  const w = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, 20, 6), wm); w.rotation.z = Math.PI / 2; w.position.set(0, WIRE_Y, WIRE_Z); scene.add(w);
-  for (const x of [-9, 9]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.2, WIRE_Y + .2, .2), wood); p.position.set(x, (WIRE_Y + .2) / 2, WIRE_Z); scene.add(p); }
+  const g = G[0], R = rng(6); g.add(terrain({ x0: -120, x1: 120, z0: -190, z1: 9, step: 2.1, h: h1, mat: sandMat(), splat: (x, z) => [ss(1.9, .8, Math.abs(z + 10.4 + Math.sin(x * .2) * .4)) * .8 + ss(.6, .75, noise2(x * .16, z * .16)) * .4, 0, 0] }));
+  g.add(cp(ST, 'saloon', SAL.x, h1(SAL.x, SAL.z), SAL.z), cp(ST, 'store', STO.x, h1(STO.x, STO.z), STO.z, 1, -.04), cp(ST, 'bank', BAN.x, h1(BAN.x, BAN.z), BAN.z, 1, -.22), cp(ST, 'tower', -11.2, h1(-11, -15), -15.5, 1.05, .4), cp(ST, 'vane_pole', SAL.x + 2.3, 6, SAL.z - .1, 1.2));
+  g.add(instances(part(ST, 'fence'), [-3.75, -1.25, 1.25, 3.75].map((x, i) => ({ p: [x, 0, FENCE_Z], rz: [.01, -.008, .006, -.01][i] })))); g.add(cp(ST, 'post', -5.9, 0, -7.6, 1.05), cp(ST, 'post', 6.05, 0, -7.4, 1.05, Math.PI));
+  g.add(instances(part(SM, 'barrel'), [[-6.9, -8.6, 1], [5.35, -6.2, .95], [-5.2, -6.1, .95], [6.1, -9.6, 1.05], [-1.2, -12.2, .9]].map(([x, z, s]) => ({ p: [x, h1(x, z), z], s })))); g.add(instances(part(SM, 'crate'), [[7.1, -8.7, 1, .3], [7.0, -8.6, .8, .1, .8], [-8, -9.8, 1.1, -.2], [.6, -12.6, .8, .2]].map(([x, z, s, r, y = 0]) => ({ p: [x, h1(x, z) + y, z], s, ry: r }))));
+  const cac = []; for (let i = 0; i < 40 && cac.length < 16; i++) { const x = (R() - .5) * 90, z = -17 - R() * 60; if (Math.abs(x) < 14 && z > -22) continue; cac.push({ p: [x, h1(x, z) - .1, z], s: .9 + R() * 1.1, ry: R() * 6 }); } cac.push({ p: [-9.4, 0, -8.6], s: 1.15, ry: .4 }, { p: [10.2, 0, -8.8], s: 1.0, ry: 2.4 }); g.add(instances(part(SM, 'cactus'), cac));
+  meadow(g, 900, r => { const x = (r() - .5) * 40, z = 1 - Math.pow(r(), 1.3) * 34; return noise2(x * .3, z * .3) < .5 || (Math.abs(x) < 9 && z < -11.5) ? null : [x, z, h1(x, z)]; }, { h: .36, a: 0x9a7a34, b: 0xd8b058, tip: 0xffe6a0, blades: 6 }); rocks(g, Array.from({ length: 6 }, () => { const x = (R() < .5 ? -1 : 1) * (7 + R() * 26), z = -5 - R() * 40; return [x, h1(x, z), z, .25 + R() * .8, .75]; }), { rock: 0xc06a48, rock2: 0x8a4434, grass: [0xc87a42, 0xd89a5a] });
+  const w = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, 21, 6), new THREE.MeshLambertMaterial({ color: 0x3a2418 })); w.rotation.z = Math.PI / 2; w.position.set(0, WIRE_Y, WIRE_Z); g.add(w); for (const x of [-10.3, 10.3]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.09, .11, WIRE_Y + .3, 10), new THREE.MeshLambertMaterial({ color: 0x7a4a24 })); p.position.set(x, WIRE_Y / 2, WIRE_Z); p.castShadow = true; g.add(p); }
+  motes(g, 120, [-8, 8, .1, 3.5, -14, 0], { size: .035, opacity: .5, color: 0xffd8a0 });
 }
-
-// ---------- targets ----------
-const bottleGeo = new THREE.LatheGeometry([[0, 0], [.07, 0], [.075, .02], [.075, .17], [.06, .21], [.028, .25], [.026, .33], [.032, .34], [0, .34]].map(p => new THREE.Vector2(p[0], p[1])), 20);
-const bottleMats = [0x2f9a46, 0x8a4a12, 0x2f7fb8].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: .12, metalness: .1, transparent: true, opacity: .82, emissive: c, emissiveIntensity: .15 }));
-const canTex = canvasTex(128, 64, (c, w, h) => { c.fillStyle = '#c9ced6'; c.fillRect(0, 0, w, h); c.fillStyle = '#e8503a'; c.fillRect(0, 14, w, 36); c.fillStyle = '#fff'; c.fillRect(20, 28, w - 40, 8); });
-const canGeo = new THREE.CylinderGeometry(.075, .075, .2, 18);
-const canMat = new THREE.MeshStandardMaterial({ map: canTex, metalness: .6, roughness: .35 });
-const plateGeo = new THREE.CylinderGeometry(.16, .12, .04, 20);
-const plateMat = new THREE.MeshStandardMaterial({ color: 0xf28a1d, roughness: .6 });
-const stringMat = new THREE.LineBasicMaterial({ color: 0x2a1a10 });
-
-const shards = new Particles(scene, 600, false);
-const sparks = new Particles(scene, 200, true), rings = new Rings(scene, 6);
-motes(scene, 140, [-8, 8, .1, 3.5, -14, 0], { size: .03, opacity: .5, color: 0xffd8a0 });
-// tumbleweed: a rolling ball of twigs, worth 50
-const weedMat = new THREE.MeshStandardMaterial({ color: 0xb98a4a, roughness: 1 });
-function makeWeed() { const g = new THREE.Group(); for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(new THREE.TorusGeometry(rand(.22, .36), .009, 4, 14, rand(3, 5.5)), weedMat); m.rotation.set(rand(0, 6), rand(0, 6), rand(0, 6)); g.add(m); } scene.add(g); return g; }
-
-// ---------- whip ----------
-const N = 30, SEG = .28;
-const HAND = new THREE.Vector3(.38, 1.02, .35);
-const handle = new THREE.Mesh(new THREE.CylinderGeometry(.03, .035, .34, 10), new THREE.MeshStandardMaterial({ color: 0x2a170a, roughness: .7 }));
-handle.geometry.translate(0, .17, 0); scene.add(handle);
-const ropeMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 7), new THREE.MeshStandardMaterial({ color: 0x6a3c1a, roughness: .8 }), N - 1);
-ropeMesh.frustumCulled = false; scene.add(ropeMesh);
-const rope = Array.from({ length: N }, (_, i) => { const p = new THREE.Vector3(HAND.x, .02, HAND.z - i * SEG); return { p, o: p.clone() }; });
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _mid = new THREE.Vector3(), _dir = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-
-function aimPoint(out, x = Whip.ax, y = Whip.ay) {
-  ndc.set(x / view.W * 2 - 1, -(y / view.H * 2 - 1));
-  ray.setFromCamera(ndc, camera);
-  const d = ray.ray.direction, o = ray.ray.origin;
-  let t = d.z < -1e-3 ? (FENCE_Z - .2 - o.z) / d.z : 8;
-  if (o.y + d.y * t < .05 && d.y < 0) t = (.05 - o.y) / d.y;
-  return out.copy(o).addScaledVector(d, clamp(t, 2, 14));
+const vane = cp(ST, 'vane', SAL.x + 2.3, 6 + 1.3, SAL.z - .1, 1.2); G[0].add(vane); const flock = birds(G[0], 6, { at: [8, 26, -70], r: 26, col: 0x3a2030, size: .8 });
+const PZ = -7.4, PER = 150, h2 = (x, z) => { const a = x / PER * TAU, u = Math.cos(a) * 2.2 + 11, v = Math.sin(a) * 2.2; return mesa(fbm(u * 1.15, v * 1.15 + z * .022, 3) + .06) * ss(-24, -46, z) + (fbm(u * 5, v * 5 + z * .1) - .42) * 2.4 * ss(-10.5, -20, z) - .05; };
+const TILES = [], W2 = { x: 0 };
+{ // ---------- 2: the pie train ----------
+  const g = G[1], R = rng(9), mat = sandMat({ grass: [0xb87e62, 0xdcaa80], rock: 0xa8604e, rock2: 0x6a3a4a }); { const f = mat.onBeforeCompile; mat.onBeforeCompile = s => { f(s); s.vertexShader = s.vertexShader.replace('vWP = (modelMatrix * vec4(position, 1.)).xyz;', 'vWP = position;'); }; }
+  const tg = new THREE.Group(); tg.add(terrain({ x0: 0, x1: PER, z0: -150, z1: 7, step: 2.4, h: h2, mat, splat: (x, z) => [ss(2.4, 1.4, Math.abs(z - PZ)) * .9 + ss(2.2, 1.2, Math.abs(z)) * .9, 0, 0] })); const L = (n, z0, z1) => Array.from({ length: n }, () => { const x = R() * PER, z = z0 + R() * (z1 - z0); return [x, h2(x, z), z]; });
+  tg.add(instances(part(SM, 'cactus'), L(13, -60, -13).map(p => ({ p, s: .9 + R() * 1.1, ry: R() * 6 })))); const poles = Array.from({ length: 10 }, (_, i) => i * 15); const pg = new THREE.Group(), wm = new THREE.MeshLambertMaterial({ color: 0x6a4428 }), pp = new THREE.Mesh(new THREE.CylinderGeometry(.09, .12, 6, 8).translate(0, 3, 0), wm), pb = new THREE.Mesh(new THREE.BoxGeometry(.12, .12, 1.9).translate(0, 5.5, 0), wm); pg.add(pp, pb); tg.add(instances(pg, poles.map(x => ({ p: [x, 0, -11.4] })))); const wp = []; for (let i = 0; i < 10; i++) for (let k = 0; k < 8; k++) for (const s of [-.8, .8]) { const f = q => [i * 15 + q * 15, 5.6 - Math.sin(q * Math.PI) * .7, -11.4 + s]; wp.push(...f(k / 8), ...f((k + 1) / 8)); } tg.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)), new THREE.LineBasicMaterial({ color: 0x3a2030 })));
+  rocks(tg, L(3, -30, -13).map(([x, y, z]) => [x, y, z, .4 + R() * 1.1, .75]), { rock: 0xb86048, rock2: 0x7a3a38, grass: [0xb86a48, 0xd08a5a] }); const bush = L(150, -26, -9.8).concat(L(60, -5.2, -2.2)); meadow(tg, 210, (() => { let i = 0; return () => { const p = bush[i++ % bush.length]; return [p[0], p[2], p[1]]; }; })(), { h: .5, a: 0x8a6a34, b: 0xc8a058, tip: 0xffd898, blades: 7 });
+  const rl = part(TR, 'rails'); tg.add(instances(rl, Array.from({ length: 75 }, (_, i) => ({ p: [i * 2 + 1, 0, PZ] })))); tg.add(instances(rl, Array.from({ length: 75 }, (_, i) => ({ p: [i * 2 + 1, -.04, 0] }))));
+  for (let i = 0; i < 3; i++) { const t = i ? tg.clone() : tg; t.traverse(o => { if (o.isMesh) o.castShadow = false; }); TILES.push(t); g.add(t); }
 }
+const car = new THREE.Group(); { const c = cp(TR, 'handcar', 0, 0, 0); c.rotation.y = 0; car.add(c); G[1].add(car); }
+// the train: caboose first, engine last. Local x runs along the track; the engine is at the left end
+const train = new THREE.Group(), CARS = [['caboose', 0, 5.4], ['boxcar', -6.6, 6.2], ['coach', -14.1, 7.2], ['flatcar', -21.3, 5.6], ['tender', -26.6, 3.4], ['loco', -32.3, 6.4]], wheels = []; G[1].add(train);
+for (const [n, x, L] of CARS) { const c = new THREE.Group(); c.position.x = x; c.add(cp(TR, n)); c.userData.n = n; train.add(c); if (n === 'loco') c.add(cp(TR, 'headlamp', ...part(TR, 'headlamp').position.toArray())); }
+{ const small = [], big = []; for (const [n, x, L] of CARS) if (n === 'loco') { for (const q of [-1.9, -.4, 1.1]) for (const z of [-.86, .86]) big.push([x + q, .92, z]); for (const q of [-3.2]) for (const z of [-.86, .86]) small.push([x + q + .3, .6, z]); } else for (const a of [-1, 1]) for (const b of [-.42, .42]) for (const z of [-.8, .8]) small.push([x + a * L * .3 + b, .6, z]);
+  for (const [nm, l] of [['wheel', small], ['bigwheel', big]]) { const P = part(TR, nm); P.traverse(o => { if (!o.isMesh) return; const I = new THREE.InstancedMesh(o.geometry, o.material, l.length); I.castShadow = true; I.frustumCulled = false; train.add(I); wheels.push({ I, l }); }); } }
+const BRAKE = -31.0, brake = cp(TR, 'brake', BRAKE, 2.05, 1.12, 1.25); train.add(brake); const LAMP = [[-2.9, 'l'], [-10.1, 'l'], [-10.6, 'l'], [-17.9, 'l'], [-18.4, 'l'], [-24.3, 'l']], WIN2 = [-1.6, 0, 1.6].map(x => x).concat([-1.9, 1.9].map(x => x - 6.6), [-2.7, -.9, .9, 2.7].map(x => x - 14.1));
+{ const f = CARS[3][1]; train.add(cp(SM, 'crate', f - 1.9, 1.08, .1, 1.05, .1), cp(SM, 'crate', f - 1.0, 1.08, -.4, .9, -.2), cp(SM, 'barrel', f + 2.1, 1.08, .2, 1), cp(SM, 'barrel', f + 1.3, 1.08, -.45, 1)); }
+const smoke = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: dot(), transparent: true, opacity: .34, depthWrite: false, color: 0xffd8c8 }), 26); smoke.frustumCulled = false; G[1].add(smoke); const SMK = Array.from({ length: 26 }, (_, i) => ({ t: i / 26, x: 0, y: -9, z: 0, s: 1 }));
+const streak = (() => { const n = 60, p = [], e = []; for (let i = 0; i < n; i++) { const a = [rand(-14, 14), rand(.4, 5), rand(-12, -3)]; p.push(...a, ...a); e.push(0, 1); } const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { o: { value: 0 }, a: { value: .3 } }, vertexShader: 'attribute float e; uniform float o; varying float k; void main(){ vec3 p = position; p.x = mod(p.x + o * 1.6 + 14., 28.) - 14. + e * 1.3; k = e; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }', fragmentShader: 'uniform float a; varying float k; void main(){ gl_FragColor = vec4(1., .88, .72, a * k); }' }); const s = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)).setAttribute('e', new THREE.Float32BufferAttribute(e, 1)), m); s.frustumCulled = false; G[1].add(s); return s; })();
+
+const PLACE = [
+  { sky: { top: 0x2a6cc4, mid: 0x8ab4d8, low: 0xffd9a0, sun: 0xffc070, sunDir: [-.32, .17, -.93], clouds: .5, cloudCol: 0xffe8d4, sunSize: 4 }, env: { top: 0x5a94d8, mid: 0xffdcb4, ground: 0xb8683a, lamp: 0xffd8a8, lampPower: 3, intensity: .6 }, fog: [0xeec8a4, 55, 330], hemi: [0xe4ecff, 0xa06a44, 1.05], key: [0xffd09a, 2.9, [-15, 14, 9]], wind: .8, song: { bpm: 92, root: 40, chords: [[0, 3, 7, 10], [0, 3, 7, 12], [5, 8, 12, 15], [7, 10, 14, 17]], pluck: .08, pad: .04, bass: .1, drum: .1 }, eye: [0, 1.6, 1.2], look: [0, 1.62, -8] },
+  { sky: { top: 0x2c3a94, mid: 0xc8709a, low: 0xffb870, sun: 0xffa050, sunDir: [.3, .1, -.95], clouds: .55, cloudCol: 0xff9a90, sunSize: 7 }, env: { top: 0x4a4a9c, mid: 0xffa884, ground: 0x8a4a3a, lamp: 0xffd0a0, lampPower: 3, intensity: .65 }, fog: [0xd88a8c, 40, 240], hemi: [0xe0ccff, 0x7a5060, 1.1], key: [0xffb884, 2.7, [-9, 13, 14]], wind: 2.2, song: { bpm: 132, root: 40, chords: [[0, 3, 7, 12], [8, 12, 15, 20], [3, 7, 10, 15], [10, 14, 17, 22]], pluck: .075, pad: .035, bass: .1, drum: .24 }, eye: [0, 2.35, 1.35], look: [0, 2.12, -8] }
+];
+PLACE.forEach((P, i) => { sky(G[i], P.sky); reflections(scene, P.env); P.envT = scene.environment; P.amb = new Ambience(P.song); G[i].visible = !i; });
+
+// ---------- things to hit ----------
+const lathe = (p, n = 22) => new THREE.LatheGeometry(p.map(q => new THREE.Vector2(...q)), n), bottleG = lathe([[0, 0], [.07, 0], [.076, .02], [.076, .17], [.06, .21], [.028, .25], [.026, .33], [.034, .335], [.034, .35], [0, .35]]), labelG = new THREE.CylinderGeometry(.0775, .0775, .09, 20, 1, true).translate(0, .1, 0), bottleM = [0x35b858, 0xd87a1a, 0x3a90e0].map(c => new THREE.MeshPhysicalMaterial({ color: c, roughness: .08, metalness: .05, transparent: true, opacity: .84, emissive: c, emissiveIntensity: .22, clearcoat: 1 })), labelM = new THREE.MeshLambertMaterial({ color: 0xfff0d0 });
+const canM = [new THREE.MeshStandardMaterial({ color: 0xe04a30, metalness: .5, roughness: .3 }), new THREE.MeshStandardMaterial({ color: 0xd8dce4, metalness: .95, roughness: .25 }), new THREE.MeshLambertMaterial({ color: 0xffe8b0 })], canG = [new THREE.CylinderGeometry(.075, .075, .17, 20), new THREE.CylinderGeometry(.078, .078, .2, 20), new THREE.CylinderGeometry(.0765, .0765, .06, 20)], plateG = lathe([[0, .0], [.1, .0], [.165, .045], [.16, .05], [.095, .012], [0, .012]], 28), plateM = [0xff7a2a, 0xfff4e0].map(c => new THREE.MeshPhysicalMaterial({ color: c, roughness: .25, clearcoat: .8, side: THREE.DoubleSide })), stringM = new THREE.MeshBasicMaterial({ color: 0x3a2418 }), stringG = new THREE.CylinderGeometry(.008, .008, 1, 5).translate(0, .5, 0);
+const mk = (...a) => { const g = new THREE.Group(); a.forEach(([geo, m]) => { const q = new THREE.Mesh(geo, m); q.castShadow = true; g.add(q); }); return g; }, newBottle = () => mk([bottleG, pick(bottleM)], [labelG, labelM]), newCan = () => mk([canG[0], canM[0]], [canG[1], canM[1]], [canG[2], canM[2]]), newPlate = () => mk([plateG, pick(plateM)]);
+const weedM = new THREE.MeshLambertMaterial({ color: 0xc89a54 }), weedG = Array.from({ length: 14 }, () => { const g = new THREE.TorusGeometry(rand(.24, .4), .011, 4, 16, rand(3, 5.5)); g.rotateX(rand(0, 6)); g.rotateY(rand(0, 6)); return g; });
+const HATS = ['hat_red', 'hat_blue'];
+function newRaccoon(gold) { const g = new THREE.Group(), b = cp(SM, 'raccoon'), l = cp(SM, 'rac_l', ...part(SM, 'rac_l').position.toArray()), r = cp(SM, 'rac_r', ...part(SM, 'rac_r').position.toArray()), t = cp(SM, 'rac_tail'), hat = cp(SM, gold ? 'hat_gold' : pick(HATS), 0, 1.03, .02, 1.12); hat.rotation.x = -.08; g.add(b, l, r, t, hat); g.userData = { b, l, r, t, hat }; return g; }
+
+const shards = new Particles(scene, 420, false), sparks = new Particles(scene, 260, true), rings = new Rings(scene, 6); shards.mesh.castShadow = false;
+const boom = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { k: { value: 1 }, h: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){ u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; uniform float k, h; void main(){ float r = length(u), a = atan(u.y, u.x + .0001), s = pow(max(0., .5 + .5 * sin(a * 9. + h)), 6.) + .6 * pow(max(0., .5 + .5 * sin(a * 5. - h * 2.)), 8.), e = 1. - k; float f = s * smoothstep(.95 * (.35 + k * .65), 0., r) * e + exp(-r * r * 30.) * e * 1.6 + smoothstep(.07, 0., abs(r - k * .9)) * e * .8; gl_FragColor = vec4(vec3(1., .93, .72) * f * 1.5, f); }' })); boom.visible = false; boom.renderOrder = 20; scene.add(boom);
+
+// ---------- the whip ----------
+const N = 36, SEG = .235, HAND = V(.4, 1.0, .3), handle = cp(SM, 'handle', 0, 0, 0, 1.25), hdl = new THREE.Group(); { handle.rotation.set(-Math.PI / 2, 0, 0); hdl.add(handle); scene.add(hdl); }
+const rope = Array.from({ length: N }, (_, i) => { const p = V(HAND.x, .04, HAND.z - i * SEG * .8); return { p, o: p.clone() }; }), SD = 7, RR = (N - 1) * 2 + 1, rp = new Float32Array(RR * (SD + 1) * 3), rn = new Float32Array(rp.length), rc = new Float32Array(rp.length), ri = []; for (let i = 0; i < RR - 1; i++) for (let j = 0; j < SD; j++) { const a = i * (SD + 1) + j, b = a + SD + 1; ri.push(a, b, a + 1, b, b + 1, a + 1); } { const a = C(0x7a3f1c), b = C(0xb8703a), w = C(0xfff0d0); for (let i = 0; i < RR; i++) for (let j = 0; j <= SD; j++) { const c = i > RR - 5 ? w : (i + j) % 3 ? a : b; c.toArray(rc, (i * (SD + 1) + j) * 3); } }
+const ropeG = new THREE.BufferGeometry(); ropeG.setAttribute('position', new THREE.BufferAttribute(rp, 3)); ropeG.setAttribute('normal', new THREE.BufferAttribute(rn, 3)); ropeG.setAttribute('color', new THREE.BufferAttribute(rc, 3)); ropeG.setIndex(ri); const ropeM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, emissive: 0xff7a1a, emissiveIntensity: 0 }), ropeMesh = new THREE.Mesh(ropeG, ropeM); ropeMesh.frustumCulled = false; ropeMesh.castShadow = true; scene.add(ropeMesh);
+const TN = 14, trP = new Float32Array(TN * 6), trC = new Float32Array(TN * 6), trI = []; for (let i = 0; i < TN - 1; i++) trI.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); for (let i = 0; i < TN; i++) { const k = 1 - i / (TN - 1); for (let j = 0; j < 2; j++) trC.set([k * k, k * k * .8, k * k * .45], (i * 2 + j) * 3); } const trailG = new THREE.BufferGeometry(); trailG.setAttribute('position', new THREE.BufferAttribute(trP, 3)); trailG.setAttribute('color', new THREE.BufferAttribute(trC, 3)); trailG.setIndex(trI); const trail = new THREE.Mesh(trailG, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); trail.frustumCulled = false; scene.add(trail); const TRP = Array.from({ length: TN }, () => V());
+const _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _n = V(), _t = V(), UP = V(0, 1, 0), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), _o = new THREE.Object3D(), _q = new THREE.Quaternion();
+function aimPoint(out, x = Whip.ax, y = Whip.ay) { ndc.set(x / view.W * 2 - 1, -(y / view.H * 2 - 1)); ray.setFromCamera(ndc, camera); const d = ray.ray.direction, o = ray.ray.origin; let t = d.z < -1e-3 ? (FENCE_Z - .2 - o.z) / d.z : 8; if (o.y + d.y * t < .05 && d.y < 0) t = (.05 - o.y) / d.y; return out.copy(o).addScaledVector(d, clamp(t, 2, 14)); }
+const crackSound = big => { sfx.crack(); noise(.05, { f: 2600, q: .5, vol: .9 }); tone(1700, .05, { f2: 260, vol: .3, type: 'square' }); if (AC) for (const [d, v, f] of [[.17, .16, 1500], [.33, .09, 1000], [.52, .05, 700]]) noise(.2, { at: AC.currentTime + d, f, q: .8, vol: v * (big ? 1.5 : 1) }); padSound(0, { f: 2400, f2: 300, d: .08, vol: .6, type: 'square' }); };
 
 export const Whip = {
   id: 'whip', scene, camera, swingOn: 520, ax: 0, ay: 0, aimHist: [],
-  // calmer aim than the menu pointer: 40° to the edge of the screen, extra smoothing, and the crack lands where you
-  // were aiming just before the flick (the flick itself throws the phone around)
+  // calm aim: it takes a comfortable 52° turn to reach the edge of the screen, tremor is ironed out, the circle leans gently
+  // towards whatever is close to it, and it holds still during a flick (the flick itself throws the phone around)
   updateAim(dt) {
-    const k = (view.W / 2) / 40;
-    const tx = inp.mode === 'mouse' ? inp.x : view.W / 2 + inp.sayaw * k;
-    const ty = inp.mode === 'mouse' ? inp.y : view.H / 2 - (inp.sapitch - inp.pitch0) * k;
-    const still = clamp(1 - inp.angSpeed / 300, 0, 1);
-    const a = 1 - Math.exp(-dt * lerp(24, 12, still));
-    this.ax = clamp(lerp(this.ax || view.W / 2, tx, a), 10, view.W - 10);
-    this.ay = clamp(lerp(this.ay || view.H / 2, ty, a), 10, view.H - 10);
-    const now = performance.now();
-    this.aimHist.push([now, this.ax, this.ay]);
-    while (this.aimHist.length > 2 && now - this.aimHist[0][0] > 400) this.aimHist.shift();
+    const ms = inp.mode === 'mouse', k = (view.W / 2) / 52, tx = ms ? inp.x : view.W / 2 + inp.sayaw * k, ty = ms ? inp.y : view.H / 2 - (inp.sapitch - inp.pitch0) * k * 1.08; if (!this.rx) { this.rx = tx; this.ry = ty; this.ax = tx; this.ay = ty; }
+    const v = Math.hypot(tx - this.rx, ty - this.ry) / k, flick = ms ? 0 : clamp((inp.angSpeed - 250) / 170, 0, 1), rate = ms ? 30 : (6 + Math.min(16, v * 5)) * (1 - flick * .97) * (this.crack ? .1 : 1), a = 1 - Math.exp(-dt * rate); this.rx = clamp(lerp(this.rx, tx, a), 10, view.W - 10); this.ry = clamp(lerp(this.ry, ty, a), 10, view.H - 10);
+    const R = view.H * .13, n = this.near(this.rx, this.ry, R); this.lockT = n; let gx = 0, gy = 0; if (n) { const s = n._s, w = .42 * (1 - Math.hypot(s.x - this.rx, s.y - this.ry) / R); gx = (s.x - this.rx) * w; gy = (s.y - this.ry) * w; } this.mx = damp(this.mx || 0, gx, 9, dt); this.my = damp(this.my || 0, gy, 9, dt); this.ax = this.rx + this.mx; this.ay = this.ry + this.my;
+    const now = performance.now(); this.aimHist.push([now, this.ax, this.ay]); while (this.aimHist.length > 2 && now - this.aimHist[0][0] > 400) this.aimHist.shift();
   },
   aimBefore(ms) { const now = performance.now(); for (let i = this.aimHist.length - 1; i >= 0; i--) if (now - this.aimHist[i][0] >= ms) return this.aimHist[i]; return this.aimHist[0] || [0, this.ax, this.ay]; },
+  near(x, y, R) { let b = null, bd = R; for (const t of this.T || []) { if (t.dead || !t.up) continue; t.at(t._w); const s = t._s = toScreen(t._w, camera); if (s.behind) continue; const d = Math.hypot(s.x - x, s.y - y) - (t.r || 0) * view.H; if (d < bd) { bd = d; b = t; } } return b; },
   howto: {
     title: 'Whip', color: '#e0901f', pose: 'remote',
     phone: 'Whip: hold like a whip handle, top edge at the TV. Aim the circle, flick to crack.',
     lines: [
       'Hold the phone like a whip handle: grip the bottom, screen up, top edge pointing at the TV.',
-      'The circle shows where you’re aiming. Point it at a bottle, can or flying plate.',
+      'The circle shows where you’re aiming. Point it at a bottle, a can or a raccoon’s hat.',
       'Flick your wrist sharply to crack the whip at the circle.',
-      '60 seconds. Bottles 10, cans 20, plates 30, tumbleweeds 50. Hit 4 in a row for x2, 8 for x3.'
+      'Hit 4 in a row for double points, 8 for triple.',
+      'After a minute, chase the runaway pie train and whip its brake lever!'
     ]
   },
+  prepare() { G[1].visible = true; boom.visible = true; this.enter(); this.spawnAll(); },
+  spawnAll() { const l = [newBottle(), newCan(), newPlate(), newRaccoon(), newRaccoon(true), cp(SM, 'pie'), cp(SM, 'sack'), cp(SM, 'lantern'), cp(SM, 'pinata'), cp(SM, 'bell'), cp(SM, 'horseshoe')]; l.forEach((o, i) => { o.position.set(i - 5, 1, -5); scene.add(o); }); this.warm = l; },
+  cold() { if (this.warm) { this.warm.forEach(o => scene.remove(o)); this.warm = null; G.forEach((g, k) => { g.visible = k === this.stage; }); boom.visible = false; } },
   enter() {
-    for (const s of this.slots || []) if (s.mesh) scene.remove(s.mesh);
-    for (const c of this.cans || []) scene.remove(c.mesh);
-    for (const p of this.plates || []) scene.remove(p.mesh);
-    for (const w of this.weeds || []) scene.remove(w.mesh);
-    Object.assign(this, { score: 0, time: 60, state: 'count', t: 3.4, cracks: 0, hits: 0, crack: null, cool: 0, cans: [], plates: [], weeds: [], weedIn: 8, streak: 0, best: 0, canIn: 1.5, plateIn: 4, flash: null });
-    this.slots = [];
-    for (let i = 0; i < 7; i++) this.slots.push({ x: -3.6 + i * 1.2, mesh: null, wait: rand(0, .5) });
-    shards.clear(); sparks.clear();
+    this.cold(); for (const t of this.T || []) t.o && t.o.parent && t.o.parent.remove(t.o); for (const f of this.fly || []) f.o.parent && f.o.parent.remove(f.o);
+    Object.assign(this, { score: 0, state: 'count', t: 3.4, stage: 0, time: 60, cracks: 0, hits: 0, crack: null, cool: 0, T: [], fly: [], streak: 0, best: 0, hats: 0, brakeN: 0, stopT: 0, splat: [], rx: 0, mx: 0, my: 0, fade: 0, tip: '', won: false, clock: 0, vane: 0, lever: 0 }); shards.clear(); sparks.clear(); boom.visible = false; this.place(0);
   },
+  begin() { this.rx = 0; },
+  exit() { PLACE.forEach(p => p.amb.stop()); },
+  resize() { camera.aspect = view.W / view.H; camera.updateProjectionMatrix(); },
+  place(i) {
+    this.stage = i; const P = PLACE[i]; G.forEach((g, k) => { g.visible = k === i; }); scene.environment = P.envT; scene.environmentIntensity = P.env.intensity; scene.fog.color.set(P.fog[0]); scene.fog.near = P.fog[1]; scene.fog.far = P.fog[2]; hemi.color.set(P.hemi[0]); hemi.groundColor.set(P.hemi[1]); hemi.intensity = P.hemi[2]; sun.color.set(P.key[0]); sun.intensity = P.key[1]; sun.position.set(...P.key[2]).add(sun.target.position); setWind(P.wind, 0); PLACE.forEach((p, k) => { if (k !== i) p.amb.stop(); }); HAND.set(.4, i ? 1.75 : 1.0, .3);  for (const r of rope) { r.p.y += i ? .8 : 0; r.o.copy(r.p); }
+    for (const t of this.T) t.o && t.o.parent && t.o.parent.remove(t.o); this.T = []; this.clock = 0; this.next = { can: 1.4, plate: 4, weed: 8, rac: 3, shoe: 17, pie: 7 }; this.x2 = 0; this.speed = 12; this.stopT = 0; train.position.set(0, 0, PZ); this.cam(1, 0);
+    if (!i) { for (let k = 0; k < 7; k++) this.bottle(-3.6 + k * 1.2, k * .06, G[0], [-3.6 + k * 1.2, RAIL_Y, FENCE_Z]); this.bell(); this.pinata(); this.vaneT(); } else { for (let k = 0; k < 4; k++) this.bottle(0, 0, train, [CARS[3][1] - .25 + k * .42, 1.55, .95], true); LAMP.forEach(l => this.lantern(l[0])); this.sack(-8.2); this.sack(-5); this.sack(-14.1); this.lever = this.add({ k: 'brake', r: .02, up: false, at: o => brake.getWorldPosition(o).add(_a.set(0, 1.1, 0)), hit: c => this.pull(c) }); }
+  },
+  cam(k, t) { const P = PLACE[this.stage], s = this.stage ? this.speed / 12 : 0; _a.set(...P.eye); _a.x += Math.sin(t * .4) * .03; _a.y += Math.sin(t * .6) * .015 + Math.sin(t * 23) * .006 * s + Math.sin(t * 9.1) * .01 * s; camera.position.lerp(_a, k); _b.set(...P.look); _b.x += (this.ax / view.W - .5) * .9; _b.y -= (this.ay / view.H - .5) * .35; _look.lerp(_b, Math.min(1, k * .3 + (k === 1 ? 1 : 0))); camera.lookAt(_look); camera.rotation.z += Math.sin(t * 1.7) * .006 * s; camera.updateMatrixWorld(); },
+  // ---------- targets ----------
+  add(t) { t.up = t.up !== false; t._w = V(); this.T.push(t); return t; },
+  pts(n, s, c, sz) { n *= this.mult(); this.score += n; pop(s.x, s.y - 46, '+' + n, c, sz || view.H * .062); },
+  mult() { return this.streak >= 8 ? 3 : this.streak >= 4 ? 2 : 1; },
+  bottle(x, wait, par, pos, once) { const o = newBottle(); o.position.set(...pos); o.scale.setScalar(.01); par.add(o); this.add({ k: 'bottle', o, up: false, wait, g: 0, at: q => o.getWorldPosition(q).add(_a.set(0, .3, 0)), upd(dt) { if ((this.wait -= dt) > 0) return; if (this.g < 1) { this.g = Math.min(1, this.g + dt * 3.5); const e = this.g - 1; o.scale.setScalar(1.75 * (1 + 2.7 * e * e * e + 1.7 * e * e)); this.up = this.g > .5; } }, hit: c => { this.pts(10, c); shards.spawn(c.w, 26, ['#7fe08b', '#d0ffd8', '#ffffff', '#4fa85f'], 3.8, .05, -9.8, 1.2); sfx.glass(); tone(rand(1500, 2100), .3, { vol: .1, type: 'triangle' }); if (!once) this.bottle(x, rand(.9, 2), par, pos); return true; } }); },
+  bell() { const o = cp(SM, 'bell', -4.75, 2.72, -7.6, 1.25), s = new THREE.Mesh(stringG, stringM); s.scale.y = .32; s.position.y = .36; o.add(s); G[0].add(o); let sw = 0, sv = 0, cd = 0; this.add({ k: 'bell', o, r: .01, at: q => q.set(o.position.x, o.position.y + .1, o.position.z), upd(dt) { sv += (-sw * 30 - sv * .9) * dt; sw += sv * dt; o.rotation.z = sw; cd -= dt; this.up = cd <= 0; }, hit: c => { this.pts(20, c, '#ffd84a'); sv = 7; cd = 2.2; for (const [f, d] of [[880, 1.6], [2210, 1.1], [3520, .7]]) tone(f, d, { vol: .16 }); sparks.spawn(c.w, 14, ['#ffd84a', '#fff6d0'], 3, .04, -4, .5); return false; } }); },
+  vaneT() { let cd = 0; this.add({ k: 'vane', at: q => vane.getWorldPosition(q).add(_a.set(0, .45, 0)), upd: dt => { cd -= dt; this.vane = damp(this.vane, .5, .7, dt); vane.rotation.y += this.vane * dt; }, get up() { return cd <= 0; }, set up(v) {}, hit: c => { this.pts(30, c, '#ffd84a'); this.vane = 28; cd = 4; tone(1200, .5, { vol: .14, f2: 700, type: 'triangle' }); sfx.tin(); sparks.spawn(c.w, 16, ['#ffd84a', '#ffffff'], 3, .05, -3, .6); return false; } }); },
+  pinata() { const o = cp(SM, 'pinata', 4.85, 2.2, -7.4, 1.35, -.7), s = new THREE.Mesh(stringG, stringM); s.scale.y = .52; s.position.y = .24; o.add(s); G[0].add(o); let sw = 0, sv = 0, n = 0, g = 0; const P = this; this.add({ k: 'pinata', o, r: .03, at: q => q.set(o.position.x + sw * .3, o.position.y, o.position.z), upd(dt) { g = Math.min(1, g + dt * 2); sv += (-sw * 26 - sv * .8) * dt; sw += sv * dt; o.rotation.set(sw * .7, -.7 + sw * .5, sw); o.scale.setScalar(1.35 * g); }, hit: c => { n++; sv = 8 * (Math.random() < .5 ? -1 : 1); shards.spawn(c.w, 24, ['#ff4f8a', '#ffd23a', '#2fc4b2', '#ff8a2a', '#8a5af0'], 3.4, .07, -4, 1.3); noise(.14, { f: 700, q: .8, vol: .5 }); tone(260 + n * 90, .14, { vol: .22, type: 'triangle' }); if (n < 3) { P.pts(10, c, '#ff9ac0'); return false; } P.pts(100, c, '#ffd84a', view.H * .1); for (let i = 0; i < 3; i++) shards.spawn(c.w, 46, ['#ff4f8a', '#ffd23a', '#2fc4b2', '#ffffff', '#8a5af0'], 5 + i, .08, -6, 2); sfx.cheer(); [0, 4, 7, 12].forEach((q, i) => tone(523 * 2 ** (q / 12), .2, { vol: .16, delay: i * .07 })); fx.slow(.4, .4); P.later = [14, () => P.pinata()]; return true; } }); },
+  lantern(x) { const o = cp(SM, 'lantern', x, 2.4, 1.32, 1.15), l = cp(SM, 'lglow'); l.material = lampM; o.add(l); l.position.y = .15; train.add(o); this.add({ k: 'lamp', o, at: q => o.getWorldPosition(q).add(_a.set(0, .18, 0)), upd: (dt, t) => { o.rotation.z = Math.sin(t * 3.1 + x) * .18; }, hit: c => { this.pts(20, c, '#ffd84a'); sfx.glass(); shards.spawn(c.w, 16, ['#ffe0a0', '#c8342a'], 3, .04, -9, 1); sparks.spawn(c.w, 22, ['#ffd060', '#ff8a2a'], 3, .06, -3, .7); return true; } }); },
+  sack(x) { const o = cp(SM, 'sack', x, 1.5, 1.35, 1.3); train.add(o); this.add({ k: 'sack', o, at: q => o.getWorldPosition(q).add(_a.set(0, .35, 0)), upd: (dt, t) => { o.rotation.z = Math.sin(t * 2.6 + x) * .1; }, hit: c => { this.pts(30, c, '#9ad0ff'); this.snatch(o, c); return true; } }); },
+  // a raccoon pops up; its hat is the target
+  raccoon(par, x, y, z, s, o = {}) {
+    const gold = o.gold || Math.random() < .08, g = newRaccoon(gold), U = g.userData, hide = 1.35 * s, P = this; g.position.set(x, y - hide, z); g.scale.setScalar(s); g.rotation.y = o.ry || 0; par.add(g); let t0 = 0, life = o.life || rand(2.6, 4), gone = 0; const pie = o.pie ? cp(SM, 'pie', 0, 1.5, -.05, 1.15) : null; if (pie) { g.add(pie); life = 1.25; }
+    this.add({ k: 'rac', o: g, r: .012, up: false, spot: o.spot, at: q => g.getWorldPosition(q).add(_a.set(0, .98 * s, 0)), upd(dt, t) {
+      t0 += dt; const up = gone ? Math.max(0, 1 - (t0 - gone - .75) * 3.4) : t0 < life ? Math.min(1, t0 * 3.6) : Math.max(0, 1 - (t0 - life - (pie ? .5 : 0)) * 3.2), e = up - 1, k = up < 1 && !gone && t0 < life ? 1 + 2.7 * e * e * e + 1.7 * e * e : ss(0, 1, up); g.position.y = y - hide * (1 - k); this.up = up > .55 && !gone; const sh = gone ? Math.sin(t * 38) * .12 * Math.max(0, 1 - (t0 - gone)) : 0; g.rotation.z = Math.sin(t * 2.4 + x) * .06 + sh; g.scale.set(s * (1 + (gone ? .1 * Math.max(0, 1 - (t0 - gone) * 4) : 0)), s * (1 - (gone ? .16 * Math.max(0, 1 - (t0 - gone) * 4) : 0)), s); const wave = Math.sin(t * 9) * .35; U.r.rotation.z = gone || pie ? .75 + sh : -.2 + wave; U.l.rotation.z = gone || pie ? -.75 - sh : .15; U.t.rotation.y = Math.sin(t * 4) * .2; U.b.rotation.y = Math.sin(t * 1.3 + x) * .25; U.hat.rotation.y = U.b.rotation.y;
+      if (pie && pie.visible && t0 > life) { pie.visible = false; P.throwPie(pie.getWorldPosition(V())); } if ((gone && t0 > gone + 1.2) || (!gone && t0 > life + 1)) { this.dead = true; par.remove(g); }
+    }, hit: c => { gone = t0; P.hats++; P.pts(gold ? 100 : 40, c, gold ? '#ffd84a' : '#ffffff', view.H * (gold ? .09 : .07)); if (gold) sfx.cheer(); tone(620, .28, { vol: .2, f2: 1300, type: 'triangle' }); tone(500, .3, { vol: .15, f2: 220, type: 'square', delay: .16 }); U.hat.updateWorldMatrix(true, false); P.snatch(U.hat, c); if (pie) { pie.visible = false; shards.spawn(c.w, 22, ['#fff6e8', '#e8a850'], 3, .06, -8, 1); } return false; } });
+  },
+  throwPie(p) { const o = cp(SM, 'pie', p.x, p.y, p.z, 1.3); scene.add(o); let t0 = 0; const T = 1.75, b = V(camera.position.x + rand(-.25, .25), camera.position.y - .05, camera.position.z - .5); noise(.3, { f: 700, f2: 1500, q: 2, vol: .2 }); this.add({ k: 'pie', o, r: .03, at: q => q.copy(o.position), upd: function (dt) { t0 += dt; const k = t0 / T; o.position.lerpVectors(p, b, k); o.position.y += Math.sin(k * Math.PI) * 1.1; o.rotation.set(k * 1.35, t0 * 5, 0); this.up = k < .93; if (k >= 1) { this.dead = true; scene.remove(o); Whip.splatted(); } }, hit: c => { this.pts(40, c, '#ffb0c8'); shards.spawn(c.w, 46, ['#fff6e8', '#ffffff', '#e8a850', '#e0202a'], 3.6, .08, -8, 1.2); noise(.18, { f: 500, q: .7, vol: .6 }); return true; } }); },
+  splatted() { this.splat.push({ t: 2.3, x: rand(.3, .7), y: rand(.35, .6), s: rand(.8, 1.1), r: rand(0, 6) }); this.streak = 0; noise(.3, { f: 380, q: .6, vol: .8 }); fx.hit(.9, { dir: [0, .8], stop: 0 }); buzz(180); pop(view.W / 2, view.H * .3, 'Splat!', '#ffb0c8', view.H * .1); },
+  // the whip curls round something and flings it to you
+  snatch(o, c) { const p = o.getWorldPosition(V()), q = o.getWorldQuaternion(new THREE.Quaternion()), s = o.getWorldScale(V()); o.parent.remove(o); scene.add(o); o.position.copy(p); o.quaternion.copy(q); o.scale.copy(s); this.fly.push({ o, p, t: 0, spin: rand(-1, 1) > 0 ? 1 : -1, s: s.x }); this.grab = .3; },
+  pull(c) { this.brakeN++; this.pts(100, c, '#ffd84a', view.H * .09); sparks.spawn(c.w, 40, ['#ffd060', '#ffffff', '#ff8a2a'], 5, .07, -6, .8); tone(180, .5, { vol: .4, f2: 90, type: 'sawtooth' }); noise(.7, { f: 3200, q: 8, vol: .35 }); buzz(180); this.speed *= .72; if (this.brakeN >= 3) { this.won = true; this.lever.up = false; this.stopT = .001; fx.slow(.7, .35); sfx.cheer(); noise(2.6, { f: 2800, f2: 900, q: 9, vol: .4 }); } return false; },
   press(k) {
-    if (this.state === 'over') { if (k === 'a') this.enter(); else go(games.menu); }
-    else if (k === 'b') go(games.menu);
+    if (this.state === 'over') { if (k === 'a') this.enter(); else if (k === 'b') go(games.menu); } else if (k === 'b') go(games.menu); else if (k === 'a' && this.state === 'play' && !inp.touch) this.swingStart(600);
   },
   swingStart() {
-    if (this.state === 'over' || this.cool > 0) return;
-    const [, sx, sy] = this.aimBefore(130);
-    this.crack = { t: 0, sx, sy, at: aimPoint(new THREE.Vector3(), sx, sy), hit: false };
-    this.cool = .38; sfx.swoosh();
-  },
-  mult() { return this.streak >= 8 ? 3 : this.streak >= 4 ? 2 : 1; },
-  targets() {
-    const list = [];
-    for (const s of this.slots) if (s.mesh) list.push({ kind: 'bottle', ref: s, pos: s.mesh.position.clone().setY(RAIL_Y + .3) });
-    for (const c of this.cans) if (!c.dead) list.push({ kind: 'can', ref: c, pos: c.mesh.position.clone() });
-    for (const p of this.plates) if (!p.dead) list.push({ kind: 'plate', ref: p, pos: p.mesh.position.clone() });
-    for (const w of this.weeds) if (!w.dead) list.push({ kind: 'weed', ref: w, pos: w.mesh.position.clone() });
-    return list;
+    if (this.state !== 'play' && this.state !== 'count' || this.cool > 0) return; const [, sx, sy] = this.aimBefore(inp.mode === 'mouse' ? 0 : 110), R = view.H * .085, lock = this.near(sx, sy, R); this.crack = { t: 0, sx, sy, at: lock ? lock._w.clone() : aimPoint(V(), sx, sy), lock, hit: false }; this.cool = .36; noise(.17, { f: 420, f2: 3200, q: 1.6, vol: .34 });
+    for (const r of rope) r.o.copy(r.p);
   },
   resolve(c) {
-    sfx.crack(); buzz(30); this.cracks++;
-    this.flash = { x: c.sx, y: c.sy, t: .18 };
-    sparks.spawn(c.at, 10, ['#fff6d0', '#ffd08a'], 2.5, .03, 0, .3);
-    if (this.state !== 'play') return;
-    rings.spawn(c.at, { color: 0xfff0c0, r: .9, d: .22, quat: camera.quaternion });
-    const mult = this.mult(), R = view.H * .075; let got = 0; const say = (n, s, col, sz) => { this.score += n * mult; pop(s.x, s.y - 50, '+' + n * mult, col, sz); };
-    for (const tg of this.targets()) {
-      const s = toScreen(tg.pos, camera);
-      const r = R + (tg.kind === 'plate' ? 10 : 0);
-      if (s.behind || Math.hypot(s.x - c.sx, s.y - c.sy) > r) continue;
-      got++;
-      if (tg.kind === 'bottle') {
-        say(10, s);
-        shards.spawn(tg.pos, 28, ['#7fd18b', '#b9f0c2', '#3f8f4a', '#ffffff'], 3.5, .04, -9.8, 1.4); sfx.glass();
-        scene.remove(tg.ref.mesh); tg.ref.mesh = null; tg.ref.wait = rand(.8, 1.8);
-      } else if (tg.kind === 'can') {
-        say(20, s, '#ffd84a');
-        tg.ref.dead = true; tg.ref.v = new THREE.Vector3(rand(-2, 2), 4.5, -rand(1, 3)); tg.ref.w = rand(-14, 14); sfx.tin();
-        scene.remove(tg.ref.line);
-      } else if (tg.kind === 'weed') {
-        say(50, s, '#ffe27a', 58); tg.ref.dead = true; scene.remove(tg.ref.mesh); shards.spawn(tg.pos, 40, ['#b98a4a', '#8a6230', '#e0b878'], 4, .035, -5, 1.2); noise(.3, { f: 1800, q: .6, vol: .5 });
-      } else {
-        say(30, s, '#ff9d8a', 52);
-        tg.ref.dead = true; scene.remove(tg.ref.mesh);
-        shards.spawn(tg.pos, 30, ['#f28a1d', '#ffb347', '#8b4a1a'], 4, .05, -9.8, 1.4); sfx.glass();
-      }
-    }
-    if (got) { const before = this.mult(); this.hits++; this.streak++; this.best = Math.max(this.best, this.streak); if (this.mult() > before) { pop(view.W / 2, view.H * .3, 'x' + this.mult() + ' streak!', '#7ef0a4', 64); tone(1200, .12, { vol: .2 }); tone(1600, .15, { vol: .2, delay: .1 }); }
-      fx.hit(.6 + got * .2, { dir: [clamp((c.sx - view.W / 2) / view.W * 2, -1, 1), .4], stop: .055 }); buzz(60); if (got > 1) pop(c.sx, c.sy + 60, 'Double!', '#7ef0a4', 50); }
-    else { this.streak = 0; fx.hit(.2, { stop: 0 }); }
+    const lk = c.lock && !c.lock.dead && c.lock.up ? c.lock : null; if (lk) { lk.at(c.at); const s = toScreen(c.at, camera); c.sx = s.x; c.sy = s.y; } const play = this.state === 'play'; if (play) this.cracks++; let got = 0; const R = view.H * .075;
+    if (play) for (const t of [...this.T]) { if (t.dead || !t.up) continue; t.at(t._w); const s = toScreen(t._w, camera); if (s.behind || Math.hypot(s.x - c.sx, s.y - c.sy) > R + (t.r || 0) * view.H) continue; got++; if (got === 1) { const b = this.mult(); this.streak++; this.best = Math.max(this.best, this.streak); if (this.mult() > b) { pop(view.W / 2, view.H * .27, 'x' + this.mult() + ' points!', '#7ef0a4', view.H * .09); tone(1200, .12, { vol: .2 }); tone(1600, .18, { vol: .2, delay: .1 }); } } if (t.hit({ x: s.x, y: s.y, w: t._w })) { t.dead = true; if (t.o && t.o.parent && !this.fly.some(f => f.o === t.o)) t.o.parent.remove(t.o); } }
+    crackSound(got); buzz(got ? 70 : 35); boom.visible = true; boom.position.copy(c.at); boom.quaternion.copy(camera.quaternion); boom.userData.t = 0; boom.material.uniforms.h.value = rand(0, 6); boom.scale.setScalar(got ? 2.6 : 1.9); sparks.spawn(c.at, got ? 18 : 9, ['#fff6d0', '#ffd08a'], 3.2, .035, 0, .3); rings.spawn(c.at, { color: 0xfff0c0, r: got ? 1.5 : .9, d: .26, quat: camera.quaternion }); if (c.at.y < .4) shards.spawn(c.at, 12, ['#e8b070', '#c88a50'], 2, .05, -5, .8);
+    if (got) { this.hits++; fx.hit(.6 + got * .2, { dir: [clamp((c.sx - view.W / 2) / view.W * 2, -1, 1), .4], stop: .06 }); if (got > 1) pop(c.sx, c.sy + view.H * .09, got > 2 ? 'Triple!' : 'Double!', '#7ef0a4', view.H * .07); } else if (play) { this.streak = 0; fx.hit(.2, { stop: 0 }); }
   },
-  update(dt) {
-    this.updateAim(dt);
-    this.cool -= dt;
-    if (this.state === 'count') { const bf = Math.ceil(this.t); this.t -= dt; if (Math.ceil(this.t) !== bf) sfx.beep(this.t <= 0); if (this.t <= 0) this.state = 'play'; }
-    else if (this.state === 'play') {
-      this.time -= dt;
-      if (this.time <= 0) { this.time = 0; this.state = 'over'; sfx.cheer(); this.isBest = this.score > store.get('whip'); if (this.isBest) store.set('whip', this.score); }
-      for (const s of this.slots) if (!s.mesh) {
-        s.wait -= dt;
-        if (s.wait <= 0) { s.mesh = new THREE.Mesh(bottleGeo, pick(bottleMats)); s.mesh.position.set(s.x, RAIL_Y, FENCE_Z); s.mesh.scale.setScalar(1.8); scene.add(s.mesh); }
-      }
-      this.canIn -= dt;
-      if (this.canIn <= 0) {
-        const dir = Math.random() < .5 ? 1 : -1;
-        const mesh = new THREE.Mesh(canGeo, canMat); mesh.position.set(-dir * 9.5, WIRE_Y - .45, WIRE_Z); mesh.scale.setScalar(2);
-        const lg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, .1, 0), new THREE.Vector3(0, .45 / 2, 0)]);
-        const line = new THREE.Line(lg, stringMat); mesh.add(line);
-        scene.add(mesh);
-        this.cans.push({ mesh, line, vx: dir * rand(1.4, 2.4), dead: false });
-        this.canIn = rand(1.6, 3);
-      }
-      this.plateIn -= dt;
-      if (this.plateIn <= 0) {
-        const dir = Math.random() < .5 ? 1 : -1, z = rand(-12, -9);
-        const mesh = new THREE.Mesh(plateGeo, plateMat); mesh.position.set(-dir * 12, 1, z); mesh.scale.setScalar(1.5); scene.add(mesh);
-        this.plates.push({ mesh, v: new THREE.Vector3(dir * rand(6, 8), rand(7.5, 9), 0), dead: false });
-        this.plateIn = rand(2.5, 4.5);
-      }
+  // ---------- the two minutes ----------
+  update(dt, t) {
+    this.cold(); blow(t); PLACE[this.stage].amb.update(); this.cool -= dt; this.fade = Math.max(0, this.fade - dt * 1.6); const S = this.state, N_ = this.next; if (S === 'play') this.clock += dt; const el = this.clock;
+    if (S === 'count') { const b = Math.ceil(this.t); this.t -= dt; if (Math.ceil(this.t) !== b) sfx.beep ? sfx.beep(this.t <= 0) : 0; if (this.t <= 0) this.state = 'play'; }
+    else if (S === 'play' && this.stage === 0) {
+      const b = Math.ceil(this.time); this.time -= dt; if (this.time < 5.5 && Math.ceil(this.time) !== b) tone(620, .08, { vol: .16 }); const hard = el / 60;
+      if ((N_.can -= dt) <= 0) { N_.can = rand(2, 3.4) - hard; const d = Math.random() < .5 ? 1 : -1, o = newCan(), s = new THREE.Mesh(stringG, stringM); s.scale.y = .15; s.position.y = .1; o.add(s); o.position.set(-d * 10, WIRE_Y - .46, WIRE_Z); o.scale.setScalar(1.9); G[0].add(o); const vx = d * rand(1.3, 2.1 + hard); let fall = null; const T = this.add({ k: 'can', o, at: q => q.copy(o.position), upd(dt, t) { if (fall) { fall.y -= 9.8 * dt; o.position.addScaledVector(fall, dt); o.rotation.x += dt * 9; o.rotation.z += dt * 13; if (o.position.y < -1) { this.dead = true; G[0].remove(o); } } else { o.position.x += vx * dt; o.rotation.z = Math.sin(t * 4 + vx) * .2; if (Math.abs(o.position.x) > 10.3) { this.dead = true; G[0].remove(o); } } }, hit: c => { this.pts(20, c, '#ffd84a'); fall = V(rand(-2, 2), 4.8, -rand(1, 3)); T.up = false; o.remove(s); sfx.tin(); sparks.spawn(c.w, 8, ['#ffffff'], 3, .03, -4, .4); return false; } }); }
+      if ((N_.plate -= dt) <= 0) { N_.plate = rand(2.8, 4.4) - hard; const d = Math.random() < .5 ? 1 : -1, o = newPlate(); o.position.set(-d * 11, 1, rand(-11.5, -9)); o.scale.setScalar(1.7); G[0].add(o); const v = V(d * rand(5.6, 7.2), rand(7.4, 8.8), 0); noise(.12, { f: 900, vol: .2 }); this.add({ k: 'plate', o, r: .012, at: q => q.copy(o.position), upd(dt) { v.y -= 9.2 * dt; o.position.addScaledVector(v, dt); o.rotation.set(.35, o.rotation.y + dt * 13, .25); if (o.position.y < -.4) { this.dead = true; G[0].remove(o); } }, hit: c => { this.pts(30, c, '#ff9d6a'); shards.spawn(c.w, 34, ['#ff7a2a', '#fff4e0', '#ffb070'], 4.4, .06, -9.8, 1.3); sfx.glass(); return true; } }); }
+      if ((N_.weed -= dt) <= 0) { N_.weed = rand(7, 11); const d = Math.random() < .5 ? 1 : -1, o = mk(...weedG.map(g => [g, weedM])); o.position.set(-d * 9, .4, rand(-5.8, -4.6)); G[0].add(o); const vx = d * rand(2.4, 3.4); let q0 = 0; this.add({ k: 'weed', o, r: .01, at: q => q.copy(o.position), upd(dt) { q0 += dt; o.position.x += vx * dt; o.position.y = .4 + Math.abs(Math.sin(q0 * 3.2)) * .4; o.rotation.z -= vx * dt * 2.6; if (Math.abs(o.position.x) > 9.6) { this.dead = true; G[0].remove(o); } }, hit: c => { this.pts(50, c, '#ffe27a', view.H * .075); shards.spawn(c.w, 44, ['#c89a54', '#8a6230', '#e8c880'], 4, .05, -5, 1.2); noise(.3, { f: 1800, q: .6, vol: .5 }); return true; } }); }
+      if ((N_.rac -= dt) <= 0) { N_.rac = rand(2.1, 3.4) - hard * .9; const SP = [[SAL.x - 2.2, 2.62, SAL.z + .1], [SAL.x, 2.62, SAL.z + .1], [SAL.x + 2.2, 2.62, SAL.z + .1], [STO.x - 1.4, 2.62, STO.z + .1], [STO.x + 1.4, 2.62, STO.z + .1], [-5.2, 0, -6.75, .1], [5.35, 0, -6.85, -.1], [-8, .25, -10.5, .2]], free = SP.map((_, i) => i).filter(i => !this.T.some(q => q.spot === i)); if (free.length > 3) { const i = pick(free), s = SP[i], near = i > 4; this.raccoon(G[0], s[0], s[1], s[2] - (near ? 0 : .1), near ? 1.15 : 1.22, { spot: i, life: rand(3.2, 4.4) - hard, ry: s[3] || 0 }); } }
+      if ((N_.shoe -= dt) <= 0) { N_.shoe = 22; const d = Math.random() < .5 ? 1 : -1, o = cp(SM, 'horseshoe', -d * 9, 3.6, -8.5, 2); G[0].add(o); let q0 = 0; tone(1568, .3, { vol: .1 }); tone(2093, .4, { vol: .1, delay: .12 }); this.add({ k: 'shoe', o, r: .015, at: q => q.copy(o.position), upd(dt) { q0 += dt; o.position.x += d * 2.5 * dt; o.position.y = 3.5 + Math.sin(q0 * 2.4) * .35; o.rotation.y += dt * 4; if (Math.random() < dt * 14) sparks.spawn(o.position, 1, ['#ffe27a'], .6, .05, -1, .8); if (Math.abs(o.position.x) > 9.5) { this.dead = true; G[0].remove(o); } }, hit: c => { this.time += 8; this.pts(20, c, '#ffd84a'); pop(view.W * .86, view.H * .24, '+8 seconds', '#7ef0a4', view.H * .055); [0, 4, 7, 12].forEach((q, i) => tone(784 * 2 ** (q / 12), .2, { vol: .14, delay: i * .06 })); this.snatch(o, c); return true; } }); }
+      if (this.later && (this.later[0] -= dt) <= 0) { const f = this.later[1]; this.later = null; f(); } if (this.time <= 0) { this.state = 'ride'; this.t = 4.6; this.streakKeep = this.streak; this.whistle(); this.later = null; }
+    } else if (S === 'ride') { const b = this.t; this.t -= dt; if (b > 2.7 && this.t <= 2.7) { this.place(1); this.fade = 1; } if (this.t < 0) { this.state = 'play'; this.time = 64; } }
+    else if (S === 'play') {
+      if (!this.won) this.time -= dt; const lim = 31.0, k = clamp(el / 50, 0, 1); this.x2 = lim * (k + Math.sin(k * TAU * 3) * .012); this.lever.up = el > 46 && this.brakeN < 3; const X = this.x2;
+      if ((N_.rac -= dt) <= 0 && el < 47) { N_.rac = rand(1.3, 2.3) - k * .4; const vis = WIN2.map((x, i) => [x, 1.05, .62, 'w' + i]).concat([[-5.2, 3.55, .1, 'r0'], [-8.6, 3.55, .1, 'r1'], [-12.6, 3.55, .1, 'r2'], [-15.8, 3.55, .1, 'r3'], [CARS[3][1] - 1.6, 1.4, -.75, 'c0'], [CARS[3][1] + 1.7, 1.3, -.55, 'c1'], [CARS[4][1], 2.0, -.4, 'c2'], [CARS[5][1] + 1.9, 1.35, .2, 'c3']]).filter(s => Math.abs(s[0] + X) < 5.2 && !this.T.some(q => q.spot === s[3])); if (vis.length) { const s = pick(vis), pie = el > 6 && this.T.filter(q => q.k === 'pie').length === 0 && Math.random() < .42; this.raccoon(train, s[0], s[1], s[2], s[3][0] === 'w' ? 1.12 : 1.05, { spot: s[3], pie, life: rand(2.6, 3.6) }); } }
+      if (this.won) { this.stopT += dt; this.speed = Math.max(0, this.speed - dt * 4); if (Math.random() < dt * 40 * (this.speed / 6)) { _c.set(rand(-3, 3), .4, PZ + .9); sparks.spawn(_c, 3, ['#ffd060', '#ffffff'], 4, .05, -6, .5); } if (this.stopT > 4.2) this.finish(); } else if (this.time <= 0) this.finish();
     }
-    for (let i = this.cans.length - 1; i >= 0; i--) {
-      const c = this.cans[i];
-      if (c.dead) { c.v.y -= 9.8 * dt; c.mesh.position.addScaledVector(c.v, dt); c.mesh.rotation.z += c.w * dt; c.mesh.rotation.x += c.w * .5 * dt; }
-      else c.mesh.position.x += c.vx * dt;
-      if (Math.abs(c.mesh.position.x) > 10 || c.mesh.position.y < -1) { scene.remove(c.mesh); this.cans.splice(i, 1); }
-    }
-    for (let i = this.plates.length - 1; i >= 0; i--) {
-      const p = this.plates[i];
-      p.v.y -= 9.8 * dt; p.mesh.position.addScaledVector(p.v, dt); p.mesh.rotation.y += 12 * dt; p.mesh.rotation.z = .25;
-      if (p.dead || p.mesh.position.y < -.5) { scene.remove(p.mesh); this.plates.splice(i, 1); }
-    }
-    if (this.state === 'play' && (this.weedIn -= dt) <= 0) { this.weedIn = rand(7, 12); const dir = Math.random() < .5 ? 1 : -1, mesh = makeWeed(); mesh.position.set(-dir * 9, .35, rand(-6, -4.5)); this.weeds.push({ mesh, vx: dir * rand(2.6, 3.8), t: 0 }); }
-    for (let i = this.weeds.length - 1; i >= 0; i--) { const w = this.weeds[i]; w.t += dt; w.mesh.position.x += w.vx * dt; w.mesh.position.y = .35 + Math.abs(Math.sin(w.t * 3.2)) * .35; w.mesh.rotation.z -= w.vx * dt * 2.6; if (w.dead || Math.abs(w.mesh.position.x) > 9.5) { scene.remove(w.mesh); this.weeds.splice(i, 1); } }
-    rings.update(dt); shards.update(dt, .02); sparks.update(dt);
-    if (this.flash) { this.flash.t -= dt; if (this.flash.t <= 0) this.flash = null; }
-    this.ropeStep(dt);
+    if (this.stage) this.roll(dt, t); for (const q of this.T) q.upd && q.upd(dt, t); this.T = this.T.filter(q => !q.dead); this.updateAim(dt); this.cam(1 - Math.exp(-dt * 8), t); this.rest(dt, t);
   },
-  idle(dt) { this.updateAim(dt); this.ropeStep(dt); },
+  finish() { this.state = 'over'; if (this.won) { const b = Math.round(this.time) * 5; this.bonus = b; this.score += b; } sfx.cheer(); this.isBest = this.score > store.get('whip'); if (this.isBest) store.set('whip', this.score); },
+  whistle() { for (const [f, v] of [[523, .16], [659, .14], [784, .12]]) { tone(f, .5, { vol: v, type: 'triangle' }); tone(f, 1.5, { vol: v, type: 'triangle', delay: .62, f2: f * .97 }); } noise(1.9, { f: 2400, q: 3, vol: .08 }); buzz(200); },
+  roll(dt, t) {
+    W2.x = (W2.x + this.speed * dt) % PER; TILES.forEach((g, i) => { g.position.x = W2.x + (i - 1.5) * PER - PER * .0; }); streak.material.uniforms.o.value += this.speed * dt; streak.material.uniforms.a.value = .28 * this.speed / 12; const sway = Math.sin(t * 2.1) * .012 * this.speed / 12; train.position.set(this.x2 || 0, Math.abs(Math.sin(t * 11)) * .012 * this.speed / 12, PZ); train.rotation.x = sway; car.position.y = Math.sin(t * 9.1) * .01; brake.rotation.z = damp(brake.rotation.z, .5 - this.brakeN * .36, 9, dt); train.children[4].position.y = Math.sin(t * 6.1) * .01;
+    this.wa = (this.wa || 0) + this.speed * dt; for (const { I, l } of wheels) { const r = I === wheels[0].I || l.length > 8 ? .42 : .72; l.forEach(([x, y, z], i) => { _o.position.set(x, y, z); _o.rotation.set(0, 0, this.wa / r); _o.scale.setScalar(1); _o.updateMatrix(); I.setMatrixAt(i, _o.matrix); }); I.instanceMatrix.needsUpdate = true; }
+    const ox = CARS[5][1] - 2.45 + (this.x2 || 0); SMK.forEach((q, i) => { q.t += dt / 2.6; if (q.t >= 1) { q.t -= 1; q.x = ox; q.y = 3.95; q.z = PZ; q.r = rand(0, 6); } const k = q.t; q.x += (this.speed * .85 * Math.min(1, k * 4)) * dt; q.y += dt * (2.3 - k * 1.5); _o.position.set(q.x, q.y, q.z + Math.sin(i * 3 + k * 4) * .4); _o.quaternion.copy(camera.quaternion); _o.rotateZ(q.r || 0); _o.scale.setScalar((.8 + k * 4.4) * (k > .8 ? (1 - k) * 5 : 1)); _o.updateMatrix(); smoke.setMatrixAt(i, _o.matrix); }); smoke.instanceMatrix.needsUpdate = true; if (this.state === 'play' && this.speed > 1 && Math.floor(t * 5.6) !== this.chug) { this.chug = Math.floor(t * 5.6); noise(.07, { f: this.chug % 4 ? 300 : 520, q: .8, vol: this.chug % 4 ? .07 : .12 }); }
+  },
+  rest(dt, t) {
+    for (const f of this.fly) { f.t += dt / .62; const k = Math.min(1, f.t), e = k * k * (3 - 2 * k); _a.set(HAND.x + .55, HAND.y - .75, HAND.z + .1); f.o.position.lerpVectors(f.p, _a, e); f.o.position.y += Math.sin(k * Math.PI) * 1.7; f.o.rotation.y += dt * 13 * f.spin; f.o.rotation.x += dt * 5; f.o.scale.setScalar(f.s * (1 - k * k * .55)); if (k >= 1) { scene.remove(f.o); f.done = true; tone(880, .07, { vol: .12 }); } } this.fly = this.fly.filter(f => !f.done); this.splat.forEach(s => { s.t -= dt; }); this.splat = this.splat.filter(s => s.t > 0);
+    if (boom.visible) { const k = boom.userData.t += dt / .24; boom.material.uniforms.k.value = Math.min(1, k); if (k >= 1) boom.visible = false; } rings.update(dt); shards.update(dt, this.stage ? -9 : .02); sparks.update(dt); if (!this.stage) flock.update(t); this.ropeStep(dt);
+  },
+  idle(dt, t) { this.cold(); blow(t); this.updateAim(dt); this.cam(1 - Math.exp(-dt * 6), t); for (const q of this.T) q.upd && q.upd(dt, t); this.rest(dt, t); },
+  fl(z) { return this.stage && z > -1.05 ? .84 : .035; },
+  // ---------- rope: weights joined by springs that can't stretch; a flick sends a loop down it ----------
   ropeStep(dt) {
-    const aim = aimPoint(new THREE.Vector3());
-    _dir.subVectors(aim, HAND).normalize();
-    // handle points along the aim, tilted up a little
-    // the handle is the phone: same orientation (its top edge is the whip's direction)
-    const hd = new THREE.Vector3(0, 0, -1).applyQuaternion(inp.q);
-    handle.position.copy(HAND); handle.quaternion.setFromUnitVectors(UP, hd);
-    const tipH = HAND.clone().addScaledVector(hd, .34);
-    rope[0].p.copy(tipH); rope[0].o.copy(tipH);
-    const g = 9.8 * dt * dt;
-    for (let i = 1; i < N; i++) {
-      const r = rope[i], v = r.p.clone().sub(r.o).multiplyScalar(.98);
-      r.o.copy(r.p); r.p.add(v); r.p.y -= g;
-    }
-    const c = this.crack;
-    let seg = SEG;
+    const hd = _d.set(0, 0, -1).applyQuaternion(inp.q); hdl.position.copy(HAND).addScaledVector(hd, .1); hdl.quaternion.copy(inp.q); const tipH = _e.copy(HAND).addScaledVector(hd, .31), c = this.crack, h = Math.min(dt, .033); let seg = SEG; rope[0].p.copy(tipH); rope[0].o.copy(tipH); const g = 9.8 * h * h, dr = Math.exp(-h * 1.1);
+    for (let i = 1; i < N; i++) { const r = rope[i]; _a.subVectors(r.p, r.o).multiplyScalar(dr); r.o.copy(r.p); r.p.add(_a.clampLength(0, .9)); r.p.y -= g; if (this.stage) r.p.x += h * h * 7 * this.speed / 12; }
     if (c) {
-      c.t += dt;
-      const T = .14, k = clamp(c.t / T, 0, 1);
-      const span = c.at.clone().sub(tipH), dist = span.length();
-      seg = Math.max(SEG, dist / (N - 1) * 1.03);
-      const side = new THREE.Vector3().crossVectors(span, UP).normalize();
-      for (let i = 1; i < N; i++) {
-        const u = i / (N - 1), reach = clamp(k * 1.25 - (1 - u) * .25, 0, 1);
-        const wave = Math.sin((u - k) * 7) * (1 - k) * .9 * u;
-        const tgt = tipH.clone().addScaledVector(span, u * reach).addScaledVector(UP, wave * .7).addScaledVector(side, wave * .4);
-        if (reach < .05) tgt.y = Math.max(tgt.y, rope[i].p.y);
-        rope[i].p.lerp(tgt, .55);
-      }
-      if (!c.hit && c.t >= T) { c.hit = true; this.resolve(c); }
-      if (c.t > T + .06) this.crack = null;
+      c.t += dt; const T = .15, k = clamp(c.t / T, 0, 1), f = 1 - Math.pow(1 - k, 1.6); if (c.lock && !c.lock.dead) c.lock.at(c.at); _b.subVectors(c.at, tipH); const D = _b.length(); _b.multiplyScalar(1 / D); seg = Math.max(SEG, D / (N - 1) * 1.02); _c.crossVectors(_b, UP).normalize();
+      // up to the loop the rope lies straight along the aim; behind it, it still trails back above, then the end whips over
+      for (let i = 1; i < N; i++) { const u = i / (N - 1), s = f * 1.0; let x, lift; if (u <= s) { x = u; lift = Math.sin(clamp((u - s + .22) / .22, 0, 1) * Math.PI * .5) * .5 * (1 - k * .75); } else { const o = u - s; x = s - o * (1 - k * .3) * .82; lift = .5 + Math.min(.55, o * 2.2) + Math.sin(o * 9 - k * 7) * .12; lift *= 1 - ss(.85, 1, k); } _n.copy(tipH).addScaledVector(_b, x * D).addScaledVector(UP, lift * (1 - ss(.9, 1, k) * u)).addScaledVector(_c, Math.sin(u * 5 - k * 6) * .16 * (1 - k) * u); { const fl = this.fl(_n.z); if (_n.y < fl) _n.y = fl; } rope[i].p.lerp(_n, k >= 1 ? 1 : .72); }
+      if (!c.hit && c.t >= T) { c.hit = true; this.resolve(c); if (this.grab > 0) this.grab = .3; } if (c.t > T + .07) { this.crack = null; for (let i = 1; i < N; i++) { const r = rope[i], u = i / N; r.o.copy(r.p).addScaledVector(_b, .1 * u).addScaledVector(UP, -.05 * u); } }
     }
-    for (let it = 0; it < 12; it++) {
-      for (let i = 0; i < N - 1; i++) {
-        const a = rope[i].p, b = rope[i + 1].p;
-        _dir.subVectors(b, a); const d = _dir.length() || 1e-6, diff = (d - seg) / d;
-        if (i === 0) b.addScaledVector(_dir, -diff);
-        else { a.addScaledVector(_dir, diff * .5); b.addScaledVector(_dir, -diff * .5); }
-      }
-      for (let i = 1; i < N; i++) if (rope[i].p.y < .02) rope[i].p.y = .02;
-    }
-    for (let i = 0; i < N - 1; i++) {
-      const a = rope[i].p, b = rope[i + 1].p;
-      _mid.addVectors(a, b).multiplyScalar(.5); _dir.subVectors(b, a);
-      const len = _dir.length(); _q.setFromUnitVectors(UP, _dir.normalize());
-      const r = lerp(.022, .005, i / (N - 2));
-      _s.set(r, len * 1.04, r); _m.compose(_mid, _q, _s); ropeMesh.setMatrixAt(i, _m);
-    }
-    ropeMesh.instanceMatrix.needsUpdate = true;
+    this.grab = Math.max(0, (this.grab || 0) - dt); if (!c) for (let it = 0; it < 16; it++) { for (let i = 0; i < N - 1; i++) { const a = rope[i].p, b = rope[i + 1].p; _a.subVectors(b, a); const d = _a.length() || 1e-6, q = (d - seg) / d; if (!i) b.addScaledVector(_a, -q); else { const w = .5 - .12 * (1 - i / N); a.addScaledVector(_a, q * w); b.addScaledVector(_a, -q * (1 - w)); } } for (let i = 1; i < N - 1; i++) { _a.addVectors(rope[i - 1].p, rope[i + 1].p).multiplyScalar(.5).sub(rope[i].p); rope[i].p.addScaledVector(_a, .1 * (1 - i / N)); } for (let i = 1; i < 10; i++) { const w = .3 * (1 - i / 10) ** 1.5; _a.copy(tipH).addScaledVector(hd, seg * i); _a.y -= .012 * i * i; rope[i].p.lerp(_a, w); } for (let i = 1; i < N; i++) { const fl = this.fl(rope[i].p.z); if (rope[i].p.y < fl) { rope[i].p.y = fl; rope[i].o.lerp(rope[i].p, .25); } } }
+    // skin: one smooth braided tube
+    for (let i = 0; i < RR; i++) { const j = i >> 1, P1 = rope[j].p, P2 = rope[Math.min(N - 1, j + 1)].p, P0 = rope[Math.max(0, j - 1)].p, P3 = rope[Math.min(N - 1, j + 2)].p; if (i & 1) _a.copy(P1).add(P2).multiplyScalar(.5625).addScaledVector(P0, -.0625).addScaledVector(P3, -.0625); else _a.copy(P1); if (i & 1) _t.subVectors(P2, P1); else _t.subVectors(P2, P0); if (_t.lengthSq() < 1e-9) _t.set(0, 0, -1); _t.normalize(); _n.set(.3, .1, 1).cross(_t); if (_n.lengthSq() < 1e-6) _n.set(1, 0, 0); _n.normalize(); _b.crossVectors(_t, _n); const u = i / (RR - 1), r = i > RR - 5 ? .011 : lerp(.024, .0065, Math.pow(u, .7)); for (let s = 0; s <= SD; s++) { const a = s / SD * TAU + u * 9, ca = Math.cos(a), sa = Math.sin(a), o = (i * (SD + 1) + s) * 3, nx = _n.x * ca + _b.x * sa, ny = _n.y * ca + _b.y * sa, nz = _n.z * ca + _b.z * sa; rn[o] = nx; rn[o + 1] = ny; rn[o + 2] = nz; rp[o] = _a.x + nx * r; rp[o + 1] = _a.y + ny * r; rp[o + 2] = _a.z + nz * r; } }
+    ropeG.attributes.position.needsUpdate = ropeG.attributes.normal.needsUpdate = true; ropeM.emissiveIntensity = damp(ropeM.emissiveIntensity, this.mult() === 3 ? .9 : this.mult() === 2 ? .3 : 0, 5, dt);
+    for (let i = TN - 1; i > 0; i--) TRP[i].copy(TRP[i - 1]); TRP[0].copy(rope[N - 1].p); trail.visible = !!c || TRP[0].distanceTo(TRP[TN - 1]) > 2.5; for (let i = 0; i < TN; i++) { const p = TRP[i], q = TRP[Math.min(TN - 1, i + 1)], w = .05 * (1 - i / TN); _a.subVectors(q, p); _b.subVectors(camera.position, p); _n.crossVectors(_a, _b); if (_n.lengthSq() < 1e-9) _n.set(0, 1, 0); _n.normalize().multiplyScalar(w); trP.set([p.x - _n.x, p.y - _n.y, p.z - _n.z, p.x + _n.x, p.y + _n.y, p.z + _n.z], i * 6); } trailG.attributes.position.needsUpdate = true;
   },
-  draw2d() {
-    const { W, H } = view;
-    if (this.flash) {
-      const f = this.flash, k = f.t / .18;
-      ctx.strokeStyle = `rgba(255,255,255,${k})`; ctx.lineWidth = 4;
-      for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 + .3, r1 = H * .02, r2 = H * (.05 + (1 - k) * .06); ctx.beginPath(); ctx.moveTo(f.x + Math.cos(a) * r1, f.y + Math.sin(a) * r1); ctx.lineTo(f.x + Math.cos(a) * r2, f.y + Math.sin(a) * r2); ctx.stroke(); }
-    }
-    const R = H * .075;
-    ctx.strokeStyle = 'rgba(16,36,63,.7)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(this.ax, this.ay, R, 0, 7); ctx.stroke();
-    ctx.strokeStyle = this.cool > 0 ? 'rgba(255,255,255,.4)' : '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(this.ax, this.ay, R, 0, 7); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(this.ax - R * .4, this.ay); ctx.lineTo(this.ax + R * .4, this.ay); ctx.moveTo(this.ax, this.ay - R * .4); ctx.lineTo(this.ax, this.ay + R * .4); ctx.stroke();
-    hudBox(W * .04, H * .06, 'Score', String(this.score));
-    hudBox(W * .96, H * .06, 'Time', String(Math.ceil(this.time)), 'right');
-    if (this.streak > 1) text(this.streak + ' in a row' + (this.mult() > 1 ? ' · x' + this.mult() : ''), W / 2, H * .08, H * .04, '#7ef0a4', 'center', 800, 8);
-    if (this.state === 'count') {
-      const t = this.t - .4; text(t > 0 ? String(Math.ceil(t)) : 'GO!', W / 2, H * .42, H * .22, '#ffd84a', 'center', 800, 14);
-      text('Aim with the circle, flick your wrist to crack', W / 2, H * .62, H * .04, '#fff', 'center', 700, 8);
-    }
-    if (this.state === 'over') results('Time!', [this.score + ' points', this.hits + ' of ' + this.cracks + ' cracks hit · best streak ' + this.best], this.isBest, '#e0901f');
+  draw2d(t) {
+    const { W, H } = view, S = this.state; for (const s of this.splat) { const a = clamp(s.t, 0, 1), r = H * .24 * s.s; ctx.save(); ctx.globalAlpha = a; ctx.translate(W * s.x, H * s.y + (2.3 - s.t) * H * .05); ctx.rotate(s.r); for (const [c, k, oy] of [['rgba(120,70,40,.4)', 1.04, .03], ['#f6e6d0', 1, 0], ['#ffffff', .86, -.03]]) { ctx.fillStyle = c; for (let i = 0; i < 13; i++) { const q = i * 2.4 + s.r, d = i ? r * (.3 + .42 * ((i * 37 % 10) / 10)) : 0, R = i ? r * (.16 + .2 * ((i * 53 % 10) / 10)) * k : r * .56 * k; ctx.beginPath(); ctx.arc(Math.cos(q) * d, Math.sin(q) * d + oy * r, R, 0, 7); ctx.fill(); } } ctx.fillStyle = '#e0202a'; ctx.beginPath(); ctx.arc(r * .1, -r * .1, r * .13, 0, 7); ctx.fill(); ctx.restore(); }
+    if (S !== 'over' && S !== 'ride') { // a lasso for a sight
+      const lk = this.lockT, R = H * (lk ? .062 : .072), c = this.cool > 0 ? .4 : 1; ctx.save(); ctx.translate(this.ax, this.ay); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(11,14,36,.65)'; ctx.lineWidth = H * .014; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.stroke(); ctx.rotate(t * .8); ctx.strokeStyle = lk ? `rgba(126,240,164,${c})` : `rgba(255,232,184,${c})`; ctx.lineWidth = H * .0075; for (let i = 0; i < 12; i++) { ctx.beginPath(); ctx.arc(0, 0, R, i * TAU / 12, i * TAU / 12 + .36); ctx.stroke(); } ctx.fillStyle = lk ? '#7ef0a4' : '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, H * .007, 0, 7); ctx.fill(); ctx.restore(); }
+    if (S !== 'over') { hudBox(W * .04, H * .06, 'Score', String(this.score)); hudBox(W * .96, H * .06, 'Time', String(Math.max(0, Math.ceil(this.time))), 'right'); if (this.streak > 1) { const m = this.mult(), z = H * .04, s = this.streak + ' in a row' + (m > 1 ? '  ·  x' + m : ''); ctx.font = `800 ${z}px 'Baloo 2', system-ui, sans-serif`; const w = ctx.measureText(s).width + z * 1.6; plate(W * .04 - z * .5, H * .185, w, z * 1.7, z * .85, .5); text(s, W * .04 + z * .3, H * .185 + z * .88, z, m === 3 ? '#ffb04a' : m === 2 ? '#7ef0a4' : '#fff', 'left', 800); } }
+    if (this.stage && S === 'play') { const w = W * .34, x = W / 2 - w / 2, y = H * .065, k = clamp((this.x2 || 0) / 31, 0, 1); plate(x - H * .025, y - H * .035, w + H * .05, H * .07, H * .035, .55); ctx.fillStyle = 'rgba(255,255,255,.25)'; rrect(x, y - H * .006, w, H * .012, H * .006); ctx.fill(); ctx.fillStyle = '#ffd84a'; rrect(x + w * (1 - k), y - H * .006, w * k + 1, H * .012, H * .006); ctx.fill(); ctx.beginPath(); ctx.arc(x + w * (1 - k), y, H * .017, 0, 7); ctx.fill(); ctx.fillStyle = '#e0402a'; rrect(x - H * .012, y - H * .02, H * .034, H * .04, 5); ctx.fill(); if (this.lever.up) { const z = H * .06 * (1 + .06 * Math.sin(t * 12)); text(this.brakeN ? 'Again! ' + (3 - this.brakeN) + ' more' : 'Whip the brake lever!', W / 2, H * .2, z, '#ffd84a', 'center', 800, z * .2); const s = this.lever._s; if (s) { ctx.lineWidth = H * .01; ctx.strokeStyle = `rgba(255,216,74,${.6 + .4 * Math.sin(t * 9)})`; ctx.beginPath(); ctx.arc(s.x, s.y, H * (.085 + .012 * Math.sin(t * 9)), 0, 7); ctx.stroke(); } } else if (this.clock < 4.5) text('Catch up with the engine!', W / 2, H * .2, H * .06, '#fff', 'center', 800, H * .012); if (this.won) text('Whoa there!', W / 2, H * .3, H * .13, '#ffd84a', 'center', 800, H * .022); }
+    if (S === 'count') { const q = this.t - .4; text(q > 0 ? String(Math.ceil(q)) : 'GO!', W / 2, H * .4, H * .22, '#ffd84a', 'center', 800, H * .03); } if (S === 'count' || (S === 'play' && !this.stage && this.clock < 7 && !this.hits)) { const s = inp.touch ? 'Tap anything to crack the whip at it' : 'Aim with the circle, flick your wrist to crack', z = H * .042; ctx.font = `800 ${z}px 'Baloo 2', system-ui, sans-serif`; const w = Math.min(W * .9, ctx.measureText(s).width + z * 1.8); plate(W / 2 - w / 2, H * .88 - z * .95, w, z * 1.9, z * .95); fit(s, W / 2, H * .882, z, w - z, '#fff'); }
+    if (S === 'ride') { const k = this.t > 2.7 ? ss(3.9, 2.9, this.t) : this.fade; ctx.fillStyle = `rgba(20,8,14,${k})`; ctx.fillRect(0, 0, W, H); const a = clamp(Math.min(4.6 - this.t, this.t) * 2.5, 0, 1); ctx.save(); ctx.globalAlpha = a; fit('The raccoons stole the pie train!', W / 2, H * .36, H * .085, W * .86, '#ffd84a'); fit('Chase it to the engine and pull the brake', W / 2, H * .48, H * .05, W * .8, '#fff'); ctx.restore(); }
+    if (S === 'over') results(this.won ? 'Train stopped! Pies are saved' : 'They got away!', [this.score + ' points', this.hats + ' hats snatched · best streak ' + this.best, this.hits + ' of ' + this.cracks + ' cracks hit' + (this.won ? ' · time bonus ' + this.bonus : ' · whip the brake lever 3 times')], this.isBest, '#e0901f');
   }
 };
-glow(Whip, { strength: 0.16, radius: .35, threshold: 1.2, vignette: 0.32, sat: 1.14 });
+const _look = V(0, 1.6, -8), lampM = part(SM, 'lglow').material.clone(); lampM.emissiveIntensity = 3;
+glow(Whip, { strength: .16, radius: .4, threshold: 1.1, vignette: .28, sat: 1.05 });

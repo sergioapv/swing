@@ -1,8 +1,8 @@
 // Sniper: a paint-pellet game over a toy town, for 1 to 4 people at the same time.
 // Hold A to look through your own scope (a magnified, steadier view), let go to fire. B while aiming lowers it.
-import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, noise, PCOLORS } from './core.js?v=31';
+import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, noise, PCOLORS } from './core.js?v=32';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { glow, reflections, sky, Rings, trees } from './look.js?v=31';
+import { glow, reflections, sky, Rings, trees } from './look.js?v=32';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0xcfe6f2, 70, 190); const camera = new THREE.PerspectiveCamera(34, view.W / view.H, .5, 400); camera.position.set(0, 11, 27);

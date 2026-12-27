@@ -1,8 +1,8 @@
 // Conductor: the phone is the baton. Every downward beat you give is one beat of the music: beat faster and the orchestra
 // speeds up, beat bigger and it plays louder, stop and it holds. Point at a section and press A to cue it in.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, canvasTex, store, clamp, lerp, rand,
-  noise, AC, master, audio, getNoise, fx } from './core.js?v=31';
-import { glow, reflections, motes, beam, crowd as makeCrowd, Rings, bake } from './look.js?v=31';
+  noise, AC, master, audio, getNoise, fx } from './core.js?v=32';
+import { glow, reflections, motes, beam, crowd as makeCrowd, Rings, bake } from './look.js?v=32';
 
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
