@@ -1,6 +1,6 @@
 // The shared screens and words: how-to screen, results, score boxes, countdown, messages, pointer. core.js re-exports what games use.
-import { ctx, view, inp, text, rrect, clamp, current, players, D2R, playHelp, quality } from './core.js?v=27';
-import { renderPose } from './pose.js?v=27';
+import { ctx, view, inp, text, rrect, clamp, current, players, D2R, playHelp, quality } from './core.js?v=28';
+import { renderPose } from './pose.js?v=28';
 
 const out = k => 1 - Math.pow(1 - clamp(k, 0, 1), 3), back = k => { k = clamp(k, 0, 1) - 1; return 1 + 2.7 * k * k * k + 1.7 * k * k; }, now = () => performance.now() / 1000;
 export const INK = '#0b0e24';

@@ -1,7 +1,7 @@
 // Core: renderer, HUD overlay, audio, phone/mouse input, networking, swing detection, main loop.
 import * as THREE from 'three';
 export { THREE };
-import { hudBox, countdown, results, resultsUp, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=27';
+import { hudBox, countdown, results, resultsUp, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=28';
 export { hudBox, countdown, results, pointer, pop, toast, keycap, plate, fit };      // the shared screens live in ui.js
 
 export const PREFIX = 'swing-tv-v1-';

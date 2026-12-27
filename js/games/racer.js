@@ -1,11 +1,11 @@
 // Coast Rally: the phone, held sideways, is the steering wheel. Two circuits, six cars, three laps, one or two players.
-import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, pop, store, padDraw, clamp, lerp, rand, D2R, tone, noise, fx, audio, PCOLORS, padSound } from '../core.js?v=27';
-import { glow, reflections, dot } from '../look.js?v=27';
-import { tilt, level } from '../tilt.js?v=27';
-import { loadModel, part } from '../assets.js?v=27';
-import { ss, Puffs, Ribbon, ribbonMat, Streaks, Split, Song, Motor } from './wheels-kit.js?v=27';
-import { coast, city, setTime, W, WALL } from './racer-world.js?v=27';
-import { Cabin, CabinAir, EYE, NOSE } from './racer-cockpit.js?v=27';
+import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, pop, store, padDraw, clamp, lerp, rand, D2R, tone, noise, fx, audio, PCOLORS, padSound } from '../core.js?v=28';
+import { glow, reflections, dot } from '../look.js?v=28';
+import { tilt, level } from '../tilt.js?v=28';
+import { loadModel, part } from '../assets.js?v=28';
+import { ss, Puffs, Ribbon, ribbonMat, Streaks, Split, Song, Motor } from './wheels-kit.js?v=28';
+import { coast, city, setTime, W, WALL } from './racer-world.js?v=28';
+import { Cabin, CabinAir, EYE, NOSE } from './racer-cockpit.js?v=28';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)), PI = Math.PI;
 const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0xf0b48a, 100, 1500);
@@ -41,7 +41,7 @@ const nth = n => ['1st', '2nd', '3rd', '4th', '5th', '6th'][n - 1], mmss = t => 
 
 export const Game = {
   id: 'racer', scene, camera: cams[0], swingOn: 1e9,
-  howto: { title: 'Coast Rally', color: '#ff8a4a', pose: 'yoke', phone: 'Hold it sideways like a steering wheel. Gas right, Drift left.', lines: ['Hold the phone sideways in both hands and turn it like a steering wheel.', 'Hold Gas to go. Press Gas just before GO for a rocket start.', 'In a bend, hold Drift and keep steering. Let go for a burst of speed.', 'Drifts, orbs and tailgating fill the boost bar. Hold Boost to use it.', 'A second phone races you on a split screen.'] },
+  howto: { title: 'Coast Rally', color: '#ff8a4a', pose: 'yoke', phone: 'Hold it sideways like a steering wheel. Gas right, Drift left.', lines: ['Hold the phone sideways in both hands and turn it like a steering wheel.', 'Hold Gas to go. Press Gas just before GO for a rocket start.', 'In a bend, hold Drift and keep steering. Let go for a burst of speed.', 'Drifts, orbs and tailgating fill the boost bar. Hold Boost to use it.', 'Tap View for cockpit, bonnet or chase. A second phone races on a split screen.'] },
   touch: { tilt: 'raw', b: [['a', 'Gas'], ['block', 'Boost'], ['c', 'Drift'], ['v', 'View']], left: ['c'], lines: ['Hold the phone sideways and turn it like a steering wheel.', 'Right thumb: Gas and Boost. Left thumb: Drift in the bends.', 'Let go of Drift for a burst of speed. Orbs fill your boost.'] },
   padUI: { title: 'Coast Rally', layout: 'wide', screen: .2, buttons: [{ k: 'c', label: 'Drift', color: '#ffb03a', size: 3 }, { k: 'v', label: 'Boost', color: '#5fd0ff', size: 2 }, { k: 'a', label: 'Gas', color: '#7ef0a4', size: 3 }] },
   // ---------- where you look from: chase, cockpit or bonnet; each player's choice is remembered ----------
@@ -216,7 +216,7 @@ export const Game = {
     v.wh = damp(v.wh, c.done ? c.st * 60 : c.wh || 0, 40, dt); S.pos = c.P; S.q = c.Q; S.wheel = v.wh * D2R; S.rev = clamp((v.rv || 0) * .93 + (this.state === 'count' ? .08 : 0), .1, 1.02); S.kmh = c.V * 3.9; S.tank = c.tank; S.boost = c.turbo > 0; S.gear = (v.gear || 0) + 1; S.sun = T.sun; S.sunC.set(T.sunCol).multiplyScalar((T.night ? .1 : 1) * (1 - v.tun)); S.dim = lerp(1, .4, v.tun); S.wet = T.wet && inn; S.speed = clamp(sp, 0, 1.2); S.ax = lat; S.az = ac; S.night = T.night; S.t = t; if (cab.update(dt, S)) air.wipe(); cab.show(true); v.in = v.mode;
   },
   // ---------- replay: the last seconds again, seen by the cameras round the track ----------
-  showReplay() { if (this.rn < 200) { this.finish(); return; } this.state = 'replay'; nearU.value = 2.4; this.rp = 0; this.cutN = -1; this.views.forEach(v => { v.msg = null; }); motors.forEach(m => m.set({ f: 60, cut: 200, vol: 0 })); air.set(0, 0); },
+  showReplay() { if (this.rn < 200) { this.finish(); return; } this.state = 'replay'; nearU.value = 2.4; this.rp = 0; this.cutN = -1; this.views.forEach(v => { v.msg = null; }); cabins.forEach(q => q.show(false)); this.resize(); motors.forEach(m => m.set({ f: 60, cut: 200, vol: 0 })); air.set(0, 0); },
   replay(dt, t) {
     const T = this.T, len = Math.min(this.rn, RN) - 2, end = this.rn - 1, back = Math.min(len, 390), DUR = 9.6; this.rp += dt; const u = this.rp, SH = [[0, 2.7, back / 30, 1, 'side'], [2.7, 5.4, back / 30 - 3.2, 1, 'sky'], [5.4, 7.2, back / 30 - 6, 1, 'wheel'], [7.2, DUR, .85 + (this.rn - 1 - this.lineN) / 30, .6, 'line']], q = SH.findIndex(a => u < a[1]); if (q < 0) { this.finish(); return; }
     const a = SH[q], fr = clamp(end - a[2] * 30 + (u - a[0]) * a[3] * 30, end - len, end - 1), i0 = Math.floor(fr), f = fr - i0, A = (i0 % RN) * 6 * RK, B = ((i0 + 1) % RN) * 6 * RK; this.cars.forEach((c, i) => { for (let k = 0; k < RK; k++) { const x = rec[A + i * RK + k], y = rec[B + i * RK + k], n = REC[k]; c[n] = n === 'h' || n === 'm' ? x + wrap(y - x) * f : n === 's' && Math.abs(y - x) > T.N / 2 ? y : n === 'drift' ? y : lerp(x, y, f); } }); this.cars.forEach(c => { if (c.turbo > 0 && Math.random() < dt * 60) this.jet(c); if (c.drift && Math.random() < dt * 40) this.puff(c, 1); }); this.place(dt);
@@ -238,7 +238,7 @@ export const Game = {
     SONGS[this.ti].stop(1.2); motors.forEach(m => m.stop()); air.stop(); cabins.forEach(q => q.show(false)); cams[0].near = .3; for (const c of this.cars) if (c.done) c.lane = c.d; this.state = 'over'; this.t = 0; this.camera = cams[0]; const a = this.views[0].c, key = 'racer' + this.ti + this.cls; this.rank(); if (this.views.length > 1) { const b = this.views[1].c, w = a.pos < b.pos ? 1 : 2; this.res = { title: 'Player ' + w + ' wins!', lines: ['P1 ' + nth(a.pos) + '  ·  P2 ' + nth(b.pos), 'P1 ' + mmss(a.time) + '   P2 ' + mmss(b.time), 'Best laps ' + mmss(a.best) + ' and ' + mmss(b.best)], c: PCOLORS[w - 1] }; return; }
     const o = store.get(key), best = !o || a.time < o; if (best) store.set(key, a.time); const pl = store.get('racer'); if (!pl || a.pos < pl) store.set('racer', a.pos); if (a.pos === 1) sfx.cheer(); this.res = { title: a.pos === 1 ? 'You win!' : a.pos < 4 ? 'On the podium!' : 'Finished ' + nth(a.pos), lines: [nth(a.pos) + ' place', 'Time ' + mmss(a.time) + (o && !best ? '  ·  record ' + mmss(o) : ''), 'Best lap ' + mmss(a.best), a.pos === 1 ? (this.cls < 2 ? 'Now try ' + CLS[this.cls + 1].n + ' speed' : 'Champion of the coast!') : this.sorted[0].l.name + ' won. Drift more to catch up!'].slice(0, best ? 3 : 4), best, c: a.pos === 1 ? '#e89a10' : '#e8503a' };
   },
-  render() { const two = this.views && this.views.length > 1 && !['select', 'over', 'load'].includes(this.state); this.mirrors(); if (two) { split.layout(this.views.map(v => v.cam)); this.camera = split.cam; } else { split.uncull(); this.camera = cams[0]; cams[0].aspect = view.W / view.H; } base.call(this); },
+  render() { const two = this.views && this.views.length > 1 && !['select', 'over', 'load', 'replay'].includes(this.state); this.mirrors(); if (two) { split.layout(this.views.map(v => v.cam)); this.camera = split.cam; } else { split.uncull(); this.camera = cams[0]; cams[0].aspect = view.W / view.H; } base.call(this); },
   mirrors() { if (quality.min || !this.views || !['race', 'count'].includes(this.state)) return; this.mt = (this.mt || 0) + 1; const L = this.views.map((v, i) => v.in === 1 ? i : -1).filter(i => i >= 0); if (!L.length || (this.mt % 2 && L.length < 2)) return; if (!quality.high && this.mt % 4 > 1) return; split.uncull(); const i = L[(this.mt >> (L.length < 2 ? 1 : 0)) % L.length]; cabins[i].reflect(renderer, scene); },
   // ---------- on-screen ----------
   lay() { const { W: w, H: h } = view, cw = Math.min(w * .34, h * .62), ch = h * .3, y = h * .47, g = w * .03; return { cards: [0, 1].map(i => ({ x: w / 2 + (i ? g / 2 : -g / 2 - cw), y, w: cw, h: ch })), p: { x: w / 2 - h * .6, y: h * .815, w: h * .68, h: h * .08 }, q: { x: w / 2 + h * .12, y: h * .815, w: h * .48, h: h * .08 } }; },

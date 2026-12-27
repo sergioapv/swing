@@ -1,8 +1,8 @@
 // Coast Rally, seen from inside: one Cabin per player (its own layer, so only that player's camera draws it).
 // Cabin axes are the car's: x + = left, y up, z forward. The driver sits on the left.
-import { THREE, clamp, lerp, canvasTex, quality, AC, master, getNoise, noise, tone } from '../core.js?v=27';
-import { noiseTex } from './wheels-kit.js?v=27';
-import { loadModel } from '../assets.js?v=27';
+import { THREE, clamp, lerp, canvasTex, quality, AC, master, getNoise, noise, tone } from '../core.js?v=28';
+import { noiseTex } from './wheels-kit.js?v=28';
+import { loadModel } from '../assets.js?v=28';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), PI = Math.PI, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 export const EYE = V(.36, 1.17, -.4), NOSE = V(0, 1.17, .72);
@@ -87,6 +87,7 @@ export class Cabin {
   gear(n) { const x = this.gc.getContext('2d'); x.fillStyle = '#0a0c11'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#ffd84a'; x.font = `800 58px ${F}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(n), 32, 36); this.gt.needsUpdate = true; this.gn = n; }
   // s: { pos, q, wheel (radians), rev 0..1, kmh, tank 0..1, boost, gear, sun, sunC, lamp (world), lampC, dim, wet, speed 0..1, ax, az, night, t }
   update(dt, s) {
+    if (quality.min && this.mirM.map) { this.mirM.map = null; this.mirM.color.set(s.night ? 0x2a2c4a : 0xb59a88); this.mirM.needsUpdate = true; }      // the weakest machines get plain mirrors
     const g = this.g, U = this.U; g.position.copy(s.pos); g.quaternion.copy(s.q); g.updateMatrixWorld(); this.inv.copy(g.matrixWorld).invert(); const iq = this._q.copy(s.q).invert(); U.uSun.value.copy(s.sun).applyQuaternion(iq); this.GU.sun.value.copy(U.uSun.value); this.GU.sunC.value.copy(s.sunC); U.uLamp.value.copy(s.lamp).applyMatrix4(this.inv); U.uLampC.value.copy(s.lampC); U.uDim.value = s.dim; const gl = s.night ? .5 : s.dim < .7 ? .25 : 0; U.uGlow.value.setRGB(gl * 1.1, gl * .55, gl * .22);
     this.steer.quaternion.copy(this.sq).multiply(iq.setFromAxisAngle(this._w.set(0, 0, 1), -s.wheel)); this.arms.forEach(m => { const k = m.userData.s, p = this._w.set(k * .233, -.052, .083).applyQuaternion(this.steer.quaternion).add(RIM); m.position.copy(p); const e = this._e.set(.36 - k * .30, .70, -.24).sub(p).normalize(); m.quaternion.setFromUnitVectors(V3Z, e); });
     this.rv = damp(this.rv, s.rev, 14, dt); this.kmh = damp(this.kmh, s.kmh, 12, dt); this.need[0].rotation.z = PI * .75 - clamp(this.rv, 0, 1.02) * PI * 1.5 + (s.rev > .95 ? Math.random() * .03 : 0); this.need[1].rotation.z = PI * .75 - clamp(this.kmh / 280, 0, 1.02) * PI * 1.5; if (s.gear !== this.gn) this.gear(s.gear); const lum = s.night ? .9 : 1.15; this.dialM.color.setScalar(lum);

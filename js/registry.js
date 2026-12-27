@@ -1,9 +1,9 @@
 // Every game in one place. Games are loaded the first time they're opened, so the menu starts fast.
 //   file: module under js/ · exp: the export · phone: true = also fun on the phone alone (no second screen), so it's shown there
-import { games, go, toast, inp, hold, prepare, current } from './core.js?v=27';
-import { loader } from './loader.js?v=27';
-import { art } from './ui.js?v=27';
-const V = '?v=27';
+import { games, go, toast, inp, hold, prepare, current } from './core.js?v=28';
+import { loader } from './loader.js?v=28';
+import { art } from './ui.js?v=28';
+const V = '?v=28';
 export const GAMES = [
   { id: 'slash', file: 'slash.js', exp: 'Slash', cat: 'Swords', phone: true, name: 'Beat Slash', sub: 'Rhythm sword · co-op', c: '#ff2d78', c2: '#a8124a', how: 'Hold like a sword handle. Slash blocks to the music.' },
   { id: 'versus', file: 'versus.js', exp: 'Versus', cat: 'Swords', phone: false, name: 'Saber Versus', sub: '2 players', c: '#b8306a', c2: '#7a1a48', how: '2 phones. Split screen. Swing through the other player to score.' },
@@ -25,7 +25,7 @@ export const GAMES = [
   { id: 'boxing', file: 'boxing.js', exp: 'Boxing', cat: 'Sports', phone: false, name: 'Boxing', sub: '3 rounds', c: '#d8302a', c2: '#9a1a14', how: 'Phone in your fist. Jab, hook, uppercut. Tilt to dodge, A to block.' },
   { id: 'whip', file: 'whip.js', exp: 'Whip', cat: 'Aim', phone: true, name: 'Whip', sub: 'Desert gallery', c: '#c88a2a', c2: '#8a5a14', how: 'Aim with the circle, then flick your wrist to crack the whip.' },
   // ---- new in v25 ----
-  { id: 'racer', file: 'games/racer.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Coast Rally', sub: 'Race · 1 or 2', c: '#ff5a2a', c2: '#a8300e', how: 'Hold the phone sideways like a wheel. Steer, drift and boost.' },
+  { id: 'racer', file: 'games/racer.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Coast Rally', sub: 'Race · 1 or 2', c: '#ff5a2a', c2: '#a8300e', how: 'Hold the phone sideways like a wheel. Drive from the cockpit, drift and boost.' },
   { id: 'kart', file: 'games/kart.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Kart Party', sub: 'Items & drifts · 1 to 4', c: '#ff4a8a', c2: '#a01a50', how: 'Hold the phone sideways like a wheel. Drift, grab items, throw them.' },
   { id: 'trick', file: 'games/trick.js', exp: 'Game', cat: 'Aim', phone: true, name: 'Trick Shot', sub: 'Skill archery', c: '#2f9a7a', c2: '#125a46', how: 'Bounce arrows, cut ropes and thread the rings. Few arrows, clever shots.' },
   { id: 'drone', hidden: true, file: 'games/drone.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Drone Rush', sub: 'FPV time trial', c: '#18b8b0', c2: '#0c706c', how: 'Tilt the phone and the drone tilts with it.' },
@@ -42,7 +42,7 @@ export const GAMES = [
   { hidden: true, id: 'paper', file: 'games/paper.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Paper Planes', sub: 'Glide a paper world', c: '#f2a0b4', c2: '#b05a72', how: 'Throw your paper plane, then steer it on the wind.' },
   { id: 'maze', file: 'games/maze.js', exp: 'Game', cat: 'Party', phone: true, name: 'Marble Maze', sub: 'Tilt the board', c: '#a86a3a', c2: '#6a3e1c', how: 'Hold the phone flat. The board tilts with it.' },
   { id: 'ghost', file: 'games/ghost.js', exp: 'Game', cat: 'Magic', phone: false, name: 'Ghost Lens', sub: '1 to 4 · two screens', c: '#3a8a7a', c2: '#1a4e46', how: 'Your phone is a magic window. Look through it to find the ghosts.' },
-  { id: 'force', hidden: true, file: 'games/force.js', exp: 'Game', cat: 'Magic', phone: false, name: 'The Force', sub: 'Lift & throw', c: '#8a4af0', c2: '#4e2296', how: 'Point at things to lift them, then fling them.' },
+  { id: 'force', file: 'games/force.js', exp: 'Game', cat: 'Magic', phone: false, name: 'Heavy Thoughts', sub: 'Psychic hero · 1 or 2', c: '#8a4af0', c2: '#4e2296', how: 'Point at anything to lift it, then flick to throw it at the robots.' },
   { hidden: true, id: 'bend', file: 'games/bend.js', exp: 'Game', cat: 'Magic', phone: false, name: 'Water Bender', sub: 'Command the water', c: '#2a9ae8', c2: '#125a90', how: 'A living stream of water follows your hand.' }
 ];
 export const meta = id => GAMES.find(g => g.id === id);
