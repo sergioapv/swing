@@ -2,13 +2,13 @@
 // put your blade across that path to block, then slash their body while they stagger. Meet a strike with a swing for a perfect parry.
 // Five rivals, each on their own terrace above the clouds.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, pop, toScreen, Particles, pointer, fx, padSound,
-  store, clamp, lerp, rand, pick, AC, master, audio, tone, noise, quality } from './core.js?v=32';
-import { makeSaber, segSeg, Hum, Trail } from './saber.js?v=32';
-import { makeArena, FightMusic } from './arena.js?v=32';
-import { glow, Rings, dot } from './look.js?v=32';
-import { loadModel } from './assets.js?v=32';
-import { Actor, warm, ease, damp } from './fighter.js?v=32';
-import { Bar, hurt, plate, big, pill, roster, over, drawRoster, verdict } from './fightui.js?v=32';
+  store, clamp, lerp, rand, pick, AC, master, audio, tone, noise, quality } from './core.js?v=33';
+import { makeSaber, segSeg, Hum, Trail } from './saber.js?v=33';
+import { makeArena, FightMusic } from './arena.js?v=33';
+import { glow, Rings, dot } from './look.js?v=33';
+import { loadModel } from './assets.js?v=33';
+import { Actor, warm, ease, damp } from './fighter.js?v=33';
+import { Bar, hurt, plate, big, pill, roster, over, drawRoster, verdict } from './fightui.js?v=33';
 
 const BLUE = 0x3fb4ff, RED = 0xff2a2a;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);

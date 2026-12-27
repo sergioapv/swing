@@ -1,69 +1,62 @@
 // Saber Versus: two phones, two sabers, split screen. Each half is one player's view.
 // Your saber copies your phone 1:1 (like Beat Slash). Swing through the other player's body to score;
-// blades that meet clash and bounce. 5 hits wins a round, best of 3 rounds.
-import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, pop, Particles, canvasTex,
-  store, clamp, lerp, rand, D2R, AC, master, audio, renderer, tone, noise, PCOLORS, roomCode, tvHost, tvJoin, tvSend, tvLeave, setTvHandler, tvInfo, pointer, sfx as _sfx } from './core.js?v=32';
-import { makeSaber, segSeg, Hum } from './saber.js?v=32';
+// blades that meet clash and bounce. 5 hits wins a round, best of 3 rounds, each on another terrace above the clouds.
+// The match (states, timers, hit tests) is separate from the show (this.mode 'cine' | 'split', wipes, poses), so the online messages never carry any of the show.
+import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, pop, fx, padSound, quality, Particles, results,
+  store, clamp, lerp, rand, D2R, AC, master, audio, renderer, tone, noise, PCOLORS, roomCode, tvHost, tvJoin, tvSend, setTvHandler, tvInfo, pointer } from './core.js?v=33';
+import { makeSaber, segSeg, Hum, Trail, Cuts } from './saber.js?v=33';
+import { makeArena, FightMusic, THEMES } from './arena.js?v=33';
+import { Rings, dot } from './look.js?v=33';
+import { loadModel } from './assets.js?v=33';
+import { Actor, ease, damp } from './fighter.js?v=33';
+import { Bar, hurt, big, pill, plate } from './fightui.js?v=33';
+import { fit } from './ui.js?v=33';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { Pass } from 'three/addons/postprocessing/Pass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const D = .85;                         // each player stands this far from the middle
 const BL = 1.22;                       // blade length
 const HAND0 = new THREE.Vector3(.16, 1.1, -.12);   // right hand, in the player's own frame (-z = towards the other player)
 const HIT_R = .25, CLASH_D = .085, HIT_SPEED = 240;
-const COL = [0xff3a5a, 0x3fa9ff];
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const COL = [0xff3a5a, 0x3fa9ff], NAMES = ['Ember', 'Tide'];
+const FIRST = 4.4, NEXT = 3.8, SHOW = 2.4;          // count-in of the first and the next rounds; above SHOW seconds left the camera flies around
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 // ---------- scene ----------
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x05060d);
-scene.fog = new THREE.Fog(0x05060d, 5, 20);
-scene.add(new THREE.HemisphereLight(0x8899cc, 0x0a0a14, .55));
-const key = new THREE.DirectionalLight(0xffffff, .7); key.position.set(3, 6, 2); scene.add(key);
-const floorTex = canvasTex(512, 512, (c, w, h) => {
-  c.fillStyle = '#0b0e1a'; c.fillRect(0, 0, w, h);
-  c.strokeStyle = 'rgba(80,110,180,.35)'; c.lineWidth = 2;
-  for (let i = 0; i <= 8; i++) { c.beginPath(); c.moveTo(i * w / 8, 0); c.lineTo(i * w / 8, h); c.stroke(); c.beginPath(); c.moveTo(0, i * h / 8); c.lineTo(w, i * h / 8); c.stroke(); }
-}, [6, 6]);
-const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 64), new THREE.MeshStandardMaterial({ map: floorTex, roughness: .25, metalness: .7 }));
-floor.rotation.x = -Math.PI / 2; scene.add(floor);
-const ring = new THREE.Mesh(new THREE.RingGeometry(2.4, 2.47, 96), new THREE.MeshBasicMaterial({ color: 0x2a4a9a })); ring.rotation.x = -Math.PI / 2; ring.position.y = .01; scene.add(ring);
-const mid = new THREE.Mesh(new THREE.PlaneGeometry(4.6, .03), new THREE.MeshBasicMaterial({ color: 0x2a4a9a })); mid.rotation.x = -Math.PI / 2; mid.position.y = .011; scene.add(mid);
-const pm = new THREE.MeshStandardMaterial({ color: 0x141826, roughness: .5, metalness: .6 });
-for (let i = 0; i < 10; i++) {
-  const a = i / 10 * Math.PI * 2, r = 6.5;
-  const p = new THREE.Mesh(new THREE.BoxGeometry(.7, 9, .7), pm); p.position.set(Math.cos(a) * r, 4.5, Math.sin(a) * r); scene.add(p);
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(.05, 7, .05), new THREE.MeshBasicMaterial({ color: Math.sin(a) > 0 ? COL[0] : COL[1] }));
-  strip.position.copy(p.position).add(V(-Math.cos(a) * .37, 0, -Math.sin(a) * .37)); scene.add(strip);
+const [arena, m0, m1] = await Promise.all([makeArena(scene, { z: 0, both: true }), loadModel('versus/ember.glb'), loadModel('versus/tide.glb')]);
+const sparks = new Particles(scene, 420, true), paper = new Particles(scene, 260), rings = new Rings(scene, 5), cuts = new Cuts(scene, 3);
+const flare = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot(), transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending })); flare.visible = false; scene.add(flare);
+const cine = new THREE.PerspectiveCamera(42, 1, .05, 300); cine.layers.enable(1); cine.layers.enable(2);
+// the scene is drawn twice: the little parts of the hilt become one mesh per material
+function slim(s) {
+  const h = s.children[0], by = new Map(); for (const o of [...h.children]) { o.updateMatrix(); const g = o.geometry.clone().applyMatrix4(o.matrix); (by.get(o.material) || by.set(o.material, []).get(o.material)).push(g.index ? g.toNonIndexed() : g); h.remove(o); }
+  for (const [m, l] of by) { const o = new THREE.Mesh(mergeGeometries(l), m); h.add(o); } return s;
 }
-const sparks = new Particles(scene, 400, true);
+class Spring { constructor(k, c) { this.k = k; this.c = c; this.x = this.v = 0; } step(dt) { const h = dt / 2; for (let i = 0; i < 2; i++) { this.v += (-this.k * this.x - this.c * this.v) * h; this.x += this.v * h; } } }
 
 // ---------- the two fighters ----------
 // fighter i stands at z = +D (i=0, looks towards -z) or z = -D (i=1, looks towards +z)
-function makeFighter(i) {
+function makeFighter(i, model) {
   const f = { i, rot: new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), i ? Math.PI : 0), pos: V(0, 0, i ? -D : D) };
-  const body = new THREE.Group(); body.position.copy(f.pos); body.quaternion.copy(f.rot); scene.add(body);
-  const robe = new THREE.MeshStandardMaterial({ color: 0x1a1a24, roughness: .8 });
-  const trim = new THREE.MeshStandardMaterial({ color: COL[i], emissive: COL[i], emissiveIntensity: .8 });
-  const skirt = new THREE.Mesh(new THREE.ConeGeometry(.36, .9, 16, 1, true), robe); skirt.position.y = .45; body.add(skirt);
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.21, .42, 6, 14), robe); torso.position.y = 1.18; body.add(torso);
-  const belt = new THREE.Mesh(new THREE.TorusGeometry(.215, .025, 8, 24), trim); belt.rotation.x = Math.PI / 2; belt.position.y = .95; body.add(belt);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.14, 20, 16), new THREE.MeshStandardMaterial({ color: 0x2a2a34, roughness: .3, metalness: .6 })); head.position.y = 1.66; body.add(head);
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(.2, .045, .05), trim); visor.position.set(0, 1.68, -.12); body.add(visor);
-  const shoulder = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 10), robe); shoulder.position.set(.22, 1.42, -.02); body.add(shoulder);
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(.045, .04, 1, 10), robe); scene.add(arm);
-  // a fighter's own body is hidden in their own view (layer 1 + i)
-  body.traverse(o => o.layers.set(1 + i)); arm.layers.set(1 + i);
-  const saber = makeSaber(COL[i], BL); scene.add(saber);
-  const light = new THREE.PointLight(COL[i], 3, 4, 1.6); scene.add(light);
-  const cam = new THREE.PerspectiveCamera(70, 1, .05, 100);
+  const a = f.actor = new Actor(model, { springs: [['scarf0', 'scarf1', 'scarf2', 'scarf3']] }); a.g.position.copy(f.pos); a.g.rotation.y = i ? 0 : Math.PI; scene.add(a.g);
+  a.layer(1 + i);                      // a fighter's own body is hidden in their own view
+  const saber = slim(makeSaber(COL[i], BL)); scene.add(saber);
+  const light = new THREE.PointLight(COL[i], 3, 5, 1.6); scene.add(light);
+  const cam = new THREE.PerspectiveCamera(70, 1, .05, 300);
   cam.layers.enable(0); cam.layers.enable(2 - i); cam.layers.disable(1 + i);
-  Object.assign(f, { body, arm, saber, light, cam, shoulderL: V(.22, 1.42, -.02), head,
-    q: new THREE.Quaternion(), qPrev: new THREE.Quaternion(), h: V(0, 0, 0), hPrev: V(0, 0, 0), lunge: 0, speed: 0 });
-  return f;
+  return Object.assign(f, { saber, light, cam, trail: new Trail(scene, COL[i], 16), q: new THREE.Quaternion(), qPrev: new THREE.Quaternion(), h: V(), hPrev: V(), lunge: 0, speed: 0,
+    vh: V(), vq: new THREE.Quaternion(), show: 0, ext: 1, off: V(), off2: V(.3, 1, .1), kneel: 0, S: { x: new Spring(120, 10), y: new Spring(120, 10), z: new Spring(60, 9), hx: new Spring(150, 11), kx: new Spring(210, 15), ky: new Spring(210, 15) } });
 }
-const F = [makeFighter(0), makeFighter(1)];
+const F = [makeFighter(0, m0), makeFighter(1, m1)];
 
-const _f = V(0, 0, 0), _a = V(0, 0, 0), _b = V(0, 0, 0), _c = V(0, 0, 0), _d = V(0, 0, 0), _e = V(0, 0, 0), _g = V(0, 0, 0);
-const _q = new THREE.Quaternion(), _ndc = V(0, 0, 0);
+const _f = V(), _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _g = V(), _w = V(), _l = V(), _h = V(), A1 = V(), B1 = V(), A2 = V(), B2 = V();
+const PR = V(-.6, -.8, -.4), PL = V(.6, -.8, -.4), ONE = new THREE.Quaternion(), FWD = V(0, 0, -1);
+const _q = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _ndc = V();
 const toWorld = (f, v, out) => out.copy(v).applyQuaternion(f.rot).add(f.pos);
 function bladeAt(f, k, a, b) {
   _q.slerpQuaternions(f.qPrev, f.q, k);
@@ -78,8 +71,24 @@ function halfScreen(i, p) {
   return { x: i * w + (_ndc.x + 1) / 2 * w, y: (1 - _ndc.y) / 2 * view.H, behind: _ndc.z > 1 };
 }
 
+// ---------- drawing: one or two views into the same picture, then glow and grading over all of it ----------
+const VIEWS = [{ cam: null, x: 0, w: 1 }, { cam: null, x: .5, w: .5 }]; let nViews = 1, comp = null, sized = '';
+class Views extends Pass {
+  constructor() { super(); this.needsSwap = false; }
+  render(r, wb, rb) {
+    const w = rb.width, h = rb.height; rb.scissorTest = true;
+    for (let i = 0; i < nViews; i++) { const v = VIEWS[i], x = Math.round(v.x * w), ww = Math.round(v.w * w); rb.viewport.set(x, 0, ww, h); rb.scissor.set(x, 0, ww, h); r.setRenderTarget(rb); r.render(scene, v.cam); }
+    rb.viewport.set(0, 0, w, h); rb.scissor.set(0, 0, w, h); rb.scissorTest = false;
+  }
+}
+function build() {
+  comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })); comp.addPass(new Views());
+  const bloom = comp.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .36, .5, .95); { const m = bloom.materialHighPassFilter; m.fragmentShader = m.fragmentShader.replace('texture2D( tDiffuse, vUv );', 'texture2D( tDiffuse, vUv ); if (!(texel.r + texel.g + texel.b < 1e4)) texel = vec4(0.);'); } comp.addPass(bloom); comp.addPass(new OutputPass());
+  comp.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(.3, .59, .11)); c = mix(vec3(l), c, 1.12); c = (c - .5) * 1.05 + .5; vec2 d = vUv - .5; c *= 1. - .34 * smoothstep(.25, .95, length(d) * 1.35); gl_FragColor = vec4(c, 1.); }' }));
+}
+
 export const Versus = {
-  id: 'versus', scene, camera: F[0].cam,
+  id: 'versus', scene, camera: cine,
   howto: {
     title: 'Saber Versus', color: '#ff3a5a', pose: 'sword', players: 2,
     phone: 'Saber Versus: hold the phone like a sword handle, top edge pointing at the other player',
@@ -91,40 +100,41 @@ export const Versus = {
     ]
   },
   render() {
-    const { W, H } = view, w = Math.floor(W / 2);
-    if (this.online) { const c = F[this.me].cam; c.aspect = W / H; c.updateProjectionMatrix(); renderer.render(scene, c); return; }
-    renderer.setScissorTest(true);
-    for (const f of F) {
-      const x = f.i * w;
-      renderer.setViewport(x, 0, w, H); renderer.setScissor(x, 0, w, H);
-      f.cam.aspect = w / H; f.cam.updateProjectionMatrix();
-      renderer.render(scene, f.cam);
+    const { W, H } = view, split = this.mode === 'split', two = split && !this.online; nViews = two ? 2 : 1;
+    for (let i = 0; i < nViews; i++) { const v = VIEWS[i], c = v.cam = two ? F[i].cam : split ? F[this.me].cam : cine; v.w = two ? .5 : 1; if (c !== cine) { c.aspect = W * v.w / H; c.updateProjectionMatrix(); } }
+    if (quality.high) {
+      if (!comp) build(); const pr = Math.min(window.devicePixelRatio || 1, 1.5), k = W + 'x' + H + '@' + pr;
+      if (k !== sized) { sized = k; comp.setPixelRatio(pr); comp.setSize(W, H); comp.bloom.resolution.set(W / 2, H / 2); } comp.bloom.strength = split ? .17 : .36; comp.bloom.radius = split ? .35 : .5; comp.render(); return;
     }
+    renderer.setScissorTest(true);
+    for (let i = 0; i < nViews; i++) { const v = VIEWS[i]; renderer.setViewport(v.x * W, 0, v.w * W, H); renderer.setScissor(v.x * W, 0, v.w * W, H); renderer.render(scene, v.cam); }
     renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
   },
+  prepare() { arena.showAll(true); flare.visible = true; try { renderer.compile(scene, cine); } catch (_) {} arena.showAll(false); flare.visible = false; },
   enter() {
-    Object.assign(this, { state: 'wait', t: 0, score: [0, 0], rounds: [0, 0], round: 1, cool: [0, 0], inv: [0, 0], flash: [0, 0], shake: [0, 0], clashCool: 0, winner: -1, hits: 0, clashes: 0 });
-    for (const f of F) { this.poseFighter(f, 0, true); }
-    sparks.clear();
+    Object.assign(this, { state: 'wait', t: 0, score: [0, 0], rounds: [0, 0], round: 1, cool: [0, 0], inv: [0, 0], flash: [0, 0], shake: [0, 0], clashCool: 0, winner: -1, hits: 0, clashes: 0,
+      mode: 'cine', wipe: 0, wfn: null, clock: 0, since: 0, last: '', run: [0, 0], words: null, wordT: 9, spin: rand(0, 6), first: this.first == null ? Math.random() * 5 | 0 : (this.first + 1) % 5 });
+    this.bars = this.bars || [new Bar(), new Bar()]; this.bars.forEach(b => b.reset()); arena.set(this.place());
+    for (const f of F) { f.actor.fresh = true; f.kneel = f.show = 0; f.ext = 1; f.trail.reset(); for (const k in f.S) f.S[k].x = f.S[k].v = 0; this.poseFighter(f, 0, true); f.vh.copy(f.h); f.vq.copy(f.q); }
+    sparks.clear(); paper.clear();
   },
+  place() { return (this.first + this.round - 1) % THEMES.length; },
   ready() { return players[1].active; },
-  begin() {
-    audio();
-    if (AC && master && !this.hums) this.hums = [new Hum(AC, master, 78), new Hum(AC, master, 96)];
-    this.state = this.ready() ? 'count' : 'wait'; this.t = 2.6;
-  },
-  onJoin(n) { if (n === 1 && this.state === 'wait') { this.state = 'count'; this.t = 2.6; } },
+  sound() { audio(); if (AC && master && !this.hums) this.hums = [new Hum(AC, master, 78), new Hum(AC, master, 96)]; if (AC && !this.music) this.music = new FightMusic(38, 100); },
+  begin() { this.sound(); this.state = this.ready() ? 'count' : 'wait'; this.t = FIRST; },
+  onJoin(n) { if (n === 1 && this.state === 'wait') { this.state = 'count'; this.t = FIRST; } },
   onLeave(n) { if (n === 1 && this.state !== 'over') { this.state = 'wait'; } },
-  exit() { if (this.hums) { this.hums.forEach(h => h.stop()); this.hums = null; } },
+  exit() { if (this.hums) { this.hums.forEach(h => h.stop()); this.hums = null; } if (this.music) { this.music.stop(); this.music = null; } },
   press(k) {
-    if (this.state === 'over') { if (k === 'a') { this.enter(); this.begin(); } else go(games.menu); return; }
-    if (k === 'b') go(games.menu);
+    if (this.state === 'over') { if (this.since < 1.2) return; if (k === 'a') { this.enter(); this.begin(); } else go(games.menu); return; }
+    if (k === 'b') go(games.menu); else if (k === 'a' && this.state === 'count' && this.t > SHOW) this.t = SHOW;
   },
-  pressP(n, k) { if (n === 1 && k === 'a' && this.state === 'over') { this.enter(); this.begin(); } },
+  pressP(n, k) { if (n === 1 && k === 'a' && this.state === 'over' && this.since > 1.2) { this.enter(); this.begin(); } },
   poseFighter(f, dt, snap) {
     if (this.online && f.i !== this.me) return this.poseRemote(f, dt);
     const p = players[this.online ? 0 : f.i];
     f.qPrev.copy(f.q); f.hPrev.copy(f.h);
+    if (!p.active && !this.online && f.i) { f.q.copy(f.rot).multiply(_q.setFromAxisAngle(_c.set(1, 0, 0), (38 + Math.sin(this.clock * 1.6) * 5) * D2R)); toWorld(f, _a.copy(HAND0), f.h); f.speed = 0; this.dressFighter(f, dt); return; }      // nobody there yet: a relaxed guard
     // world orientation = this fighter's facing * phone orientation (raw, 1:1)
     f.q.copy(f.rot).multiply(p.q);
     const fl = _f.set(0, 0, -1).applyQuaternion(p.q);           // in the fighter's own frame
@@ -138,44 +148,81 @@ export const Versus = {
     this.dressFighter(f, dt);
     if (this.hums) this.hums[f.i].set(this.state === 'fight' ? p.speed : p.speed * .4);
   },
-  // saber, glow, arm and camera from the fighter's current hand + orientation
+  // what everyone sees: saber, light, trail, the body that follows the hand, and this fighter's camera
   dressFighter(f, dt) {
-    f.saber.position.copy(f.h); f.saber.quaternion.copy(f.q);
-    f.light.position.copy(_e.set(0, 0, -1).applyQuaternion(f.q)).multiplyScalar(.6).add(f.h);
-    // arm from shoulder to hand
-    const sh = toWorld(f, f.shoulderL, _b), len = sh.distanceTo(f.h);
-    f.arm.position.addVectors(sh, f.h).multiplyScalar(.5); f.arm.scale.set(1, len, 1);
-    f.arm.quaternion.setFromUnitVectors(_c.set(0, 1, 0), _d.subVectors(f.h, sh).normalize());
+    const S = f.S, st = this.state, a = f.actor, g = a.g, t = this.clock; for (const k in S) S[k].step(dt);
+    // the show takes the saber out of your hand only between rounds: the winner lifts it, the loser's goes out
+    const done = st === 'over' || (st === 'roundEnd' && this.t < 2.1), win = done && (st === 'over' ? this.winner : this.roundWinner) === f.i, lost = done && !win, opening = st === 'count' && this.t > SHOW + .1;
+    f.show = damp(f.show, done || opening ? 1 : 0, done || opening ? 9 : 14, dt); f.kneel = damp(f.kneel, lost ? 1 : 0, lost ? 5 : 9, dt);
+    const lit = lost ? 0 : opening ? ease.out((SHOW + (f.i ? 1.05 : 1.35) - this.t) / .3) : 1; if (opening && lit > 0 && f.ext <= .001) { noise(.4, { f: 500, f2: 2600, q: 1, vol: .3 }); tone(f.i ? 98 : 82, .5, { vol: .2, f2: 164 }); } f.ext = opening ? lit : damp(f.ext, lit, 8, dt);
+    f.vh.copy(f.h); f.vq.copy(f.q);
+    if (f.show > .002) {
+      if (win) { _a.set(.5, 1.84 + Math.sin(t * 2.2) * .03, -.14); _b.set(.12 + Math.sin(t * 1.4) * .1, 1, .1); } else if (lost) { _a.set(.3, .62, -.3); _b.set(.25, -.9, -.35); } else { _a.set(.2, 1.12, -.34); _b.set(-.32, .9, -.3); }
+      toWorld(f, _a, _c); _b.normalize().applyQuaternion(f.rot); _q3.setFromUnitVectors(FWD, _b); f.vh.lerp(_c, f.show); f.vq.slerp(_q3, f.show);
+    }
+    f.saber.position.copy(f.vh); f.saber.quaternion.copy(f.vq); f.saber.userData.extend(f.ext); f.saber.userData.power(1 + Math.max(0, this.shake[f.i] - .2) * 1.2);
+    const dir = _e.set(0, 0, -1).applyQuaternion(f.vq); f.light.position.copy(dir).multiplyScalar(.6).add(f.vh); f.light.intensity = (this.mode === 'split' ? 1.5 : 3) * f.ext;
+    _a.copy(f.vh).addScaledVector(dir, .5); _b.copy(f.vh).addScaledVector(dir, BL + .08); if (dt > 0) f.trail.push(_a, _b, f.ext > .9 ? clamp((f.speed - 130) / 500, 0, 1) * (1 - f.show) : 0);
+    // the body, in the model's own axes (x its left, y up, z forward)
+    g.updateMatrixWorld(); a.toLocal(f.vh, _h); _l.copy(dir).applyQuaternion(_q3.copy(g.quaternion).invert()); a.world('armR', _w); a.toLocal(_w, _w); const need = _c.subVectors(_h, _w), L = need.length(), ex = Math.max(0, L - .5) / Math.max(L, .001);
+    f.off.x = damp(f.off.x, clamp(f.off.x + need.x * ex, -.2, .2), 14, dt) * Math.exp(-dt * 2); f.off.z = damp(f.off.z, clamp(f.off.z + need.z * ex, -.12, .22), 14, dt) * Math.exp(-dt * 2);
+    const fast = clamp((f.speed - 200) / 600, 0, 1) * (1 - f.show), tx = clamp(_h.x + .12, -.5, .5), br = Math.sin(t * 2.1 + f.i * 2), kn = f.kneel, up = win ? f.show : 0, sway = Math.sin(t * 1.15 + f.i * 1.7) * .012;
+    a.crouch = damp(a.crouch, .07 + br * .007 + fast * .08 + clamp((1.12 - _h.y) * .3, 0, .1) + kn * .36 - up * .06, 11, dt); a.offX = f.off.x + S.x.x * .1 + sway; a.offZ = f.off.z + S.z.x * .1;
+    a.L.spine.set(.05 + S.y.x * .12 + fast * .16 + kn * .42 - up * .08, tx * .35 + S.x.x * .1, -tx * .1 - sway); a.L.chest.set(S.y.x * .1 + kn * .15 - br * .012 - up * .1, tx * .8 + S.x.x * .18, 0); a.L.head.set(S.hx.x * .2 + kn * .35 - up * .12 - fast * .1, -tx * .95 * (1 - kn), S.x.x * .08);
+    _b.copy(_h).sub(a.P.foreR).normalize(); a.hand('R', _h.addScaledVector(_b, -.06), PR, _l);
+    _b.set(lerp(.33, .26, kn) + S.x.x * .05, lerp(a.sh - .36 + br * .012 + fast * .1, .62, kn), lerp(.08 - fast * .3, .3, kn)); if (up > .3) _b.set(.34, a.sh - .5, .05); f.off2.lerp(_b, 1 - Math.exp(-dt * 9)); a.hand('L', f.off2, PL, null);
+    a.stance.w = 1.55; a.stance.d = .2; a.stance.lead = 'R'; if (dt > 0) { a.stand(dt); a.update(dt, t); }
     // first-person camera just behind and above the hand side, looking at the other fighter
-    const o = F[1 - f.i], sh2 = this.shake[f.i] * .05;
-    toWorld(f, _a.set(0, 1.62, .42), _g).add(_c.set(rand(-1, 1) * sh2, rand(-1, 1) * sh2, 0));
-    f.cam.position.copy(_g); f.cam.lookAt(_d.copy(o.pos).setY(1.18));
+    const o = F[1 - f.i], sh2 = this.shake[f.i] * .012;
+    toWorld(f, _a.set(S.kx.x * .05, 1.62 + S.ky.x * .05, .42), _g).add(_c.set(rand(-1, 1) * sh2, rand(-1, 1) * sh2, 0));
+    f.cam.position.copy(_g); f.cam.lookAt(_d.copy(o.pos).setY(1.18)); f.cam.rotateZ(S.kx.x * .02); f.cam.updateMatrixWorld();
   },
-  idle(dt) { for (const f of F) this.poseFighter(f, dt); },
-  update(dt) {
+  // ---- the show: arena, effects, flying camera, wipes. Never touches the match ----
+  shot(dt, t) {
+    this.clock += dt; const st = this.state; if (st !== this.last) { this.last = st; this.since = 0; } else this.since += dt; this.wordT += dt;
+    arena.update(dt, t); sparks.update(dt); paper.update(dt); rings.update(dt); cuts.update(dt); this.bars.forEach((b, i) => b.update(dt, 1 - this.score[1 - i] / 5));
+    if (flare.visible) { const k = flare.userData.t += dt * 5; flare.material.opacity = Math.max(0, 1 - k); flare.scale.setScalar(.5 + k * 1.7); if (k >= 1) flare.visible = false; }
+    if (this.music) this.music.update({ fight: .55 + .45 * Math.max(...this.score) / 5, point: .7, count: .35, over: .15, roundEnd: .2 }[st] || .12);
+    const want = st === 'fight' || st === 'point' || (st === 'count' && this.t < SHOW) || (st === 'roundEnd' && this.t > 1.75) || (st === 'wait' && !this.online && this.begun !== false) ? 'split' : 'cine';
+    if (this.wfn || this.wipe > 0) { const w = this.wipe; this.wipe += dt / .62; if (this.wipe >= .5 && this.wfn) { this.wfn(); this.wfn = null; } if (this.wipe >= 1) this.wipe = 0; if (w < .5 && this.wipe >= .5) noise(.18, { f: 900, f2: 3000, q: .8, vol: .12 }); }
+    else if (arena.i !== this.place() && st !== 'roundEnd' && st !== 'over') { this.wipe = .001; this.wfn = () => { arena.set(this.place()); this.mode = 'cine'; }; }
+    else if (want !== this.mode) { this.wipe = .001; this.wfn = () => { this.mode = want; }; }
+    this.camera = this.mode === 'split' && this.online ? F[this.me].cam : cine;
+    if (this.mode === 'cine') {
+      if (st === 'over' || st === 'roundEnd') { const f = F[st === 'over' ? this.winner : this.roundWinner] || F[0], s = this.since, a = (f.i ? 0 : Math.PI) + (f.i ? 1 : -1) * (.95 - Math.min(s, 9) * .035), r = st === 'over' ? 3.5 - ease.out(s / 3) * .5 : 3.3; cine.position.set(f.pos.x + Math.sin(a) * r, .75 + Math.min(s, 6) * .05, f.pos.z + Math.cos(a) * r); cine.lookAt(_w.set(0, 1.28, f.pos.z * .62)); }
+      else if (st === 'count') { const k = ease.inOut(1 - (this.t - SHOW) / (FIRST - SHOW)), s = this.round % 2 ? 1 : -1; cine.position.set(s * lerp(4.4, 2.9, k), lerp(.45, 1.35, k), lerp(-1.9, .5, k)); cine.lookAt(_w.set(0, lerp(1.35, 1.1, k), 0)); }
+      else { const a = this.spin + this.clock * .11; cine.position.set(Math.sin(a) * 3.7, 1.2 + Math.sin(this.clock * .23) * .35, Math.cos(a) * 3.7); cine.lookAt(_w.set(0, 1.12, 0)); }
+      cine.updateMatrixWorld();
+    }
+    if (st === 'over' && this.since < 6 && Math.random() < dt * 9) { _a.copy(F[this.winner].pos); _a.x += rand(-1.6, 1.6); _a.z += rand(-1, 1); _a.y = rand(2.4, 3.4); paper.spawn(_a, 9, ['#ffd84a', '#ffffff', PCOLORS[this.winner], '#7ef0a4'], 1.6, .035, -1.5, 3.2); }
+  },
+  idle(dt, t) { this.begun = false; for (const f of F) this.poseFighter(f, dt); this.shot(dt, t); this.begun = true; },
+  update(dt, t) {
     this.t -= dt;
     for (const f of F) this.poseFighter(f, dt);
+    this.shot(dt, t);
     if (this.online && this.netUpdate(dt)) return;
     for (let i = 0; i < 2; i++) { this.cool[i] -= dt; this.inv[i] -= dt; this.flash[i] = Math.max(0, this.flash[i] - dt * 2.5); this.shake[i] = Math.max(0, this.shake[i] - dt * 3); }
     this.clashCool -= dt;
-    sparks.update(dt);
+    if (this.state === 'count') { const n = Math.ceil(this.t / .6); if (n !== this.beepN) { this.beepN = n; if (n > 0 && n < 4) sfx.beep(); } }
     if (this.state === 'wait') return;
     if (this.online && this.role === 'guest') { if (this.state === 'fight') this.sweep(); return; }   // the host runs the match
-    if (this.state === 'count') { if (this.t <= 0) { this.state = 'fight'; sfx.go && sfx.go(); tone(880, .15, { vol: .25 }); } return; }
+    if (this.state === 'count') { if (this.t <= 0) { this.state = 'fight'; this.goWord(); } return; }
     if (this.state === 'point') { if (this.t <= 0) this.state = 'fight'; return; }
     if (this.state === 'roundEnd') {
       if (this.t <= 0) {
         if (Math.max(...this.rounds) >= 2) this.finish();
-        else { this.round++; this.score = [0, 0]; this.state = 'count'; this.t = 2.2; }
+        else { this.round++; this.score = [0, 0]; this.run = [0, 0]; this.state = 'count'; this.t = NEXT; }
       }
       return;
     }
     if (this.state !== 'fight') return;
     this.sweep();
   },
+  goWord() { sfx.beep(true); tone(196, .8, { vol: .3, f2: 98 }); this.say('Fight!', '#ffd84a'); },
+  say(s, c) { this.words = [s, c]; this.wordT = 0; },
   sweep() {
     // sweep both blades through the frame in small steps
-    const A1 = V(0, 0, 0), B1 = V(0, 0, 0), A2 = V(0, 0, 0), B2 = V(0, 0, 0);
     const N = 5;
     for (let s = 1; s <= N; s++) {
       const k = s / N;
@@ -186,12 +233,12 @@ export const Versus = {
         if (c.d < CLASH_D && Math.max(F[0].speed, F[1].speed) > 90) { this.clash(c.a.add(c.b).multiplyScalar(.5)); return; }
       }
       // hits
-      for (const [i, a, b] of [[0, A1, B1], [1, A2, B2]]) {
+      for (let i = 0; i < 2; i++) {
         if (this.online && i !== this.me) continue;            // online: each TV judges its own blade
         const o = F[1 - i];
         if (this.cool[i] > 0 || this.inv[1 - i] > 0 || F[i].speed < HIT_SPEED) continue;
         const bodyA = _c.set(o.pos.x, .72, o.pos.z), bodyB = _d.set(o.pos.x, 1.74, o.pos.z);
-        const r = segSeg(a, b, bodyA, bodyB);
+        const r = segSeg(i ? A2 : A1, i ? B2 : B1, bodyA, bodyB);
         if (r.d < HIT_R) { this.hit(i, r.b); return; }
       }
     }
@@ -199,13 +246,18 @@ export const Versus = {
   clash(at, fromNet) {
     if (this.online && !fromNet) tvSend({ t: 'clash', at: at.toArray().map(v => +v.toFixed(3)) });
     this.clashCool = .35; this.cool = [.65, .65]; this.clashes++;
-    sfx.clang(); noise(.12, { f: 5200, type: 'highpass', vol: .5 }); tone(2000, .25, { vol: .1, f2: 1300 });
-    buzz(70, 0); if (!this.online) buzz(70, 1);
-    sparks.spawn(at, 50, ['#ffffff', '#ffe08a', '#ff9aaa', '#9fd0ff'], 5, .03, -6, .6);
-    for (let i = 0; i < 2; i++) { this.shake[i] = .4; const s = this.scr(i, at); if (s && !s.behind) pop(s.x, s.y - 40, 'Clash!', '#ffffff', 40); }
+    const hard = clamp((F[0].speed + F[1].speed - 300) / 900, 0, 1), both = Math.min(F[0].speed, F[1].speed) > 260;
+    sfx.clang(); noise(.12, { f: 5200, type: 'highpass', vol: .5 }); tone(both ? 2640 : 2100, both ? .6 : .28, { vol: .11, f2: both ? 2600 : 1400 }); if (both) tone(1320, .7, { vol: .1 });
+    for (let i = 0; i < (this.online ? 1 : 2); i++) { buzz(both ? 120 : 70, i); padSound(i, { f: 1800, f2: 600, d: .12, vol: .5, type: 'triangle' }); }
+    sparks.spawn(at, quality.high ? 34 + hard * 26 | 0 : 20, both ? ['#ffffff', '#ffd84a', '#ffb03a'] : ['#ffffff', '#ffe08a', '#ff9aaa', '#9fd0ff'], 4.4 + hard * 2, .022, -7, .7);
+    rings.spawn(at, { color: both ? 0xffd040 : 0xcfe4ff, r: both ? .95 : .55, d: .35 }); flare.position.copy(at); flare.material.color.set(both ? 0xffd86a : 0xdfeeff).multiplyScalar(1.4); flare.userData.t = 0; flare.visible = true; arena.pulse(.2 + hard * .4);
+    if (!this.online) fx.stopT = Math.max(fx.stopT, .035 + hard * .04);          // a frame or two of freeze; never online, where time must keep running
+    for (const f of F) { const s = f.i ? 1 : -1; f.S.x.v += rand(-5, 5); f.S.z.v -= 5; f.S.y.v -= 5; f.S.kx.v += rand(-9, 9); f.S.ky.v += 7; }
+    for (let i = 0; i < 2; i++) { this.shake[i] = .5; const s = this.scr(i, at); if (s && !s.behind) pop(s.x, s.y - view.H * .07, both ? 'Blade lock!' : 'Clash!', both ? '#ffd84a' : '#ffffff', view.H * (both ? .07 : .055)); }
   },
   // screen position for player i's view (online: only your own view exists)
   scr(i, p) {
+    if (this.mode !== 'split') return null;
     if (!this.online) return halfScreen(i, p);
     if (i !== this.me) return null;
     _ndc.copy(p).project(F[i].cam);
@@ -218,63 +270,68 @@ export const Versus = {
     this.hitFx(i, at);
     if (this.score[i] >= 5) {
       this.rounds[i]++; this.state = 'roundEnd'; this.t = 2.6; this.roundWinner = i;
-      sfx.cheer(); if (!this.online || i === this.me) buzz(400, 0);
+      sfx.cheer(); if (!this.online || i === this.me) buzz(400, 0); if (!this.online) fx.slow(.7, .3);
     } else { this.state = 'point'; this.t = .5; }
     if (this.online) { tvSend({ t: 'hit', i, at: at.toArray().map(v => +v.toFixed(3)) }); this.sync(); }
   },
   hitFx(i, at) {
-    const v = 1 - i;
-    this.score[i]++; this.hits++;
+    const v = 1 - i, H = view.H, f = F[i], o = F[v];
+    this.score[i]++; this.hits++; this.run[i]++; this.run[v] = 0;
     this.cool[i] = .6; this.inv[v] = .8; this.flash[v] = 1; this.shake[v] = 1;
-    sfx.boom(); noise(.18, { f: 900, vol: .5 }); tone(160, .2, { vol: .35, f2: 70 });
-    if (this.online) buzz(i === this.me ? 40 : 280, 0); else { buzz(40, i); buzz(280, v); }
-    sparks.spawn(at, 60, ['#ffffff', PCOLORS[i], '#ffd84a'], 4, .035, -5, .7);
-    const s = this.scr(i, at); if (s) pop(s.x, Math.min(s.y, view.H * .6) - 30, 'Hit!', PCOLORS[i], 56);
-    if (!this.online) pop(v * view.W / 2 + view.W / 4, view.H * .4, 'Ouch!', '#ff8c8c', 50);
-    else if (v === this.me) pop(view.W / 2, view.H * .4, 'Ouch!', '#ff8c8c', 56);
+    sfx.cut(); sfx.boom(); noise(.18, { f: 900, vol: .4 }); tone(150, .25, { vol: .4, f2: 55 });
+    if (this.online) { buzz(i === this.me ? 40 : 280, 0); padSound(0, i === this.me ? { f: 700, f2: 1400, d: .12, vol: .5, type: 'triangle' } : { f: 200, f2: 60, d: .3, vol: .7, type: 'square' }); } else { buzz(40, i); buzz(280, v); padSound(i, { f: 700, f2: 1400, d: .12, vol: .5, type: 'triangle' }); padSound(v, { f: 200, f2: 60, d: .3, vol: .7, type: 'square' }); }
+    // the cut follows the way the tip was moving
+    bladeAt(f, 0, _a, _b); bladeAt(f, 1, _g, _w); const mx = _w.x - _b.x, my = _w.y - _b.y, dir = Math.hypot(mx, my) > 1e-3 ? Math.atan2(my, mx) : .6, sx = v ? 1 : -1;
+    _w.copy(at); _w.z += v ? .22 : -.22; cuts.spawn(_w, dir, ONE, 0xffe0a0, 1.5, .2); rings.spawn(_w, { color: COL[i], r: .8, d: .35 }); arena.pulse(.35); o.actor.flash = .45;
+    sparks.spawn(_w, quality.high ? 48 : 20, ['#ffffff', PCOLORS[i], '#ffd84a'], 4.6, .026, -5, .7);
+    o.S.x.v += Math.cos(dir) * 13 * sx; o.S.y.v -= 11; o.S.z.v -= 10; o.S.hx.v -= 10; o.S.kx.v += Math.cos(dir) * 26 * sx; o.S.ky.v += Math.sin(dir) * 18 - 8; f.S.ky.v -= 5; if (!this.online) fx.stopT = Math.max(fx.stopT, .085);
+    const n = this.run[i], w = this.score[i] >= 5 ? 'Finish!' : n > 1 ? ['', '', 'Double!', 'Triple!', 'On fire!'][Math.min(n, 4)] : 'Hit!', s = this.scr(i, at); if (s) pop(s.x, Math.min(s.y, H * .6) - H * .05, w, '#ffd84a', H * (.075 + Math.min(n, 4) * .006));
+    if (this.mode === 'split') { if (!this.online) pop(v * view.W / 2 + view.W / 4, H * .42, 'Ouch!', '#ff9c9c', H * .065); else if (v === this.me) pop(view.W / 2, H * .42, 'Ouch!', '#ff9c9c', H * .075); }
+    if (this.score[i] === 4 && this.rounds[i] === 1) this.say('Match point!', PCOLORS[i]);
   },
   finish() {
     this.state = 'over'; this.winner = this.rounds[0] > this.rounds[1] ? 0 : 1;
     store.set('versus', (store.get('versus') || 0) + 1);
-    sfx.cheer();
+    this.fanfare();
     if (this.online) { players[0].send({ t: 'hint', text: this.winner === this.me ? 'You win! A for a rematch' : 'Good fight! A for a rematch' }); this.sync(); }
     else for (let i = 0; i < 2; i++) players[i].send({ t: 'hint', text: i === this.winner ? 'You win! Player 1: A for a rematch' : 'Good fight! Player 1: A for a rematch' });
   },
+  fanfare() { sfx.cheer(); [[392, 0], [523, .14], [659, .28], [784, .42], [1047, .62]].forEach(([f, d]) => setTimeout(() => { if (this.music) { tone(f, d > .6 ? 1.1 : .22, { vol: .16, type: 'triangle' }); tone(f / 2, d > .6 ? 1.1 : .22, { vol: .1, type: 'sawtooth' }); } }, d * 1000)); },
+  // ---- picture over the picture ----
+  bar(i, left, name, sub) {
+    const { W, H } = view, w = W * .37, x = left ? W * .035 : W * .965 - w, y = H * .088; this.bars[i].draw(x, y, w, H * .034, name, PCOLORS[i], !left, { pips: 5 });
+    for (let k = 0; k < 2; k++) text('★', left ? x + w - H * (.02 + k * .05) : x + H * (.02 + k * .05), y - H * .034, H * .046, k < this.rounds[i] ? '#ffd84a' : 'rgba(255,255,255,.28)', 'center', 800, H * .008);
+  },
+  drawMid(sub) { const { W, H } = view; ctx.fillStyle = 'rgba(10,10,28,.86)'; rrect(W / 2 - H * .1, H * .072, H * .2, H * .1, H * .03); ctx.fill(); text('Round', W / 2, H * .099, H * .028, '#cfe0f5', 'center', 700, 0); text(String(this.round), W / 2, H * .14, H * .058, '#ffd84a', 'center', 800, 0); if (sub) text(sub, W / 2, H * .195, H * .025, '#cfe0f5', 'center', 700, H * .006); },
+  drawWipe() {
+    if (this.wipe <= 0) return; const { W, H } = view, k = this.wipe, s = H * .5, a = k < .5 ? ease.out(k * 2) : 1 - ease.out((k - .5) * 2);      // two coloured blades close over the picture and open again
+    for (const [c, e] of [['#0a0a1c', 1], [null, .82]]) { const x = (W / 2 + s) * Math.min(1, a * (c ? 1.06 : 1.06)) * (c ? 1 : e); for (const d of [0, 1]) { ctx.fillStyle = c || PCOLORS[d]; ctx.beginPath(); if (d) { ctx.moveTo(W + s, 0); ctx.lineTo(W + s - x + s * .5, 0); ctx.lineTo(W + s - x - s * .5, H); ctx.lineTo(W + s, H); } else { ctx.moveTo(-s, 0); ctx.lineTo(-s + x + s * .5, 0); ctx.lineTo(-s + x - s * .5, H); ctx.lineTo(-s, H); } ctx.fill(); } }
+  },
+  drawCount(x) { const n = Math.ceil(this.t / .6), f = 1 - (this.t / .6 - Math.floor(this.t / .6)); if (n < 1 || n > 3 || this.mode !== 'split') return; ctx.globalAlpha = clamp((1 - f) * 3, 0, 1); text(String(n), x, view.H * .44, view.H * .2 * (1 + Math.pow(1 - f, 4) * .5), '#ffd84a', 'center', 800, view.H * .02); ctx.globalAlpha = 1; },
+  drawShow() {      // words that belong to the whole screen
+    const { H } = view, s = this.since; if (this.words && this.wordT < 1.1 && this.mode === 'split') { const go = this.words[0] === 'Fight!', k = this.wordT, sc = 1 + Math.pow(1 - clamp(k / .16, 0, 1), 3) * 1.4; ctx.globalAlpha = clamp((1.1 - k) * 4, 0, 1) * clamp(k / .1, 0, 1); for (const x of this.online ? [.5] : [.25, .75]) text(this.words[0], view.W * x, H * (go ? .42 : .24), H * (go ? .16 : .085) * sc, this.words[1], 'center', 800, H * .018); ctx.globalAlpha = 1; }
+    if (this.state === 'count' && this.mode === 'cine') { const T = this.t, k = (this.round > 1 ? NEXT : FIRST) - T, out = (SHOW + .1 - T) / .3; plate(this.round > 2 ? 'Final round' : 'Round ' + this.round, THEMES[this.place()].name, '#ffd84a', k / .4, out, .72); }
+  },
   draw2d(t) {
-    const { W, H } = view, w = W / 2;
-    // divider
-    ctx.fillStyle = '#05060d'; ctx.fillRect(w - 3, 0, 6, H);
-    for (let i = 0; i < 2; i++) {
-      const x0 = i * w, cx = x0 + w / 2;
-      if (this.flash[i] > 0) { ctx.fillStyle = `rgba(255,40,40,${this.flash[i] * .35})`; ctx.fillRect(x0, 0, w, H); }
-      // label + hits as pips
-      ctx.fillStyle = 'rgba(5,8,20,.6)'; rrect(cx - w * .3, H * .025, w * .6, H * .09, 18); ctx.fill();
-      text('Player ' + (i + 1), cx - w * .27, H * .07, H * .036, PCOLORS[i], 'left', 800, 0);
-      for (let k = 0; k < 5; k++) {
-        const px = cx + w * .02 + k * H * .04, py = H * .07;
-        ctx.fillStyle = k < this.score[i] ? PCOLORS[i] : 'rgba(255,255,255,.18)';
-        ctx.beginPath(); ctx.arc(px, py, H * .013, 0, 7); ctx.fill();
-      }
-      for (let k = 0; k < this.rounds[i]; k++) text('★', cx + w * .24 + k * H * .035, H * .072, H * .03, '#ffd84a');
+    const { W, H } = view, w = W / 2, st = this.state;
+    if (this.mode === 'split') {
+      for (let i = 0; i < 2; i++) hurt(this.flash[i] * .62, '255,30,40', i * w, w);
+      const g = ctx.createLinearGradient(w - 5, 0, w + 5, 0); g.addColorStop(0, PCOLORS[0]); g.addColorStop(.35, '#0a0a1c'); g.addColorStop(.65, '#0a0a1c'); g.addColorStop(1, PCOLORS[1]); ctx.fillStyle = g; ctx.fillRect(w - 5, 0, 10, H);
+      if (st !== 'wait') { this.bar(0, true, 'Player 1'); this.bar(1, false, 'Player 2'); this.drawMid(); }
     }
-    text('Round ' + this.round, w, H * .155, H * .026, '#cfe0f5', 'center', 700, 5);
-    if (this.state === 'wait') {
-      ctx.fillStyle = 'rgba(5,8,20,.82)'; rrect(w + w * .08, H * .32, w * .84, H * .3, 24); ctx.fill();
-      text('Waiting for Player 2', w * 1.5, H * .4, H * .048, '#3fa9ff');
-      text('Open the link on a second phone', w * 1.5, H * .47, H * .03, '#cfe0f5', 'center', 600);
-      text('and enter code ' + (window.__swingCode ? window.__swingCode() : ''), w * 1.5, H * .52, H * .03, '#ffd84a', 'center', 700);
-    } else if (this.state === 'count') {
-      const n = Math.ceil(this.t);
-      for (let i = 0; i < 2; i++) text(n > 0 ? String(n) : 'Fight!', i * w + w / 2, H * .45, H * .16, '#fff', 'center', 800, 10);
-    } else if (this.state === 'roundEnd') {
-      const r = this.roundWinner;
-      for (let i = 0; i < 2; i++) text(i === r ? 'Round won!' : 'Round lost', i * w + w / 2, H * .45, H * .07, i === r ? PCOLORS[i] : '#cfe0f5', 'center', 800, 8);
-    } else if (this.state === 'over') {
-      ctx.fillStyle = 'rgba(5,8,20,.78)'; ctx.fillRect(0, 0, W, H);
-      text('Player ' + (this.winner + 1) + ' wins!', w, H * .38, H * .11, PCOLORS[this.winner], 'center', 800, 12);
-      text(this.rounds[0] + ' – ' + this.rounds[1] + ' in rounds  ·  ' + this.hits + ' hits  ·  ' + this.clashes + ' clashes', w, H * .5, H * .035, '#cfe0f5', 'center', 600, 5);
-      text('A: rematch   ·   B: menu', w, H * .62, H * .04, '#fff', 'center', 700, 6);
+    if (st === 'wait' && this.mode === 'split') {
+      ctx.fillStyle = 'rgba(10,10,28,.62)'; ctx.fillRect(w + 5, 0, w, H); const x = w * 1.5; ctx.fillStyle = 'rgba(16,16,42,.95)'; rrect(w + w * .08, H * .27, w * .84, H * .44, H * .035); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = PCOLORS[1]; ctx.stroke();
+      fit('Waiting for Player 2', x, H * .35, H * .056, w * .76, PCOLORS[1]); fit('Open this page\u2019s link on a second phone and enter', x, H * .43, H * .034, w * .76, '#cfe0f5', 600);
+      text(window.__swingCode ? window.__swingCode() : roomCode(), x, H * .54, H * .12, '#ffd84a', 'center', 800, 0); text('B: menu', x, H * .655, H * .03, '#8fb0d6', 'center', 700, 0); pill('Swing your phone to try your saber', .93, '#ffffff', .034, w / 2);
+    } else if (st === 'count') { this.drawCount(w / 2); this.drawCount(w * 1.5); }
+    else if (st === 'roundEnd') {
+      const r = this.roundWinner; if (this.mode === 'split') for (let i = 0; i < 2; i++) text(i === r ? 'Round won!' : 'Round lost', i * w + w / 2, H * .3, H * .08, i === r ? '#ffd84a' : '#cfe0f5', 'center', 800, H * .012);
+      else plate('Player ' + (r + 1) + (this.rounds[r] > 1 ? ' takes the match' : ' takes the round'), NAMES[r] + '  \u00b7  ' + this.rounds[0] + ' \u2013 ' + this.rounds[1], PCOLORS[r], (1.6 - this.t) / .35, 0, .72);
+    } else if (st === 'over') {
+      const k = this.since; if (k < 3.2) big('Player ' + (this.winner + 1) + ' wins!', k - .15, PCOLORS[this.winner], .85, .13);
+      else results('Player ' + (this.winner + 1) + ' wins!', [this.rounds[0] + ' \u2013 ' + this.rounds[1], this.hits + ' hits landed', this.clashes + ' blade clashes'], false, PCOLORS[this.winner]);
     }
+    this.drawShow(); this.drawWipe();
   }
 };
 
@@ -325,14 +382,14 @@ export const Online = Object.assign(Object.create(Versus), {
     ]
   },
   pendingJoin: '',
+  place() { const c = this.role === 'guest' ? this.joinCode : this.role === 'host' ? roomCode() : ''; let n = this.round - 1; for (const ch of c || 'A') n += ch.charCodeAt(0); return n % THEMES.length; },
   enter() {
-    Versus.enter.call(this);
-    Object.assign(this, { state: 'online', role: null, me: 0, hover: -1, typed: '', note: '', helloT: 0, sendT: 0, syncT: 0, connT: 0 });
+    this.role = null; this.joinCode = ''; Versus.enter.call(this);
+    Object.assign(this, { state: 'online', me: 0, hover: -1, typed: '', note: '', helloT: 0, sendT: 0, syncT: 0, connT: 0 });
     resetRemote();
   },
   begin() {
-    audio();
-    if (AC && master && !this.hums) this.hums = [new Hum(AC, master, 78), new Hum(AC, master, 96)];
+    this.sound();
     if (this.pendingJoin) { const c = this.pendingJoin; this.pendingJoin = ''; this.join(c); }
   },
   exit() { if (this.role) tvSend({ t: 'bye' }); setTvHandler(null); Versus.exit.call(this); this.role = null; },
@@ -358,7 +415,7 @@ export const Online = Object.assign(Object.create(Versus), {
     tvJoin(c); setTvHandler(m => this.onNet(m)); resetRemote();
   },
   startMatch() {
-    Object.assign(this, { score: [0, 0], rounds: [0, 0], round: 1, cool: [0, 0], inv: [0, 0], winner: -1, hits: 0, clashes: 0, state: 'count', t: 3 });
+    Object.assign(this, { score: [0, 0], rounds: [0, 0], round: 1, cool: [0, 0], inv: [0, 0], winner: -1, hits: 0, clashes: 0, run: [0, 0], state: 'count', t: FIRST }); this.bars.forEach(b => b.reset());
     for (const f of F) this.poseFighter(f, 0, true);
     players[0].send({ t: 'hint', text: 'You are the ' + (this.me ? 'blue' : 'red') + ' fighter. Swing through them to score!' });
     sfx.cheer();
@@ -418,8 +475,8 @@ export const Online = Object.assign(Object.create(Versus), {
       const was = this.state;
       Object.assign(this, { state: m.st, t: m.tt, score: m.sc, rounds: m.rd, round: m.r, winner: m.w, roundWinner: m.rw, hits: m.h, clashes: m.c });
       if (was !== m.st) {
-        if (m.st === 'fight' && was === 'count') tone(880, .15, { vol: .25 });
-        if (m.st === 'roundEnd' || m.st === 'over') sfx.cheer();
+        if (m.st === 'fight' && was === 'count') this.goWord(); if (m.st === 'count') this.run = [0, 0];
+        if (m.st === 'roundEnd') sfx.cheer(); if (m.st === 'over') this.fanfare();
         if (m.st === 'over') players[0].send({ t: 'hint', text: m.w === this.me ? 'You win! A for a rematch' : 'Good fight! A for a rematch' });
       }
       return;
@@ -474,71 +531,40 @@ export const Online = Object.assign(Object.create(Versus), {
   },
   // ---- HUD ----
   draw2d(t) {
-    const { W, H } = view, st = this.state;
-    if (st === 'online' || st === 'joining' || st === 'hosting' || st === 'connecting') {
-      ctx.fillStyle = 'rgba(5,6,13,.82)'; ctx.fillRect(0, 0, W, H);
-      text('Online Versus', W / 2, H * .13, H * .09, '#b06aff', 'center', 800, 12);
+    const { W, H } = view, st = this.state, me = this.me, op = 1 - me, lobby = st === 'online' || st === 'joining' || st === 'hosting' || st === 'connecting', T = s => text(s, W / 2, H * .12, H * .1, '#fff', 'center', 800, H * .014);
+    if (lobby) {
+      const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(10,8,32,.86)'); g.addColorStop(.5, st === 'online' ? 'rgba(10,8,32,.35)' : 'rgba(10,8,32,.8)'); g.addColorStop(1, 'rgba(10,8,32,.88)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); T('Online Versus');
       if (st === 'online') {
-        text('Play Saber Versus against a friend on another TV, anywhere', W / 2, H * .23, H * .034, '#cfe0f5', 'center', 600, 5);
+        fit('Duel a friend on another TV, anywhere', W / 2, H * .22, H * .042, W * .9, '#d8ccff', 600);
         this.buttons().forEach((b, i) => {
-          const on = i === this.hover;
-          ctx.fillStyle = on ? (i ? '#3fa9ff' : '#ff3a5a') : 'rgba(255,255,255,.1)'; rrect(b.x, b.y, b.w, b.h, 24); ctx.fill();
-          ctx.lineWidth = 3; ctx.strokeStyle = i ? '#3fa9ff' : '#ff3a5a'; rrect(b.x, b.y, b.w, b.h, 24); ctx.stroke();
-          text(i ? 'Join' : 'Host', b.x + b.w / 2, b.y + b.h * .42, b.h * .3, '#fff', 'center', 800);
-          text(i ? 'Enter your friend\u2019s code' : 'Get a code to send', b.x + b.w / 2, b.y + b.h * .74, b.h * .1, 'rgba(255,255,255,.85)', 'center', 600);
+          const on = i === this.hover, c = PCOLORS[i], y = b.y - (on ? H * .012 : 0); ctx.fillStyle = on ? c : 'rgba(16,16,42,.92)'; rrect(b.x, y, b.w, b.h, H * .035); ctx.fill(); ctx.lineWidth = on ? 6 : 4; ctx.strokeStyle = on ? '#fff' : c; ctx.stroke();
+          text(i ? 'Join' : 'Host', b.x + b.w / 2, y + b.h * .4, b.h * .34, '#fff', 'center', 800, 0); fit(i ? 'I have a code' : 'Give me a code', b.x + b.w / 2, y + b.h * .74, b.h * .16, b.w * .86, on ? '#fff' : '#cfd8f5', 600);
         });
-        text('B goes back', W / 2, H * .75, H * .028, '#8fb0d6', 'center', 600, 5);
+        pill('Point and press A   \u00b7   B: menu', .78, '#cfe0ff', .032);
       } else if (st === 'joining') {
-        text('Enter the code shown on your friend\u2019s TV', W / 2, H * .23, H * .036, '#cfe0f5', 'center', 600, 5);
-        for (let i = 0; i < 4; i++) {
-          const x = W / 2 + (i - 1.5) * H * .1;
-          ctx.fillStyle = 'rgba(255,255,255,.1)'; rrect(x - H * .04, H * .28, H * .08, H * .09, 12); ctx.fill();
-          text(this.typed[i] || '', x, H * .325, H * .06, '#ffd84a', 'center', 800);
-        }
-        this.keys().forEach((k, i) => {
-          const on = i === this.hover;
-          ctx.fillStyle = on ? '#b06aff' : 'rgba(255,255,255,.12)'; rrect(k.x, k.y, k.w, k.h, 10); ctx.fill();
-          text(k.ch, k.x + k.w / 2, k.y + k.h / 2, k.h * (k.ch.length > 1 ? .32 : .5), '#fff', 'center', 800);
-        });
-        text('Point and press A (or type on a keyboard) · B deletes', W / 2, H * .9, H * .026, '#8fb0d6', 'center', 600, 5);
+        fit('Enter the code shown on your friend\u2019s TV', W / 2, H * .215, H * .04, W * .9, '#d8ccff', 600);
+        for (let i = 0; i < 4; i++) { const x = W / 2 + (i - 1.5) * H * .11; ctx.fillStyle = 'rgba(16,16,42,.95)'; rrect(x - H * .047, H * .27, H * .094, H * .11, H * .02); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = i === this.typed.length ? '#ffd84a' : 'rgba(255,255,255,.25)'; ctx.stroke(); text(this.typed[i] || '', x, H * .328, H * .078, '#ffd84a', 'center', 800, 0); }
+        this.keys().forEach((k, i) => { const on = i === this.hover; ctx.fillStyle = on ? '#b06aff' : 'rgba(40,40,84,.95)'; rrect(k.x, k.y, k.w, k.h, k.h * .22); ctx.fill(); if (on) { ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.stroke(); } text(k.ch, k.x + k.w / 2, k.y + k.h / 2, k.h * (k.ch.length > 1 ? .4 : .56), '#fff', 'center', 800, 0); });
+        text('Point and press A, or type on a keyboard  \u00b7  B deletes', W / 2, H * .91, H * .028, '#cfe0ff', 'center', 600, 0);
       } else if (st === 'hosting') {
-        text('Tell your friend to open', W / 2, H * .27, H * .036, '#cfe0f5', 'center', 600, 5);
-        text(location.host + location.pathname.replace(/index\.html$/, ''), W / 2, H * .34, H * .04, '#fff', 'center', 700, 5);
-        text('on their TV, pick Online Versus → Join, and enter', W / 2, H * .41, H * .036, '#cfe0f5', 'center', 600, 5);
-        text(roomCode(), W / 2, H * .55, H * .17, '#ffd84a', 'center', 800, 14);
-        text('Or send them this link: ' + location.href.split('#')[0] + '#vs=' + roomCode(), W / 2, H * .68, H * .026, '#b9a8ff', 'center', 600, 5);
-        text('Waiting for them' + '.'.repeat(1 + Math.floor(t * 2) % 3), W / 2, H * .78, H * .035, '#fff', 'center', 700, 5);
-        text('B cancels', W / 2, H * .9, H * .026, '#8fb0d6', 'center', 600, 5);
-      } else {
-        text('Connecting to TV ' + this.joinCode + '.'.repeat(1 + Math.floor(t * 2) % 3), W / 2, H * .45, H * .05, '#fff', 'center', 700, 6);
-        text('B cancels', W / 2, H * .9, H * .026, '#8fb0d6', 'center', 600, 5);
-      }
-      if (this.note) text(this.note, W / 2, H * .96, H * .03, '#ff8c8c', 'center', 700, 5);
+        fit('On the other TV open  ' + location.host + location.pathname.replace(/index\.html$/, ''), W / 2, H * .24, H * .042, W * .9, '#fff', 700); fit('pick Online Versus, then Join, and enter', W / 2, H * .31, H * .038, W * .9, '#d8ccff', 600);
+        const c = roomCode(); [...c].forEach((ch, i) => { const x = W / 2 + (i - 1.5) * H * .17; ctx.fillStyle = 'rgba(16,16,42,.95)'; rrect(x - H * .075, H * .38, H * .15, H * .19, H * .03); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#ffd84a'; ctx.stroke(); text(ch, x, H * .482, H * .14, '#ffd84a', 'center', 800, 0); });
+        fit('Or send this link:  ' + location.href.split('#')[0] + '#vs=' + c, W / 2, H * .655, H * .032, W * .92, '#c8b8ff', 600); text('Waiting for them' + '.'.repeat(1 + Math.floor(t * 2) % 3), W / 2, H * .77, H * .045, '#fff', 'center', 700, 0); text('B: cancel', W / 2, H * .89, H * .03, '#cfe0ff', 'center', 600, 0);
+      } else { text('Connecting to TV ' + this.joinCode + '.'.repeat(1 + Math.floor(t * 2) % 3), W / 2, H * .46, H * .06, '#fff', 'center', 700, H * .01); text('B: cancel', W / 2, H * .89, H * .03, '#cfe0ff', 'center', 600, 0); }
+      if (this.note) pill(this.note, .965, '#ff9c9c', .032);
       if (st === 'online' || st === 'joining') pointer('#ffd84a');
       return;
     }
-    // match HUD: you on the left, them on the right
-    const me = this.me, op = 1 - me;
-    if (this.flash[me] > 0) { ctx.fillStyle = `rgba(255,40,40,${this.flash[me] * .35})`; ctx.fillRect(0, 0, W, H); }
-    for (const [i, x0, label] of [[me, W * .03, 'You'], [op, W * .97 - W * .3, 'Them']]) {
-      ctx.fillStyle = 'rgba(5,8,20,.6)'; rrect(x0, H * .025, W * .3, H * .09, 18); ctx.fill();
-      text(label, x0 + W * .02, H * .07, H * .036, PCOLORS[i], 'left', 800, 0);
-      for (let k = 0; k < 5; k++) { ctx.fillStyle = k < this.score[i] ? PCOLORS[i] : 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.arc(x0 + W * .1 + k * H * .04, H * .07, H * .013, 0, 7); ctx.fill(); }
-      for (let k = 0; k < this.rounds[i]; k++) text('★', x0 + W * .1 + 5 * H * .04 + k * H * .035, H * .072, H * .03, '#ffd84a');
-    }
-    text('Round ' + this.round + (tvInfo().direct ? '' : '  ·  via relay'), W / 2, H * .07, H * .028, '#cfe0f5', 'center', 700, 5);
-    if (st === 'count') { const n = Math.ceil(this.t); text(n > 0 ? String(n) : 'Fight!', W / 2, H * .45, H * .18, '#fff', 'center', 800, 10); }
-    else if (st === 'roundEnd') text(this.roundWinner === me ? 'Round won!' : 'Round lost', W / 2, H * .45, H * .09, this.roundWinner === me ? PCOLORS[me] : '#cfe0f5', 'center', 800, 8);
+    // match: you on the left, them on the right
+    if (this.mode === 'split') { hurt(this.flash[me] * .62); this.bar(me, true, 'You'); this.bar(op, false, 'Them'); this.drawMid(tvInfo().direct ? '' : 'via relay'); }
+    if (st === 'count') this.drawCount(W / 2);
+    else if (st === 'roundEnd') { const r = this.roundWinner, won = r === me; if (this.mode === 'split') text(won ? 'Round won!' : 'Round lost', W / 2, H * .3, H * .1, won ? '#ffd84a' : '#cfe0f5', 'center', 800, H * .014); else plate(won ? 'You take the round' : 'They take the round', NAMES[r] + '  \u00b7  ' + this.rounds[me] + ' \u2013 ' + this.rounds[op], PCOLORS[r], (1.6 - this.t) / .35, 0, .72); }
     else if (st === 'over') {
-      ctx.fillStyle = 'rgba(5,8,20,.78)'; ctx.fillRect(0, 0, W, H);
-      text(this.winner === me ? 'You win!' : 'They win!', W / 2, H * .38, H * .12, this.winner === me ? PCOLORS[me] : PCOLORS[op], 'center', 800, 12);
-      text(this.rounds[me] + ' – ' + this.rounds[op] + ' in rounds  ·  ' + this.hits + ' hits  ·  ' + this.clashes + ' clashes', W / 2, H * .5, H * .035, '#cfe0f5', 'center', 600, 5);
-      text('A: rematch   ·   B: menu', W / 2, H * .62, H * .04, '#fff', 'center', 700, 6);
-      if (this.note) text(this.note, W / 2, H * .7, H * .03, '#b9a8ff', 'center', 600, 5);
+      const won = this.winner === me, k = this.since; if (k < 3.2) big(won ? 'You win!' : 'They win!', k - .15, PCOLORS[this.winner], .85, .15);
+      else { results(won ? 'Victory!' : 'They win!', [this.rounds[me] + ' \u2013 ' + this.rounds[op], this.hits + ' hits landed', this.clashes + ' blade clashes'], false, PCOLORS[this.winner]); if (this.note) pill(this.note, .95, '#d8ccff', .034); }
     } else if (st === 'lost') {
-      ctx.fillStyle = 'rgba(5,8,20,.8)'; ctx.fillRect(0, 0, W, H);
-      text(this.note || 'Connection lost', W / 2, H * .42, H * .05, '#ff8c8c', 'center', 800, 8);
-      text(this.role === 'guest' ? 'Trying to reconnect…  ·  A: start over  ·  B: back' : 'Waiting for them to come back…  ·  A: start over  ·  B: back', W / 2, H * .52, H * .032, '#cfe0f5', 'center', 600, 5);
+      ctx.fillStyle = 'rgba(10,8,32,.78)'; ctx.fillRect(0, 0, W, H); fit(this.note || 'Connection lost', W / 2, H * .42, H * .065, W * .9, '#ff9c9c'); fit(this.role === 'guest' ? 'Trying to reconnect\u2026   A: start over   B: back' : 'Waiting for them to come back\u2026   A: start over   B: back', W / 2, H * .53, H * .038, W * .9, '#cfe0f5', 600);
     }
+    this.drawShow(); this.drawWipe();
   }
 });

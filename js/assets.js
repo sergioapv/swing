@@ -1,10 +1,10 @@
 // 3D models made in Blender (tools/models/*.py → assets/models/*.glb), plus a few helpers for using them.
 //   const car = await loadModel('racer/car.glb');   // top-level await in a game module is fine: open() waits for it
 //   scene.add(car.clone());  part(car, 'wheel_fl')  // named objects from Blender keep their names
-import { THREE } from './core.js?v=32';
+import { THREE } from './core.js?v=33';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-const L = new GLTFLoader(), T = new THREE.TextureLoader(), cache = new Map(), V = '?v=32';
+const L = new GLTFLoader(), T = new THREE.TextureLoader(), cache = new Map(), V = '?v=33';
 const url = p => new URL('../assets/' + p + V, import.meta.url).href;
 export async function loadModel(path, { shadow = true, env = 1 } = {}) {
   if (!cache.has(path)) cache.set(path, L.loadAsync(url('models/' + path)).then(g => { g.scene.animations = g.animations; g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = shadow; if (o.material) o.material.envMapIntensity = env; } }); return g.scene; }));

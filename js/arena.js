@@ -1,8 +1,8 @@
 // The duelling terrace above the clouds, shared by Saber Duel and Saber Versus: five places with their own light, sky and props.
 //   const arena = await makeArena(scene, { z: -1, both: false });  arena.set(2);  arena.update(dt, t);  arena.pulse(1)
-import { THREE, rand, quality, AC, master, getNoise } from './core.js?v=32';
-import { loadModel, part, instances } from './assets.js?v=32';
-import { sky, reflections, motes } from './look.js?v=32';
+import { THREE, rand, quality, AC, master, getNoise } from './core.js?v=33';
+import { loadModel, part, instances } from './assets.js?v=33';
+import { sky, reflections, motes } from './look.js?v=33';
 
 const C = c => new THREE.Color(c);
 export const THEMES = [

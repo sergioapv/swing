@@ -1,9 +1,9 @@
 // Powder: snowboarding. The phone is the board: lean it to carve, flick it up to jump, twist it to spin, land straight.
-import { THREE, view, ctx, inp, quality, sfx, buzz, go, games, text, rrect, results, store, clamp, lerp, rand, fx, audio, tone, noise, countdown, hudBox, plate, keycap, pointer, D2R } from '../core.js?v=32';
-import { glow } from '../look.js?v=32';
-import { tilt, level } from '../tilt.js?v=32';
-import { Puffs, Streaks, Song, Motor, Ribbon, ribbonMat, ss } from './wheels-kit.js?v=32';
-import { scene, camera, sun, SUN, far, RUNS, build, run, surf, ground, lip, railKick, stock, stars, avalanche, Rider } from './snow-world.js?v=32';
+import { THREE, view, ctx, inp, quality, sfx, buzz, go, games, text, rrect, results, store, clamp, lerp, rand, fx, audio, tone, noise, countdown, hudBox, plate, keycap, pointer, D2R } from '../core.js?v=33';
+import { glow } from '../look.js?v=33';
+import { tilt, level } from '../tilt.js?v=33';
+import { Puffs, Streaks, Song, Motor, Ribbon, ribbonMat, ss } from './wheels-kit.js?v=33';
+import { scene, camera, sun, SUN, far, RUNS, build, run, surf, ground, lip, railKick, stock, stars, avalanche, Rider } from './snow-world.js?v=33';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)), wrap = a => { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; };
 const rider = new Rider(); scene.add(rider.root); const powder = new Puffs(scene, 700, { soft: 1.2 }), cloud = new Puffs(scene, 260, { soft: 1.0 }), glint = new Puffs(scene, 200, { additive: true, streak: .02 }), track = new Ribbon(scene, 620, ribbonMat(0x7f86cc, { opacity: .62 })), rush = new Streaks(camera, 60, { color: 0xfff0f0, r0: 2.6, r1: 8, len: 50 });
 const flakes = (() => { const n = 420, p = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) p[i] = Math.random(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { o: { value: V() }, T: { value: 0 }, k: { value: 1 } }, vertexShader: 'uniform vec3 o; uniform float T, k; varying float a; void main(){ vec3 B = vec3(36., 22., 44.), p = position * B + vec3(sin(T * .7 + position.y * 20.) * .7, -T * (1. + position.x * 1.3), 0.); p = mod(p - o, B) - B * .5 + o; vec4 q = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * q; float d = max(.4, -q.z); gl_PointSize = clamp(k * (1. + position.z) * 26. / d, 1., 14.); a = smoothstep(.6, 3., d) * smoothstep(24., 14., d); }', fragmentShader: 'varying float a; void main(){ float r = length(gl_PointCoord - .5); gl_FragColor = vec4(1., .97, .95, smoothstep(.5, .1, r) * a * .8); }' }); const q = new THREE.Points(g, m); q.frustumCulled = false; scene.add(q); return q; })();

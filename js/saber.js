@@ -1,5 +1,5 @@
 // The light-blade the sword games share (model, swing trail, hum) and the blade-against-blade distance test.
-import { THREE } from './core.js?v=32';
+import { THREE } from './core.js?v=33';
 
 // ---------- glow: soft at the edges from every angle, also when you look along the blade ----------
 const glowMat = (color, o, p) => new THREE.ShaderMaterial({

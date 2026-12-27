@@ -1,8 +1,8 @@
 // Sky Pilot's island: terrain, sea, clouds you can fly through, woods, village, airfield, bridge, boats and balloons, all at real scale (metres).
-import { THREE, renderer, quality, clamp, lerp, rand, canvasTex } from './core.js?v=32';
-import { sky, reflections, dot } from './look.js?v=32';
-import { land, terrain, mountains, detail, air, setWind, blow, birds, ridge, rng } from './outdoor.js?v=32';
-import { loadModel, instances } from './assets.js?v=32';
+import { THREE, renderer, quality, clamp, lerp, rand, canvasTex } from './core.js?v=33';
+import { sky, reflections, dot } from './look.js?v=33';
+import { land, terrain, mountains, detail, air, setWind, blow, birds, ridge, rng } from './outdoor.js?v=33';
+import { loadModel, instances } from './assets.js?v=33';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c);
