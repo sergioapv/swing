@@ -1,9 +1,9 @@
 // Kart Party: the three worlds. buildTrack() turns a list of points into road data; bedroom(), volcano() and garden() dress it.
-import { THREE, clamp, lerp, canvasTex, quality } from '../core.js?v=29';
-import { sky, dot } from '../look.js?v=29';
-import { loadModel, part } from '../assets.js?v=29';
+import { THREE, clamp, lerp, canvasTex, quality } from '../core.js?v=30';
+import { sky, dot } from '../look.js?v=30';
+import { loadModel, part } from '../assets.js?v=30';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ss, vn, fbm, rng, grain, meld, M4 } from './wheels-kit.js?v=29';
+import { ss, vn, fbm, rng, grain, meld, M4 } from './wheels-kit.js?v=30';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), TAU = Math.PI * 2;
 export const W = 9, WALL = W + 1.1;                    // half road width; where the soft barrier stands

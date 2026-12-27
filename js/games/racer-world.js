@@ -1,8 +1,8 @@
 // Coast Rally: the two circuits. buildTrack() turns a list of points into sampled road data; coast() and city() dress it.
-import { THREE, clamp, lerp, D2R, canvasTex, quality } from '../core.js?v=29';
-import { sky, rippleNormals, dot } from '../look.js?v=29';
-import { loadModel, part } from '../assets.js?v=29';
-import { ss, vn, fbm, rng, grain, noiseTex, meld, M4 } from './wheels-kit.js?v=29';
+import { THREE, clamp, lerp, D2R, canvasTex, quality } from '../core.js?v=30';
+import { sky, rippleNormals, dot } from '../look.js?v=30';
+import { loadModel, part } from '../assets.js?v=30';
+import { ss, vn, fbm, rng, grain, noiseTex, meld, M4 } from './wheels-kit.js?v=30';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), TAU = Math.PI * 2;
 export const W = 8.5, WALL = W + 1.9;                 // half road width; how far out the walls stand

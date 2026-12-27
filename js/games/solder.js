@@ -1,8 +1,8 @@
 // Circuit Lab: the phone is a soldering iron. Heat a pad, feed solder, let go at the right moment. Then switch the board on:
 // the current runs through the copper you joined, and the thing on the end of it wakes up. Later boards hide a fault, and the phone becomes the meter.
-import { THREE, view, ctx, inp, renderer, quality, sfx, buzz, go, games, text, rrect, pop, toScreen, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, noise, canvasTex, padUI, padDraw, padSound, AC, master, getNoise, D2R, plate, keycap, fit } from '../core.js?v=29';
-import { reflections, motes, dot, Rings } from '../look.js?v=29';
-import { loadModel, part } from '../assets.js?v=29';
+import { THREE, view, ctx, inp, renderer, quality, sfx, buzz, go, games, text, rrect, pop, toScreen, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, noise, canvasTex, padUI, padDraw, padSound, AC, master, getNoise, D2R, plate, keycap, fit } from '../core.js?v=30';
+import { reflections, motes, dot, Rings } from '../look.js?v=30';
+import { loadModel, part } from '../assets.js?v=30';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
