@@ -1,11 +1,11 @@
 // Boxing: the phone is your fist. Jab (straight), hook (sideways arc) or uppercut (upward arc): the phone tells them apart from
 // its own sensors and the hit lands the same frame. Read the guard, lean (tilt) to dodge, hold A to block. Four boxers to beat.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, pop, toScreen, Particles, canvasTex, pointer, padSound,
-  store, clamp, lerp, rand, pick, tone, noise, fx, AC, master, audio, getNoise, quality } from './core.js?v=25';
-import { glow, reflections, beam, motes, Rings, dot } from './look.js?v=25';
-import { loadModel } from './assets.js?v=25';
-import { Actor, Fans, warm, ease, damp } from './fighter.js?v=25';
-import { Bar, hurt, plate, big, pill, roster, over, drawRoster, verdict } from './fightui.js?v=25';
+  store, clamp, lerp, rand, pick, tone, noise, fx, AC, master, audio, getNoise, quality } from './core.js?v=26';
+import { glow, reflections, beam, motes, Rings, dot } from './look.js?v=26';
+import { loadModel } from './assets.js?v=26';
+import { Actor, Fans, warm, ease, damp } from './fighter.js?v=26';
+import { Bar, hurt, plate, big, pill, roster, over, drawRoster, verdict } from './fightui.js?v=26';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const FOES = [

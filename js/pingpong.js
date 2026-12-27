@@ -3,10 +3,10 @@
 // an open face is slice, swing speed is pace, timing is accuracy. Holding still blocks the ball back softly, so rallies get going at once.
 // Solo: four opponents and Target Rush. Two phones: split screen.
 // World: centre of the table at the origin, y up. Side 0 plays from +z, side 1 from −z. "Local" = that side's own view (x right, −z ahead).
-import { THREE, view, renderer, quality, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, canvasTex, Particles, store, clamp, lerp, rand, pick, tone, noise, toast, fx, audio, padSound, PCOLORS } from './core.js?v=25';
-import { glow, sky, reflections, motes, Rings } from './look.js?v=25';
-import { loadModel, part } from './assets.js?v=25';
-import { fuse } from './soccer.js?v=25';
+import { THREE, view, renderer, quality, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, canvasTex, Particles, store, clamp, lerp, rand, pick, tone, noise, toast, fx, audio, padSound, PCOLORS } from './core.js?v=26';
+import { glow, sky, reflections, motes, Rings } from './look.js?v=26';
+import { loadModel, part } from './assets.js?v=26';
+import { fuse } from './soccer.js?v=26';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), hyp = Math.hypot, D = 180 / Math.PI;
 const T = { hl: 1.37, hw: .7625, top: .76, netH: .1525 }, R = .02, G = 9.8, FLOOR = R;

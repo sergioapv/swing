@@ -1,9 +1,9 @@
 // Every game in one place. Games are loaded the first time they're opened, so the menu starts fast.
 //   file: module under js/ · exp: the export · phone: true = also fun on the phone alone (no second screen), so it's shown there
-import { games, go, toast, inp, hold, prepare, current } from './core.js?v=25';
-import { loader } from './loader.js?v=25';
-import { art } from './ui.js?v=25';
-const V = '?v=25';
+import { games, go, toast, inp, hold, prepare, current } from './core.js?v=26';
+import { loader } from './loader.js?v=26';
+import { art } from './ui.js?v=26';
+const V = '?v=26';
 export const GAMES = [
   { id: 'slash', file: 'slash.js', exp: 'Slash', cat: 'Swords', phone: true, name: 'Beat Slash', sub: 'Rhythm sword · co-op', c: '#ff2d78', c2: '#a8124a', how: 'Hold like a sword handle. Slash blocks to the music.' },
   { id: 'versus', file: 'versus.js', exp: 'Versus', cat: 'Swords', phone: false, name: 'Saber Versus', sub: '2 players', c: '#b8306a', c2: '#7a1a48', how: '2 phones. Split screen. Swing through the other player to score.' },
@@ -26,11 +26,13 @@ export const GAMES = [
   { id: 'whip', file: 'whip.js', exp: 'Whip', cat: 'Aim', phone: true, name: 'Whip', sub: 'Desert gallery', c: '#c88a2a', c2: '#8a5a14', how: 'Aim with the circle, then flick your wrist to crack the whip.' },
   // ---- new in v25 ----
   { id: 'racer', file: 'games/racer.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Coast Rally', sub: 'Race · 1 or 2', c: '#ff5a2a', c2: '#a8300e', how: 'Hold the phone sideways like a wheel. Steer, drift and boost.' },
+  { hidden: true, id: 'kart', file: 'games/kart.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Kart Party', sub: 'Items & drifts · 1 to 4', c: '#ff4a8a', c2: '#a01a50', how: 'Hold the phone sideways like a wheel. Drift, grab items, throw them.' },
+  { hidden: true, id: 'trick', file: 'games/trick.js', exp: 'Game', cat: 'Aim', phone: true, name: 'Trick Shot', sub: 'Skill archery', c: '#2f9a7a', c2: '#125a46', how: 'Bounce arrows, cut ropes and thread the rings. Few arrows, clever shots.' },
   { id: 'drone', hidden: true, file: 'games/drone.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Drone Rush', sub: 'FPV time trial', c: '#18b8b0', c2: '#0c706c', how: 'Tilt the phone and the drone tilts with it.' },
   { id: 'snow', hidden: true, file: 'games/snow.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Powder', sub: 'Snowboard', c: '#6ab8f0', c2: '#2f6fa8', how: 'Lean to carve, flick up to jump, turn the phone to spin.' },
   { id: 'wood', file: 'games/wood.js', exp: 'Game', cat: 'Workshop', phone: false, name: 'Woodshop', sub: 'Turn the lathe', c: '#b8763a', c2: '#744619', how: 'The phone is your chisel. Carve spinning wood into shape.' },
-  { hidden: true, id: 'printer', file: 'games/printer.js', exp: 'Game', cat: 'Workshop', phone: true, name: 'Print Rush', sub: 'You are the nozzle', c: '#ff8a1a', c2: '#a8500a', how: 'Point to trace each layer and watch the print grow.' },
-  { hidden: true, id: 'solder', file: 'games/solder.js', exp: 'Game', cat: 'Workshop', phone: false, name: 'Circuit Lab', sub: 'Solder & power up', c: '#1f8a5a', c2: '#0f5436', how: 'The phone is your soldering iron. Fix the board, then power it up.' },
+  { id: 'printer', file: 'games/printer.js', exp: 'Game', cat: 'Workshop', phone: true, name: 'Print Rush', sub: 'You are the nozzle', c: '#ff8a1a', c2: '#a8500a', how: 'Hold A and trace each layer. Your wobbles stay in the print!' },
+  { id: 'solder', file: 'games/solder.js', exp: 'Game', cat: 'Workshop', phone: false, name: 'Circuit Lab', sub: 'Solder it, switch it on', c: '#1f8a5a', c2: '#0f5436', how: 'The phone is your soldering iron. Fix the board, then power it up.' },
   { id: 'crane', file: 'games/crane.js', exp: 'Game', cat: 'Workshop', phone: false, name: 'Sky Crane', sub: 'Build a tower', c: '#f0b01a', c2: '#a07008', how: 'Swing the load and drop it in place before the wind picks up.' },
   { id: 'demolish', hidden: true, file: 'games/demolish.js', exp: 'Game', cat: 'Workshop', phone: false, name: 'Wrecking Ball', sub: 'Knock it down', c: '#c8502a', c2: '#7e2c12', how: 'Swing the phone to swing the ball. Bring the building down.' },
   { id: 'spark', file: 'games/spark.js', exp: 'Game', cat: 'Magic', phone: false, hidden: true, name: 'High Voltage', sub: '1 to 4 at once', c: '#4a5aff', c2: '#2a329e', how: 'Bend lightning from your hand to light up the city.' },
@@ -39,7 +41,7 @@ export const GAMES = [
   { id: 'safe', file: 'games/safe.js', exp: 'Game', cat: 'Aim', phone: false, hidden: true, name: 'Safecracker', sub: 'Feel the click', c: '#5a6a7a', c2: '#323e4a', how: 'Twist the phone like a dial. Your phone clicks when you’re close.' },
   { hidden: true, id: 'paper', file: 'games/paper.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Paper Planes', sub: 'Glide a paper world', c: '#f2a0b4', c2: '#b05a72', how: 'Throw your paper plane, then steer it on the wind.' },
   { id: 'maze', file: 'games/maze.js', exp: 'Game', cat: 'Party', phone: true, name: 'Marble Maze', sub: 'Tilt the board', c: '#a86a3a', c2: '#6a3e1c', how: 'Hold the phone flat. The board tilts with it.' },
-  { hidden: true, id: 'ghost', file: 'games/ghost.js', exp: 'Game', cat: 'Magic', phone: false, name: 'Ghost Lens', sub: 'Two screens', c: '#3a8a7a', c2: '#1a4e46', how: 'The TV shows the house. Your phone shows what’s hiding in it.' },
+  { id: 'ghost', file: 'games/ghost.js', exp: 'Game', cat: 'Magic', phone: false, name: 'Ghost Lens', sub: '1 to 4 · two screens', c: '#3a8a7a', c2: '#1a4e46', how: 'Your phone is a magic window. Look through it to find the ghosts.' },
   { id: 'force', hidden: true, file: 'games/force.js', exp: 'Game', cat: 'Magic', phone: false, name: 'The Force', sub: 'Lift & throw', c: '#8a4af0', c2: '#4e2296', how: 'Point at things to lift them, then fling them.' },
   { hidden: true, id: 'bend', file: 'games/bend.js', exp: 'Game', cat: 'Magic', phone: false, name: 'Water Bender', sub: 'Command the water', c: '#2a9ae8', c2: '#125a90', how: 'A living stream of water follows your hand.' }
 ];
