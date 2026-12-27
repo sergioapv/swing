@@ -95,3 +95,16 @@ export class Flick {
     if (s.t > this.max || (s.t > .05 && p.speed < s.peak * .6)) { this.s = null; this.rest = .35; return { dx: p.rx - s.x, dy: p.ry - s.y, peak: s.peak }; } return null;
   }
 }
+
+// melt every named part of a Blender model into one mesh with its materials' colours baked into the vertices, so a character is a handful of draws.
+// Part names and joints survive. Emissive materials stay separate meshes called 'glow'.
+export function fuse(src, material) {
+  const root = src.clone(true), jobs = []; root.traverse(o => { const own = o.isMesh ? [o] : o.children.filter(c => c.isMesh && (o.userData.name || o.name) && c.name.startsWith(o.name)); if (own.length && !(o.isMesh && o.parent && jobs.some(j => j[1].includes(o)))) jobs.push([o, own]); });
+  for (const [o, own] of jobs) {
+    const put = o.isMesh ? new THREE.Group() : o; if (o.isMesh) { put.name = o.name; put.position.copy(o.position); put.quaternion.copy(o.quaternion); put.scale.copy(o.scale); o.children.slice().forEach(c => put.add(c)); o.parent.add(put); o.parent.remove(o); }
+    const G = [], L = []; for (const m of own) { const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); if (m !== o) { m.updateMatrix(); g.applyMatrix4(m.matrix); put.remove(m); } if (m.material.emissiveIntensity * m.material.emissive.getHex() > 0) { L.push([g, m.material]); continue; }
+      const n = g.attributes.position.count, c = new Float32Array(n * 3), v = g.attributes.color, k = m.material.color; for (let i = 0; i < n; i++) { const a = v ? [v.getX(i), v.getY(i), v.getZ(i)] : [1, 1, 1]; c[i * 3] = k.r * a[0]; c[i * 3 + 1] = k.g * a[1]; c[i * 3 + 2] = k.b * a[2]; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(a)) g.deleteAttribute(a); G.push(g); }
+    if (G.length) { const n = G.reduce((a, g) => a + g.attributes.position.count, 0), out = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) { const a = new Float32Array(n * 3); let p = 0; for (const g of G) { const s = g.attributes[k]; for (let i = 0; i < s.count; i++) { a[p++] = s.getX(i); a[p++] = s.getY(i); a[p++] = s.getZ(i); } } out.setAttribute(k, new THREE.BufferAttribute(a, 3)); } put.add(new THREE.Mesh(out, material)); }
+    for (const [g, m] of L) { const e = new THREE.Mesh(g, m); e.name = 'glow'; put.add(e); }
+  } return root;
+}

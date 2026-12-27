@@ -12,9 +12,12 @@
   const codeIn = $('code');
   const fromHash = (location.hash || '').replace('#', '').toUpperCase();
   if (fromHash) codeIn.value = fromHash;
+  if (/^[A-Z]{4}$/.test(fromHash)) { document.body.classList.add('known'); $('go').textContent = 'Join the game'; $('lead').textContent = 'Your phone becomes the controller. Hold on to it tight!'; }
+  $('other').addEventListener('click', () => { document.body.classList.remove('known'); codeIn.value = ''; codeIn.focus(); });
+  codeIn.addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); });
 
   let peer = null, conn = null, timer = null, wake = null, waitTimer = null, directTimer = null;
-  let code = '', via = '', relayTick = 0, sensorsOn = false;
+  let code = '', via = '', sensorsOn = false, fastCh = null, joined = false, lastRx = 0, pings = false, scene = 'menu', wide = false, tries = 0;
   let mqs = [];                       // one client per relay broker
   let yaw = 0, pitch = 0, roll = 0, speed = 0, acc = 0, gotOri = false;
   const btn = { a: 0, b: 0, c: 0, v: 0 };
@@ -31,6 +34,8 @@
     const t = 'Direct: ' + dg.direct + ' · Relay: ' + dg.relay;
     $('diag').textContent = t; $('diag2').textContent = t;
   }
+
+  const vib = ms => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) {} };
 
   // ---------- sensors ----------
   // W3C: R = Rz(alpha) * Rx(beta) * Ry(gamma). We want where the phone's top edge points.
@@ -62,7 +67,7 @@
     const tipV = toWorld([-wz, 0, wx])[2];               // − = tip moving down
     if (tipV < -330) strikeV = Math.max(strikeV, -tipV);
     else if (strikeV && tipV > -110) {                    // the stick stopped: that's the moment it hits the drum
-      if (now - lastHit > 70) { send({ t: 'hit', v: Math.round(strikeV) }); lastHit = now; if (navigator.vibrate) navigator.vibrate(12); }
+      if (now - lastHit > 70) { send({ t: 'hit', v: Math.round(strikeV) }); lastHit = now; vib(12); }
       strikeV = 0;
     }
     const ax = a.x || 0, ay = a.y || 0, az = a.z || 0, m = Math.hypot(ax, ay, az);
@@ -100,15 +105,16 @@
   async function keepAwake() {
     try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (_) {}
   }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && via) keepAwake(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { release(); return; } if (joined) { keepAwake(); lastRx = Math.min(lastRx, performance.now() - 2600); check(); } });      // back from the lock screen: find out quickly whether the link survived
+  addEventListener('pagehide', () => { if (joined) send({ t: 'bye' }); });
 
   // ---------- sending ----------
   const relayUp = () => mqs.find(c => c.connected);
-  function send(obj) {
-    obj.id = myId;
+  function send(obj, quick) {
+    obj.id = myId; if (obj.ts == null) obj.ts = Math.round(performance.now() * 10) / 10;
     const m = JSON.stringify(obj);
     try {
-      if (conn && conn.open) { conn.send(m); return; }
+      if (conn && conn.open) { if (quick && fastCh && fastCh.readyState === 'open') { if (fastCh.bufferedAmount < 4000) fastCh.send(m); return; } conn.send(m); return; }
       // publish on every broker we reach; the TV may only reach some of them, and duplicates are harmless
       const up = mqs.filter(c => c.connected);
       if (!up.length) return;
@@ -118,14 +124,15 @@
   function onData(d) {
     let m; try { m = JSON.parse(typeof d === 'string' ? d : d.toString()); } catch (_) { return; }
     if (m.to && m.to !== myId) return;                 // the relay is shared by every phone in the room
-    if (m.t === 'buzz' && navigator.vibrate) navigator.vibrate(m.ms || 30);
-    if (m.t === 'you') { const y = $('you'); y.textContent = 'Player ' + m.n; y.style.background = m.color; y.style.display = 'block'; document.documentElement.style.setProperty('--pc', m.color); }
+    lastRx = performance.now(); if (m.t === 'ping') { pings = true; if (lostUp) back(); return; }
+    if (m.t === 'buzz') vib(m.ms || 30); if (m.t === 'fast') openFast(); if (m.t === 'scene') setScene(m);
+    if (m.t === 'you') { const y = $('you'); y.textContent = 'Player ' + m.n; document.documentElement.style.setProperty('--pc', m.color); }
     if (m.t === 'ui') buildUI(m.ui); if (m.t === 'draw') draw(m.ops); if (m.t === 'snd') sound(m.o); if (m.t === 'mod' && mod && mod.onMsg) mod.onMsg(m.data);
     if (m.t === 'full') status('This TV already has 4 players.', 'err');
-    if (m.t === 'hint') { $('hint').textContent = m.text || ''; if (m.pad != null) $('yoke').style.display = m.pad === 'yoke' ? 'flex' : 'none'; }
+    if (m.t === 'hint') { $('hint').textContent = m.text || ''; if (m.pad != null) { yoke = m.pad === 'yoke'; $('yoke').style.display = yoke ? 'flex' : 'none'; $('pad').style.display = joined && !yoke ? 'flex' : 'none'; hold2(); } }
   }
   // one message per sensor reading (≤ ~120/s), stamped with the phone's clock so the TV can interpolate smoothly
-  let lastSend = 0, lastRelay = 0;
+  let lastSend = 0, lastRelay = 0, lastBar = 0, barH = 0;
   function sample(force) {
     if (!via) return;
     const now = performance.now();
@@ -133,13 +140,13 @@
     const direct = conn && conn.open;
     if (!direct && !force && now - lastRelay < 28) return;   // ~35/s over the relay
     lastSend = now; if (!direct) lastRelay = now;
-    send({ t: 's', ts: Math.round(now * 10) / 10, q: quat.map(v => Math.round(v * 1e4) / 1e4), s: Math.round(speed), g: Math.round(acc * 10) / 10, b: btn.a | (btn.b << 1) | (btn.c << 2) | (btn.v << 3), j: [+stick.x.toFixed(2), +stick.y.toFixed(2)] });
-    $('bar').style.width = Math.min(100, speed / 15) + '%';
+    send({ t: 's', ts: Math.round(now * 10) / 10, q: quat.map(v => Math.round(v * 1e4) / 1e4), s: Math.round(speed), g: Math.round(acc * 10) / 10, b: btn.a | (btn.b << 1) | (btn.c << 2) | (btn.v << 3), j: [+stick.x.toFixed(2), +stick.y.toFixed(2)] }, !force);
+    if (now - lastBar > 60) { lastBar = now; const h = Math.min(100, speed / 9) | 0; if (h !== barH) { barH = h; $('A').style.setProperty('--sp', h + '%'); } }
   }
   function startStream() {
     clearInterval(timer);
     timer = setInterval(() => sample(true), 120);   // keep-alive when the phone is lying still (no sensor events)
-    setTimeout(() => { if (!gotOri) status('Linked, but no motion data. This phone may lack a gyroscope, or motion access is blocked.', 'err'); }, 2500);
+    setTimeout(() => { if (!gotOri) { $('net').textContent = 'No motion sensor'; $('net').className = 'bad'; $('hint').textContent = 'No motion data. This phone may have no gyroscope, or motion access is blocked in the browser’s settings.'; } }, 2500);
   }
 
   // ---------- pages made by games (see padUI in js/core.js) ----------
@@ -147,18 +154,41 @@
   function sound(o) { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); const t = AC.currentTime, d = o.d || .1, s = AC.createOscillator(), g = AC.createGain(); s.type = o.type || 'sine'; s.frequency.setValueAtTime(o.f, t); if (o.f2) s.frequency.exponentialRampToValueAtTime(o.f2, t + d); g.gain.setValueAtTime(o.vol || .4, t); g.gain.exponentialRampToValueAtTime(.001, t + d); s.connect(g).connect(AC.destination); s.start(t); s.stop(t + d + .02); } catch (_) {} }
   addEventListener('pointerdown', () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); } catch (_) {} });
   function sizeCv() { if (!cv) return; const r = cv.getBoundingClientRect(), k = Math.min(devicePixelRatio || 1, 2), w = Math.round(r.width * k), h = Math.round(r.height * k); if (w && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; if (mod && mod.resize) mod.resize(w, h); } }
+  // where a touch is inside an element, also when the page is turned (see hold2): px from its top-left corner, in the element's own axes
+  let turned = 0; function inside(e, el) { const r = el.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2, w = turned ? r.height : r.width, h = turned ? r.width : r.height; const [x, y] = turned === 90 ? [-dy, dx] : turned === 270 ? [dy, -dx] : [dx, dy]; return { x: x + w / 2, y: y + h / 2, w, h }; }
+  function thumb(el, knob, share) {
+    let id = null; const set = e => { const p = inside(e, el), R = Math.min(p.w, p.h) * share; let x = (p.x - p.w / 2) / R, y = (p.y - p.h / 2) / R; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } stick.x = x; stick.y = -y; knob.style.transform = `translate(${x * R}px,${y * R}px)`; };
+    el.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; try { el.setPointerCapture(id); } catch (_) {} el.classList.add('on'); vib(6); set(e); }); el.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+    const end = e => { if (e.pointerId !== id) return; id = null; el.classList.remove('on'); stick.x = stick.y = 0; knob.style.transform = ''; sample(true); }; el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  }
+  let uiSpec = null, yoke = false;
   function buildUI(ui) {
-    const el = $('pui'), n = ++uiN; if (mod && mod.stop) try { mod.stop(); } catch (_) {} mod = null; cv = cx = null; el.textContent = ''; el.style.display = ui ? 'flex' : 'none'; for (const k of ['a', 'b', 'c', 'v']) btn[k] = 0; if (!ui) { stick.x = stick.y = 0; return; } el.className = ui.layout || '';
+    const el = $('pui'), n = ++uiN; if (mod && mod.stop) try { mod.stop(); } catch (_) {} mod = null; cv = cx = null; el.textContent = ''; el.style.display = ui ? 'flex' : 'none'; uiSpec = ui; for (const k of ['a', 'b', 'c', 'v']) btn[k] = 0; hold2(); stick.x = stick.y = 0; if (!ui) return; el.className = 'page ' + (ui.layout || '');
     const mk = (tag, p, txt, st) => { const e = document.createElement(tag); if (txt != null) { const s = document.createElement('span'); s.textContent = txt; e.appendChild(s); } if (st) Object.assign(e.style, st); p.appendChild(e); return e; };
     if (ui.title) mk('h2', el, ui.title);
     if (ui.screen) {
-      cv = mk('canvas', el, null, { flex: (ui.screen / Math.max(.08, 1 - ui.screen)) + ' 1 0' }); if (!ui.module) cx = cv.getContext('2d'); let id = null, lastT = 0; const at = (e, d) => { const r = cv.getBoundingClientRect(), k = 1000 / r.width; send({ t: 'pt', d, x: Math.round((e.clientX - r.left) * k), y: Math.round((e.clientY - r.top) * k) }); };
-      cv.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; cv.setPointerCapture(id); at(e, 1); }); cv.addEventListener('pointermove', e => { if (e.pointerId !== id || performance.now() - lastT < 25) return; lastT = performance.now(); at(e, 2); }); const up = e => { if (e.pointerId !== id) return; id = null; at(e, 0); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+      cv = mk('canvas', el, null, { flex: (ui.screen / Math.max(.08, 1 - ui.screen)) + ' 1 0' }); if (!ui.module) cx = cv.getContext('2d'); let id = null, lastT = 0; const C = cv, at = (e, d) => { const p = inside(e, C), k = 1000 / p.w; send({ t: 'pt', d, x: Math.round(p.x * k), y: Math.round(p.y * k) }); };
+      cv.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; try { C.setPointerCapture(id); } catch (_) {} at(e, 1); }); cv.addEventListener('pointermove', e => { if (e.pointerId !== id || performance.now() - lastT < 25) return; lastT = performance.now(); at(e, 2); }); const up = e => { if (e.pointerId !== id) return; id = null; at(e, 0); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     }
-    const bs = (ui.buttons || []).filter(b => b.k !== 'b'); if (bs.length || ui.stick) { const row = mk('div', el, null); row.className = 'bs'; if (ui.stick) { const s = mk('div', row, null, { flex: '1', position: 'relative', borderRadius: '24px', background: '#16304f', border: '2px solid #3b5a80', touchAction: 'none' }), k = mk('div', s, null, { position: 'absolute', left: '50%', top: '50%', width: '64px', height: '64px', margin: '-32px 0 0 -32px', borderRadius: '50%', background: '#5c84b5', pointerEvents: 'none' }); let id = null; const set = e => { const r = s.getBoundingClientRect(), R = Math.min(r.width, r.height) * .36; let x = (e.clientX - r.left - r.width / 2) / R, y = (e.clientY - r.top - r.height / 2) / R; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } stick.x = x; stick.y = -y; k.style.transform = `translate(${x * R}px,${y * R}px)`; }; s.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; s.setPointerCapture(id); set(e); }); s.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); }); const end = e => { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; k.style.transform = ''; }; s.addEventListener('pointerup', end); s.addEventListener('pointercancel', end); } for (const b of bs) hold(mk('button', row, b.label || b.k.toUpperCase(), { background: b.color || '#7ef0a4', flexGrow: b.size || 1 }), b.k); }
-    const ft = mk('div', el, null); ft.className = 'ft'; hold(mk('button', ft, 'Back'), 'b'); if (ui.recenter !== false) mk('button', ft, ui.recenter || 'Recenter').addEventListener('click', () => { send({ t: 'recenter' }); });
-    requestAnimationFrame(sizeCv); if (ui.module) import('./js/' + ui.module + '?v=' + window.SWING_V).then(m => { if (n !== uiN) return; sizeCv(); mod = m.default({ canvas: cv, send: data => send({ t: 'mod', data }), quat: () => quat, buttons: btn, ask: ui.args }) || {}; }).catch(e => status('This game’s phone screen couldn’t load: ' + e.message, 'err'));
+    const bs = (ui.buttons || []).filter(b => b.k !== 'b'); if (bs.length || ui.stick) { const row = mk('div', el, null); row.className = 'bs'; if (ui.stick) { const s = mk('div', row, null), k = mk('b', s, null, { width: '84px', margin: '-42px 0 0 -42px' }); s.className = 'stick'; thumb(s, k, .34); } for (const b of bs) { const e = mk('button', row, b.label || b.k.toUpperCase(), { flexGrow: b.size || 1 }); e.className = 'key'; e.style.setProperty('--k', b.color || '#7ef0a4'); hold(e, b.k); } }
+    const ft = mk('div', el, null); ft.className = 'ft'; const bk = mk('button', ft, 'Back'); bk.className = 'soft'; hold(bk, 'b'); if (ui.recenter !== false) { const e = mk('button', ft, ui.recenter || 'Recentre'); e.className = 'soft'; e.addEventListener('pointerdown', recentre); }
+    requestAnimationFrame(sizeCv); if (ui.module) import('./js/' + ui.module + '?v=' + window.SWING_V).then(m => { if (n !== uiN) return; sizeCv(); mod = m.default({ canvas: cv, send: data => send({ t: 'mod', data }), quat: () => quat, buttons: btn, ask: ui.args }) || {}; }).catch(e => { $('net').textContent = 'This game’s phone screen couldn’t load'; $('net').className = 'bad'; });
   }
+  // ---- the big Start page and the result page (sent by the TV for every game) ----
+  function setScene(m) {
+    const el = $('scene'), was = scene; scene = m.s; wide = m.hold === 'wide'; if (was !== scene) release(); const show = m.s === 'intro' || m.s === 'over', first = $('you').textContent.endsWith(' 1') || $('you').textContent === 'Player';
+    el.style.display = show && joined ? 'flex' : 'none'; el.classList.toggle('wide', wide); el.classList.toggle('wait', !first); el.style.setProperty('--sc', m.color || '#ffd84a'); if (show) { const over = m.s === 'over'; el.querySelector('h2').textContent = over ? 'Nice!' : m.title; el.querySelector('p').textContent = over ? (first ? 'Look at the TV for your result.' : 'Player 1 chooses what’s next.') : first ? m.text.replace(new RegExp('^' + (m.title || '').replace(/[^\w ]/g, '.') + ':\\s*'), '').replace(/^./, c => c.toUpperCase()) : 'Hold your phone like on the TV. Player 1 starts the game.'; $('sA').firstChild.textContent = over ? 'Play again' : 'Start'; $('sB').style.display = first ? '' : 'none'; } hold2();
+  }
+  // a button that disappears under your finger never sends its "up", so everything is let go when the page changes
+  function release() { for (const k of ['a', 'b', 'c', 'v']) if (btn[k]) { btn[k] = 0; send({ t: 'btn', k, d: 0 }); } document.querySelectorAll('.on').forEach(e => e.classList.remove('on')); if (stick.x || stick.y) { stick.x = stick.y = 0; document.querySelectorAll('.stick b').forEach(b => { b.style.transform = ''; }); } }
+  // During play the page is fixed to the phone (turning your wrist doesn't flip it), except for games held sideways or with their own screen.
+  function hold2() {
+    const sideways = yoke || wide || uiSpec && uiSpec.layout === 'wide', fix = joined && scene === 'play' && !sideways && !(uiSpec && uiSpec.screen), a = ((screen.orientation && screen.orientation.angle != null ? screen.orientation.angle : window.orientation || 0) + 360) % 360, land = innerWidth > innerHeight; turned = fix && land ? (a === 270 ? 270 : 90) : 0;
+    const c = document.body.classList; c.toggle('fix', fix); c.toggle('r90', turned === 90); c.toggle('r270', turned === 270);
+    try { if (document.fullscreenElement && screen.orientation && screen.orientation.lock) screen.orientation.lock(sideways ? 'landscape' : 'portrait').catch(() => {}); } catch (_) {}
+  }
+  addEventListener('resize', hold2); addEventListener('orientationchange', () => setTimeout(hold2, 60));
+  const recentre = () => { send({ t: 'recenter' }); vib(20); };
   addEventListener('resize', () => setTimeout(sizeCv, 120));
   function draw(ops) {
     if (!cx || !cv.width) return; const k = cv.width / 1000; cx.setTransform(k, 0, 0, k, 0, 0);
@@ -166,37 +196,30 @@
   }
 
   // ---------- link state ----------
-  function showStatus() {
-    if (via === 'direct') status('Connected to TV ' + code, 'ok');
-    else if (via === 'relay') status('Connected to TV ' + code + ' (via relay)', 'ok');
-  }
+  let lostUp = false, lostT = 0;
+  function showStatus() { const n = $('net'); if (!gotOri && joined && n.className === 'bad') return; n.textContent = 'TV ' + code + (via === 'relay' ? ' · relay' : ''); n.className = via === 'relay' ? 'relay' : ''; status('Connected', 'ok'); }
+  function back() { lostUp = false; tries = 0; $('lost').style.display = 'none'; showStatus(); }
   function linked(how) {
     if (via === 'direct' || via === how) return;
-    const first = !via;
-    via = how;
-    clearTimeout(waitTimer);
-    showStatus();
-    if (first) {
-      $('setup').style.display = 'none';
-      $('pad').style.display = 'flex';
-      send({ t: 'hello', ua: navigator.userAgent.slice(0, 80) });
-      startStream();
-      keepAwake();
-    }
+    const first = !joined; via = how; lastRx = performance.now(); clearTimeout(waitTimer); $('setup').classList.remove('busy');
+    if (first) { joined = true; $('setup').style.display = 'none'; $('pad').style.display = 'flex'; startStream(); keepAwake(); }
+    back(); send({ t: 'hello', ua: navigator.userAgent.slice(0, 80) }); vib(first ? [30, 60, 30] : 20);
   }
   function reevaluate() {
-    if (conn && conn.open) { via = 'direct'; return showStatus(); }
-    if (relayUp()) { via = 'relay'; return showStatus(); }
-    if (!via) return;
-    via = ''; clearInterval(timer);
-    status('Lost the connection to TV ' + code + '. Tap Connect to rejoin.', 'err');
-    $('pad').style.display = 'none'; $('setup').style.display = 'flex';
+    if (conn && conn.open) via = 'direct'; else if (relayUp()) via = 'relay'; else via = '';
+    if (!joined) return; if (via) showStatus(); else lose();
   }
+  // The TV says hello every second. When it goes quiet we keep the page as it is, show "Reconnecting" and try both routes again.
+  function lose() { if (!joined || lostUp) return; lostUp = true; lostT = 0; release(); $('lost').style.display = 'flex'; retry(); }
+  function retry() { if (!lostUp) return; tries++; lostT = performance.now(); if (!(conn && conn.open) || performance.now() - lastRx > 5000) { via = relayUp() ? 'relay' : ''; connectDirect(); } for (const c of mqs) if (!c.connected) try { c.reconnect(); } catch (_) {} send({ t: 'hello' }); }
+  function check() { if (!joined || document.hidden) return; const q = performance.now() - lastRx; if (pings && q > 3400) lose(); if (lostUp && performance.now() - lostT > Math.min(9000, 3500 + tries * 1000)) retry(); }
+  setInterval(check, 500);
+  function openFast() { try { const pc = conn && conn.peerConnection; if (!pc) return; const ch = pc.createDataChannel('fast', { ordered: false, maxRetransmits: 0 }); ch.onopen = () => { fastCh = ch; }; ch.onclose = () => { if (fastCh === ch) fastCh = null; }; } catch (_) {} }
 
   // ---------- direct (PeerJS) ----------
   function connectDirect() {
     if (peer) { try { peer.destroy(); } catch (_) {} peer = null; }
-    conn = null; clearTimeout(directTimer);
+    conn = null; fastCh = null; clearTimeout(directTimer);
     if (!window.Peer) { diag('direct', 'library failed to load'); return; }
     diag('direct', 'contacting pairing server…');
     peer = new Peer(undefined, window.PEER_OPTS || {});
@@ -232,7 +255,7 @@
         state[i] = 'up'; upd();
         c.subscribe(RELAY_TOPIC + code + '/down', { qos: 0 });
         // give the direct link a moment to win, then go via the relay
-        setTimeout(() => { if (via !== 'direct' && c.connected) linked('relay'); }, 2000);
+        setTimeout(() => { if (via !== 'direct' && c.connected) linked('relay'); }, joined ? 0 : 2000);
       });
       c.on('message', (t, p) => onData(p));
       c.on('offline', () => { state[i] = 'down'; upd(); reevaluate(); });
@@ -242,12 +265,12 @@
 
   function connect(c) {
     code = c; via = '';
-    status('Connecting to TV ' + code + '…');
+    status('Connecting to TV ' + code + '…'); $('setup').classList.add('busy');
     connectDirect();
     connectRelays();
     clearTimeout(waitTimer);
     waitTimer = setTimeout(() => {
-      if (!via) status('Still connecting… See the line below for what\u2019s failing. Try switching between Wi-Fi and mobile data.', 'err');
+      if (!via) status('Still trying. Is the code right, and is the TV page open? Switching between Wi-Fi and mobile data can help.', 'err');
     }, 12000);
   }
 
@@ -256,37 +279,25 @@
     const c = codeIn.value.trim().toUpperCase();
     if (!/^[A-Z]{4}$/.test(c)) { status('The code is 4 letters, shown on the TV.', 'err'); return; }
     try { await askPermission(); } catch (e) { status(e.message, 'err'); return; }
-    history.replaceState(null, '', '#' + c);
+    history.replaceState(null, '', '#' + c); codeIn.blur();
+    try { const d = document.documentElement; if (d.requestFullscreen && matchMedia('(pointer:coarse)').matches) d.requestFullscreen({ navigationUI: 'hide' }).then(hold2).catch(() => {}); } catch (_) {}
     connect(c);
   });
 
   function hold(el, key) {
-    const down = e => { e.preventDefault(); btn[key] = 1; el.classList.add('on'); send({ t: 'btn', k: key, d: 1 }); if (navigator.vibrate) navigator.vibrate(10); };
+    const down = e => { e.preventDefault(); btn[key] = 1; el.classList.add('on'); try { el.setPointerCapture(e.pointerId); } catch (_) {} send({ t: 'btn', k: key, d: 1 }); vib(12); };
     const up = e => { e.preventDefault(); if (!btn[key]) return; btn[key] = 0; el.classList.remove('on'); send({ t: 'btn', k: key, d: 0 }); };
     el.addEventListener('pointerdown', down);
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
-    el.addEventListener('pointerleave', up);
   }
   hold($('A'), 'a');
   hold($('B'), 'b');
   hold($('yA'), 'a'); hold($('yC'), 'c'); hold($('yB'), 'b'); hold($('yV'), 'v');
-  $('yR').addEventListener('click', () => { send({ t: 'recenter' }); if (navigator.vibrate) navigator.vibrate(20); });
-  // thumbstick (moves your player in Tennis / Ping Pong)
-  (() => {
-    const el = $('stick'), knob = $('knob');
-    let id = null;
-    const set = e => {
-      const r = el.getBoundingClientRect(), R = r.width / 2;
-      let x = (e.clientX - r.left - R) / (R * .7), y = (e.clientY - r.top - R) / (R * .7);
-      const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
-      stick.x = x; stick.y = -y;                      // up = forward
-      knob.style.transform = `translate(${x * R * .7}px,${y * R * .7}px)`;
-    };
-    el.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); set(e); });
-    el.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
-    const end = e => { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; knob.style.transform = ''; };
-    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
-  })();
-  $('rc').addEventListener('click', () => { send({ t: 'recenter' }); if (navigator.vibrate) navigator.vibrate(20); });
+  hold($('sA'), 'a'); hold($('sB'), 'b');
+  $('yR').addEventListener('pointerdown', recentre); $('rc').addEventListener('pointerdown', recentre);
+  thumb($('stick'), $('knob'), .33);
+  $('lostgo').addEventListener('click', () => location.reload());
+  for (const t of ['gesturestart', 'dblclick', 'contextmenu', 'selectstart', 'dragstart']) document.addEventListener(t, e => { if (e.target !== codeIn) e.preventDefault(); });
+  document.addEventListener('touchmove', e => { if (e.target !== codeIn) e.preventDefault(); }, { passive: false });
 })();

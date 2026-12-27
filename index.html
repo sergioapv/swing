@@ -10,34 +10,34 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
 <style>
-html,body{margin:0;height:100%;background:#0b0820;overflow:hidden;font-family:'Baloo 2',system-ui,sans-serif;color:#fff}
+:root{--ink:#0b0e24}
+html,body{margin:0;height:100%;background:var(--ink);overflow:hidden;overscroll-behavior:none;font-family:'Baloo 2',system-ui,sans-serif;color:#fff}
 canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 #hud{pointer-events:none}
-#lobby{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#1d4a80,#10243f 70%);z-index:5}
-#lobby .box{display:flex;gap:6vw;align-items:center;padding:4vw;max-width:1200px}
-#lobby h1{font-size:clamp(56px,9vw,130px);line-height:.9;margin:0;color:#ffd84a;letter-spacing:-2px;text-shadow:0 6px 0 #b8521e}
-#lobby p{font-size:clamp(18px,2vw,28px);margin:.6em 0 0;color:#cfe0f5;max-width:22em;line-height:1.3}
-#code{font-size:clamp(60px,8vw,120px);font-weight:800;letter-spacing:.15em;color:#fff;line-height:1;margin-top:.3em}
-#qr{background:#fff;padding:18px;border-radius:24px;min-width:200px;min-height:200px;display:grid;place-items:center;color:#10243f}
-#qr img,#qr canvas{position:static!important;display:block;width:min(30vw,320px);height:auto}
-#url{font-size:clamp(14px,1.4vw,20px);color:#8fb0d6;word-break:break-all;margin-top:.5em}
-#err{color:#ff9d9d}
-#net{font:600 clamp(12px,1.1vw,16px) system-ui,sans-serif;color:#8fb0d6;margin-top:.6em}
-.btn{margin-top:1.2em;font:600 18px 'Baloo 2',system-ui;background:transparent;color:#cfe0f5;border:2px solid #3b5a80;border-radius:12px;padding:8px 16px;cursor:pointer}
-#songbar{position:fixed;left:50%;bottom:4vh;transform:translateX(-50%);display:none;gap:12px;align-items:center;z-index:4;
-  font:600 18px 'Baloo 2',system-ui;color:#e8dcff;background:rgba(20,8,48,.85);border:2px solid #7a4dff;border-radius:16px;padding:10px 16px}
-#songbar span{white-space:nowrap}
-#songbar label{white-space:nowrap;cursor:pointer;background:#ff2d78;color:#fff;border-radius:10px;padding:6px 14px}
-#songbar input{display:none}
-#loading{position:fixed;inset:0;display:grid;place-items:center;font:800 28px 'Baloo 2',system-ui;color:#cfe0f5;z-index:6;background:#0b0820}
-#join{position:fixed;left:1.4vw;top:2.2vh;display:none;gap:12px;align-items:center;z-index:3;background:rgba(10,16,50,.72);border-radius:18px;padding:10px 14px 10px 10px;color:#cfe0f5;font:600 clamp(12px,1.25vw,17px)/1.3 system-ui}
-#joinqr{background:#fff;border-radius:10px;padding:6px;width:clamp(60px,6vw,92px);height:clamp(60px,6vw,92px);overflow:hidden;flex:none}
-#joinqr img,#joinqr canvas{position:static!important;width:100%!important;height:auto!important;display:block}
-#join b{color:#ffd84a;font-size:1.35em;letter-spacing:2px}
-#here{display:none;background:#ffd84a;color:#10243f;border-color:#ffd84a;font-size:clamp(20px,2.4vw,26px);font-weight:800;padding:12px 26px;margin-right:12px}
-body.small #lobby .box{flex-direction:column;text-align:center;gap:14px;padding:20px}body.small #qr,body.small #mouse,body.small #snd,body.small #net{display:none}
-body.small #lobby h1{font-size:64px}body.small #lobby p{font-size:16px}body.small #code{font-size:40px}body.small .big{display:none}
-body:not(.small) .tiny{display:none}
+#lobby{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(100deg,rgba(11,14,36,.82),rgba(11,14,36,.45));z-index:5}
+#lobby .box{display:flex;gap:7vw;align-items:center;padding:4vh 5vw;max-width:1500px}
+#lobby h1{font-size:clamp(64px,17vh,220px);line-height:.85;margin:0 0 .22em;color:#ffd84a;letter-spacing:-.02em;transform:rotate(-3deg);transform-origin:0 50%;text-shadow:0 .05em 0 rgba(8,10,28,.55)}
+#lobby p{font-size:clamp(18px,3.5vh,42px);margin:0;color:#dbe4ff;max-width:21em;line-height:1.28;font-weight:600}
+#lobby ol{list-style:none;margin:0;padding:0;counter-reset:n;display:grid;gap:1.9vh}#lobby li{counter-increment:n;display:flex;align-items:center;gap:.7em;font-size:clamp(18px,3.7vh,44px);font-weight:600;line-height:1.2;color:#eef2ff}#lobby li::before{content:counter(n);flex:none;width:1.65em;height:1.65em;border-radius:50%;background:#ffd84a;color:var(--ink);font-weight:800;display:grid;place-items:center;font-size:.86em}
+#code{font-weight:800;letter-spacing:.12em;color:#ffd84a}
+#url{font:600 clamp(13px,2.1vh,24px) 'Baloo 2',system-ui;color:#aab7e2;word-break:break-all;margin-top:1.2vh}
+#err{color:#ffd84a;font-weight:700;font-size:clamp(16px,3vh,34px);margin-top:1.4vh;max-width:22em}#err:empty{display:none}
+#net{font:600 clamp(11px,1.7vh,18px) 'Baloo 2',system-ui,sans-serif;color:#8392c4;margin-top:.4vh}
+#qrw #code{color:var(--ink)}#qrw{flex:none;display:grid;justify-items:center;gap:1.8vh;background:#fff;padding:3vh 3vh 2vh;border-radius:5vh;color:var(--ink);box-shadow:0 3vh 9vh rgba(0,0,0,.45);font-weight:800;font-size:clamp(20px,4.6vh,56px)}
+#qr{width:min(48vh,34vw);height:min(48vh,34vw);display:grid;place-items:center}#qr img,#qr canvas{position:static!important;width:100%;height:auto}#qr img:not([style*=block]){display:none}
+.btn{font:700 clamp(16px,2.6vh,28px) 'Baloo 2',system-ui;background:rgba(255,255,255,.1);color:#dbe4ff;border:0;box-shadow:inset 0 0 0 2px rgba(255,255,255,.2);border-radius:99px;padding:.5em 1.1em;cursor:pointer;margin-top:2.4vh}.btn:hover{background:rgba(255,255,255,.22)}
+#snd{margin-top:1.6vh;color:#aab7e2;font-weight:600;font-size:clamp(13px,2.1vh,24px)}
+#lobby.lost{background:rgba(11,14,36,.8);backdrop-filter:blur(8px)}#lobby.lost ol,#lobby.lost #mouse,#lobby.lost #snd,#lobby.lost .ver{display:none}#lobby.lost h1{font-size:0}#lobby.lost h1::after{content:'Paused';font-size:clamp(56px,13vh,170px)}#lobby.lost #qr{width:30vh;height:30vh}
+#songbar{position:fixed;left:50%;bottom:4vh;transform:translateX(-50%);display:none;gap:14px;align-items:center;z-index:3;font:600 clamp(15px,2.4vh,26px) 'Baloo 2',system-ui;color:#e8dcff;background:rgba(11,14,36,.86);border-radius:99px;padding:10px 12px 10px 22px}
+#songbar span{white-space:nowrap}#songbar label{white-space:nowrap;cursor:pointer;background:#ff2d78;color:#fff;border-radius:99px;padding:6px 18px;font-weight:800}#songbar input{display:none}
+#loading{position:fixed;inset:0;display:grid;place-items:center;font:800 13vh 'Baloo 2',system-ui;color:#ffd84a;z-index:6;background:var(--ink)}#loading span{display:block;transform:rotate(-3deg);animation:beat 1s ease-in-out infinite alternate}@keyframes beat{to{transform:rotate(3deg) scale(1.06)}}
+#join{position:fixed;right:2.2vw;top:3vh;display:none;flex-direction:column;align-items:center;z-index:3;background:#fff;border-radius:2.2vh;padding:1.1vh 1.1vh .5vh;color:var(--ink);font:800 clamp(12px,2.3vh,28px)/1.25 'Baloo 2',system-ui;text-align:center;box-shadow:0 1vh 3vh rgba(0,0,0,.35);opacity:.96}
+#joinqr{width:13vh;height:13vh;min-width:84px;min-height:84px;overflow:hidden}#joinqr img,#joinqr canvas{position:static!important;width:100%!important;height:auto!important}
+#join b{letter-spacing:.1em;font-size:1.15em}#join span{font-size:.8em;font-weight:600;color:#4a5688}
+#here{display:none;background:#ffd84a;color:var(--ink);box-shadow:0 6px 0 #b8901e;font-size:clamp(22px,3.4vh,34px);font-weight:800;padding:.5em 1.3em;margin-right:12px}
+.ver{position:absolute;right:18px;bottom:12px;color:#6d7bb0;font:600 14px 'Baloo 2',system-ui}
+body.small #lobby .box{flex-direction:column;text-align:center;gap:10px;padding:20px;padding-bottom:calc(20px + env(safe-area-inset-bottom))}body.small #lobby h1{transform-origin:50% 50%;font-size:min(24vw,30vh)}body.small #qrw,body.small #mouse,body.small #snd,body.small #net,body.small #url,body.small ol{display:none}
+body.small #lobby p{font-size:17px;margin:0 auto}body.small #here{font-size:26px;margin:18px 0 10px}body.small .big{display:none}body:not(.small) .tiny{display:none}
 @media (max-width:800px){#lobby .box{flex-direction:column;text-align:center}}
 </style>
 <script>
@@ -62,7 +62,7 @@ swingCheckUpdate();
 <body>
 <canvas id="gl"></canvas>
 <canvas id="hud"></canvas>
-<div id="join"><div id="joinqr"></div><div>More players?<br>Scan with another phone<br>or enter code <b id="joincode"></b></div></div>
+<div id="join"><div id="joinqr"></div><b id="joincode"></b><span>More players</span></div>
 <div id="songbar">
   <span>Play your own song:</span>
   <label for="songfile">Choose an audio file…</label>
@@ -73,22 +73,21 @@ swingCheckUpdate();
   <div class="box">
     <div>
       <h1>Swing!</h1>
-      <p class="big">Scan with your phone, or open the link below and type the code. Your phone becomes the controller.</p>
+      <ol class="big"><li>Scan the code with your phone</li><li>Tap Join. Your phone is now the controller</li><li>Up to 4 phones can play</li></ol>
+      <div id="err"></div>
+      <div id="url"></div>
       <p class="tiny">Motion games. No TV or laptop around?</p>
       <button id="here" class="btn">Play on this phone</button>
-      <p class="tiny" style="margin-top:1.4em">It’s better with a big screen: open this same page on a TV or laptop and use your phone as the controller. Using <a href="pad.html" style="color:#ffd84a">this phone as a controller</a>? This screen’s own code is:</p>
-      <div id="code">····</div>
-      <div id="url"></div>
-      <div id="err"></div>
+      <button id="mouse" class="btn">No phone? Play with the mouse</button>
+      <p class="tiny" style="margin-top:1em;font-size:15px;color:#aab7e2">It’s even better on a big screen: open this page on a TV or laptop, then use <a href="pad.html" style="color:#ffd84a">this phone as the controller</a>.</p>
+      <div id="snd">Click this page once so it’s allowed to play sound.</div>
       <div id="net"></div>
-      <div style="position:absolute;right:16px;bottom:10px;color:#5d7aa3;font:600 14px system-ui">v25</div>
-      <div id="snd" style="margin-top:.8em;color:#ffd84a;font-size:clamp(14px,1.4vw,20px)">Tip: click anywhere on this TV page once, so it's allowed to play sound.</div>
-      <button id="mouse" class="btn">No phone? Try with the mouse</button>
     </div>
-    <div id="qr">Loading…</div>
+    <div id="qrw"><div id="qr">…</div><div id="code">····</div></div>
   </div>
+  <div class="ver">v25</div>
 </div>
-<div id="loading">Loading…</div>
+<div id="loading"><span>Swing!</span></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>

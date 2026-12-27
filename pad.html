@@ -3,83 +3,93 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#10243f">
+<meta name="theme-color" content="#0b0e24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Swing! controller</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;background:#10243f;color:#fff;font:16px/1.4 system-ui,-apple-system,sans-serif;
-  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;overflow:hidden}
-#app{height:100%;display:flex;flex-direction:column;align-items:stretch;gap:14px;
-  padding:calc(16px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom))}
-h1{margin:0;font-size:34px;letter-spacing:-1px;color:#ffd84a}
-p{margin:0;color:#b9c8dc}
-#status{font-size:14px;color:#b9c8dc;min-height:20px}
-#status.ok{color:#7ef0a4}#status.err{color:#ff8c8c}
-#you{display:none;font:800 15px system-ui;color:#10243f;border-radius:99px;padding:4px 14px;align-self:center}
-#hint{font:700 17px/1.3 system-ui;color:#ffd84a;min-height:0;white-space:pre-line}#hint:empty{display:none}
-input{font:700 40px/1 system-ui;text-align:center;letter-spacing:10px;text-transform:uppercase;width:100%;
-  padding:14px;border-radius:16px;border:2px solid #3b5a80;background:#0a1a2e;color:#fff;-webkit-user-select:text;user-select:text}
-button{font:700 20px system-ui;border:0;border-radius:18px;padding:18px;color:#10243f;background:#ffd84a;touch-action:manipulation}
-button:active{transform:scale(.97)}
-#setup{display:flex;flex-direction:column;gap:14px;margin-top:auto;margin-bottom:auto}
-#pad{display:none;flex:1;flex-direction:column;gap:14px}
-#A{flex:1;min-height:140px;border-radius:50%/40%;font-size:72px;background:#f4f6fb;color:#10243f;box-shadow:0 8px 0 #9fb0c8}
-#A.on{background:#ffd84a;box-shadow:0 2px 0 #b8941e;transform:translateY(6px)}
-.row{display:flex;gap:12px}.row button{flex:1}
-.mid{align-items:stretch}.col{flex:1;display:flex;flex-direction:column;gap:12px}.col button{flex:1}
-#stick{position:relative;width:46vw;max-width:220px;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#1f3a5c 0 55%,#16304f 56%);border:2px solid #3b5a80;flex:none;touch-action:none}
-#stick span{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:12px;color:#7f93ad;pointer-events:none}
-#knob{position:absolute;left:50%;top:50%;width:38%;height:38%;margin:-19% 0 0 -19%;border-radius:50%;background:#5c84b5;box-shadow:0 4px 0 #2d4a6e;pointer-events:none}
-#B{background:#3b5a80;color:#fff}#B.on{background:#5c84b5}
-#rc{background:#1f3a5c;color:#fff;font-size:17px}
-#meter{height:10px;border-radius:5px;background:#0a1a2e;overflow:hidden}
-#bar{height:100%;width:0;background:#7ef0a4;transition:width .05s}
-#yoke{display:none;position:fixed;inset:0;z-index:5;background:#10243f;padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));gap:10px;flex-direction:column}
-#yoke button{display:grid;place-items:center;font-size:34px}
-#yoke button span{writing-mode:vertical-rl}
-#yA{flex:5;background:#7ef0a4}#yC{flex:5;background:#ffb03a}#yA.on,#yC.on{background:#fff}
-#ymid{flex:2.2;display:flex;flex-direction:row-reverse;gap:8px}#yoke #ymid button{flex:1;padding:4px;font-size:16px;background:#3b5a80;color:#fff}
-@media (orientation:landscape){#yoke{flex-direction:row}#yoke button span{writing-mode:horizontal-tb}#ymid{flex-direction:column}}
-#pui{display:none;position:fixed;inset:0;z-index:6;background:#10243f;flex-direction:column;gap:10px;padding:calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
-#pui h2{margin:0;font-size:19px;text-align:center;color:#ffd84a}#pui canvas{width:100%;min-height:0;border-radius:16px;background:#0a1a2e;touch-action:none}
-#pui .bs{display:flex;gap:10px;flex:1;min-height:0;align-items:stretch}#pui .bs button{flex:1;min-width:0;font-size:24px;box-shadow:0 6px 0 rgba(0,0,0,.35)}#pui .bs button.on{transform:translateY(5px);box-shadow:none;filter:brightness(1.25)}
-#pui .ft{display:flex;gap:10px}#pui .ft button{flex:1;padding:11px;font-size:16px;background:#26466c;color:#fff}
-@media (orientation:landscape){#pui.wide .bs{flex-direction:row}#pui.wide h2{display:none}}@media (orientation:portrait){#pui.wide .bs{flex-direction:column}#pui.wide .bs button span{writing-mode:vertical-rl}#pui.wide .ft button span{writing-mode:vertical-rl}#pui.wide .ft button{padding:8px 4px}}
-small{color:#7f93ad;font-size:13px;text-align:center}
+:root{--pc:#ffd84a;--ink:#0b0e24;--sub:#aab7e2}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--ink);color:#fff;font:600 17px/1.35 'Baloo 2',system-ui,-apple-system,sans-serif;overflow:hidden;overscroll-behavior:none;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;-webkit-text-size-adjust:100%}
+body{position:fixed;inset:0}
+#stage{position:absolute;inset:0;overflow:hidden;background:radial-gradient(120% 70% at 50% 0,color-mix(in srgb,var(--pc) 34%,#141a44),var(--ink) 72%);transform-origin:0 0;transition:background .4s}
+/* during play the page stays fixed to the phone, so turning your wrist never flips the buttons under your thumb */
+body.fix.r90 #stage{inset:auto;left:0;top:0;width:100vh;height:100vw;transform:translateY(100vh) rotate(-90deg)}body.fix.r270 #stage{inset:auto;left:0;top:0;width:100vh;height:100vw;transform:translateX(100vw) rotate(90deg)}
+.page{position:absolute;inset:0;display:none;flex-direction:column;gap:14px;padding:calc(14px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))}
+button{font:800 20px/1.1 'Baloo 2',system-ui,sans-serif;border:0;border-radius:22px;padding:16px;color:var(--ink);background:#ffd84a;touch-action:none;position:relative}
+.key{background:linear-gradient(180deg,color-mix(in srgb,var(--k,#ffd84a) 82%,#fff),var(--k,#ffd84a) 45%);box-shadow:0 7px 0 color-mix(in srgb,var(--k,#ffd84a) 58%,#000),0 14px 26px rgba(0,0,0,.35),inset 0 2px 0 rgba(255,255,255,.55);transition:transform .07s,box-shadow .07s,filter .07s}
+.key.on{transform:translateY(6px);box-shadow:0 1px 0 color-mix(in srgb,var(--k,#ffd84a) 58%,#000),inset 0 3px 10px rgba(0,0,0,.22);filter:brightness(1.12)}
+.soft{background:rgba(255,255,255,.11);color:#fff;box-shadow:inset 0 0 0 2px rgba(255,255,255,.13);transition:background .1s}.soft.on,.soft:active{background:rgba(255,255,255,.3)}
+p{margin:0;color:var(--sub)}a{color:#ffd84a}small{color:var(--sub);font-size:13px;text-align:center;font-weight:600}
+h1{margin:0;font-size:60px;line-height:.9;font-weight:800;color:#ffd84a;transform:rotate(-3deg);text-shadow:0 4px 0 rgba(0,0,0,.35)}
+/* join */
+#setup{display:flex;justify-content:center;gap:16px;text-align:center;max-width:520px;margin:0 auto}
+#code{font:800 46px/1 'Baloo 2',system-ui;text-align:center;letter-spacing:.32em;text-indent:.32em;text-transform:uppercase;width:100%;padding:14px 0 10px;border-radius:22px;border:3px solid rgba(255,255,255,.2);background:rgba(5,7,22,.55);color:#fff;outline:none;-webkit-user-select:text;user-select:text}#code:focus{border-color:#ffd84a}#code::placeholder{color:rgba(255,255,255,.2)}
+#go{font-size:28px;padding:20px}
+body.known #manual{display:none}body:not(.known) #other{display:none}#other{background:none;color:var(--sub);font-size:16px;padding:4px;text-decoration:underline}
+#status{min-height:23px;color:var(--sub)}#status.ok{color:#7ef0a4}#status.err{color:#ff9d9d}
+#setup.busy #go{opacity:.6}#setup.busy #status::before,#lost i{content:'';display:inline-block;width:15px;height:15px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#ffd84a;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:8px}@keyframes spin{to{transform:rotate(1turn)}}
+/* the default pad */
+#top{display:flex;align-items:center;gap:10px;min-height:32px;flex:none}#you{font-weight:800;color:var(--ink);background:var(--pc);border-radius:99px;padding:3px 15px}#net{flex:1;text-align:right;font-size:13px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#net::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#7ef0a4;margin-right:6px}#net.relay::before{background:#ffd84a}#net.bad::before{background:#ff6a6a}
+#hint{font:800 19px/1.25 'Baloo 2',system-ui;color:#fff;white-space:pre-line;text-align:center;text-wrap:balance}#hint:empty{display:none}
+#A{flex:1;min-height:120px;--k:#fff;border-radius:44px;font-size:110px;overflow:hidden}#A::after{content:'';position:absolute;inset:auto 0 0 0;height:var(--sp,0%);background:var(--pc);opacity:.35;pointer-events:none;transition:height .08s}#A.on{--k:var(--pc)}
+.mid{display:flex;gap:14px;flex:none}.col{flex:1;display:flex;flex-direction:column;gap:12px}.col button{flex:1;font-size:21px}
+.stick{position:relative;border-radius:50%;background:radial-gradient(circle at 50% 40%,rgba(255,255,255,.16),rgba(5,7,22,.55) 70%);box-shadow:inset 0 0 0 3px rgba(255,255,255,.16),inset 0 8px 22px rgba(0,0,0,.45);touch-action:none}
+.stick b{position:absolute;left:50%;top:50%;width:var(--kn,44%);aspect-ratio:1;margin:calc(var(--kn,44%) / -2) 0 0 calc(var(--kn,44%) / -2);border-radius:50%;background:radial-gradient(circle at 40% 28%,#fff,#c3cdf0 55%,#8d9acb);box-shadow:0 7px 14px rgba(0,0,0,.45);pointer-events:none}.stick.on b{background:radial-gradient(circle at 40% 28%,#fff,var(--pc) 70%)}
+#stick{width:min(46vw,200px);aspect-ratio:1;flex:none}
+/* pages made by games */
+#pui{z-index:2;gap:12px;padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+#pui h2{margin:0;font-size:21px;line-height:1.15;text-align:center;color:#fff;text-wrap:balance}#pui canvas{width:100%;min-height:0;border-radius:24px;background:#070a1e;touch-action:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.1)}
+#pui .bs{display:flex;gap:14px;flex:1;min-height:0;align-items:stretch}#pui .bs button{flex:1;min-width:0;font-size:clamp(20px,6.5vmin,34px);border-radius:32px;overflow-wrap:anywhere}#pui .bs .stick{flex:1;border-radius:32px}
+#pui .ft{display:flex;gap:10px;flex:none}#pui .ft button{flex:1;padding:12px 6px;font-size:17px}
+#yoke{z-index:1;gap:12px;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}#yoke button{display:grid;place-items:center;font-size:36px;border-radius:36px}
+#yoke button span{writing-mode:vertical-rl}#yA{flex:5;--k:#7ef0a4}#yC{flex:5;--k:#ffb03a}#ymid{flex:2;display:flex;flex-direction:row-reverse;gap:10px}#yoke #ymid button{flex:1;padding:4px;font-size:18px;border-radius:22px}
+/* start page and result page, the same for every game */
+#scene{z-index:3;text-align:center;justify-content:center;gap:16px;background:radial-gradient(120% 80% at 50% 0,color-mix(in srgb,var(--sc,#ffd84a) 46%,#141a44),var(--ink) 78%)}#scene h2{margin:0;font-size:clamp(34px,11vmin,54px);line-height:1;font-weight:800;text-wrap:balance}#scene p{font-size:clamp(17px,4.8vmin,22px);line-height:1.3;color:#e6ecff;text-wrap:balance}
+#sA{flex:1;max-height:46%;min-height:110px;font-size:clamp(34px,11vmin,52px);border-radius:44px;--k:var(--sc,#ffd84a)}#sB{padding:16px;font-size:20px}#scene.wait #sA{display:none}
+#lost{z-index:9;align-items:center;justify-content:center;text-align:center;background:rgba(7,9,26,.9);gap:12px}#lost b{font-size:28px;line-height:1.1}#lost i{width:44px;height:44px;border-width:5px;margin:0 0 8px}#lost button{padding:14px 30px;margin-top:10px}
+@media (orientation:landscape){
+  #setup{max-width:640px;gap:9px}#setup h1{font-size:42px}#setup .opt{display:none}#go{padding:13px}#code{font-size:34px;padding:8px 0 5px}
+  body:not(.fix) #pad{flex-flow:row wrap;align-content:stretch}body:not(.fix) #top,body:not(.fix) #hint{width:100%}body:not(.fix) #hint{font-size:16px}body:not(.fix) #A{order:3;flex:1.5;height:calc(100% - 110px);min-height:0;font-size:84px}body:not(.fix) .mid{flex:1.3;order:1;height:calc(100% - 110px)}body:not(.fix) #stick{width:auto;height:100%;max-width:60%}
+  #yoke{flex-direction:row}#yoke button span{writing-mode:horizontal-tb}#ymid{flex-direction:column}#pui.wide h2{display:none}
+  #scene{gap:10px}#sA{max-height:none}
+}
+@media (orientation:portrait){#pui.wide .bs{flex-direction:column}#pui.wide .bs button span,#pui.wide .ft button span{writing-mode:vertical-rl}#pui.wide .ft button{padding:8px 4px}#pui.wide h2{display:none}
+  #scene.wide{flex-direction:row-reverse}#scene.wide h2,#scene.wide p,#scene.wide button span{writing-mode:vertical-rl}#scene.wide #sA{max-height:none;height:100%;min-height:0}#scene.wide #sB{height:100%}}
 </style>
 </head>
 <body>
-<div id="yoke"><button id="yA"><span>Power</span></button><div id="ymid"><button id="yV"><span>View</span></button><button id="yR"><span>Level</span></button><button id="yB"><span>Menu</span></button></div><button id="yC"><span>Slow</span></button></div>
-<div id="pui"></div>
-<div id="app">
-  <h1>Swing!<small style="font-size:12px;color:#7f93ad"> v25</small></h1>
-  <div id="status">Enter the code shown on the TV.</div>
-  <div id="you"></div>
-  <div id="hint"></div>
-
-  <div id="setup">
-    <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE">
-    <button id="go">Connect controller</button>
+<div id="stage">
+  <div id="setup" class="page">
+    <h1>Swing!</h1>
+    <p id="lead">Your phone is the controller. Type the code you see on the TV.</p>
+    <div id="manual"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="CODE" inputmode="text"></div>
+    <button id="go" class="key">Join</button>
+    <div id="status"></div>
+    <button id="other">Use a different code</button>
     <small id="diag"></small>
-    <p>Hold your phone like a remote (or a sword handle): screen up, top edge pointing at the TV.</p>
-    <p>No TV or laptop around? <a href="./?phone" style="color:#ffd84a;font-weight:700">Play on this phone only</a></p>
+    <p class="opt">No TV or laptop around? <a href="./?phone">Play on this phone only</a></p>
+    <small class="opt">v25</small>
   </div>
-
-  <div id="pad">
-    <button id="A">A</button>
-    <div class="row mid">
-      <div id="stick"><div id="knob"></div><span>Move · Reel</span></div>
-      <div class="col">
-        <button id="B">B · Back</button>
-        <button id="rc">Recenter</button>
-      </div>
+  <div id="pad" class="page">
+    <div id="top"><span id="you">Player</span><span id="net"></span></div>
+    <div id="hint"></div>
+    <button id="A" class="key">A</button>
+    <div class="mid">
+      <div id="stick" class="stick"><b id="knob"></b></div>
+      <div class="col"><button id="B" class="soft">B · Back</button><button id="rc" class="soft">Recentre</button></div>
     </div>
-    <div id="meter"><div id="bar"></div></div>
-    <small id="diag2"></small>
-    <small>Point at the middle of the TV and tap Recenter if the cursor drifts.</small>
+    <small id="diag2" hidden></small>
   </div>
+  <div id="yoke" class="page"><button id="yA" class="key"><span>Power</span></button><div id="ymid"><button id="yV" class="soft"><span>View</span></button><button id="yR" class="soft"><span>Level</span></button><button id="yB" class="soft"><span>Menu</span></button></div><button id="yC" class="key"><span>Slow</span></button></div>
+  <div id="pui" class="page" style="background:var(--ink)"></div>
+  <div id="scene" class="page"><h2></h2><p></p><button id="sA" class="key"><span>Start</span></button><button id="sB" class="soft"><span>Menu</span></button></div>
+  <div id="lost" class="page"><i></i><b>Reconnecting…</b><p>Keep this page open. You’ll be back in the game in a moment.</p><button id="lostgo" class="soft">Start over</button></div>
 </div>
-
 <script>
 // Self-update: an open tab or a cached page keeps running old code, so check for a newer version and reload.
 window.SWING_V = 25;

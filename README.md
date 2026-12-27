@@ -105,3 +105,11 @@ Both the phone and the TV lobby show a status line (`Direct: … · Relay: …`)
 ## Phone only
 
 Open the main page on a phone and tap **Play on this phone**. `js/touch.js` reuses the mouse mode: finger = pointer, swipe = swing, plus on-screen buttons per game (the `CFG` table). Tilt steers the plane, nudges the aim (archery, darts, sniper) and dodges in boxing. The picture is always sideways and is rotated in CSS when the phone is upright. Saber Versus is hidden because it needs a controller each.
+
+## v25
+
+- `js/registry.js` lists every game and loads it when it's opened. `phone: true` = also shown when playing on the phone alone. `hidden: true` = planned, not built yet.
+- New: Coast Rally, Woodshop, Sky Crane, Bowling, Marble Maze. Rebuilt: Boxing, Ping Pong, Archery. New menu, how-to and result screens, and phone controller pages.
+- 3D models are made in Blender by `tools/models/*.py` (helpers in `tools/bl.py`) and saved in `assets/models/`.
+- `tools/qa.py` is the test rig (simulated phones, fast clock) and `tools/BRIEF.md` the guide for adding a game.
+- Unfinished work (orchestra and band sounds, musicians, concert hall, fighters, printer models) is on the `wip` branch.

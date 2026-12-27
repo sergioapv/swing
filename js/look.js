@@ -16,6 +16,7 @@ function build() {
   comp = new EffectComposer(renderer, rt);
   rp = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera()); comp.addPass(rp);
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .4, .5, .8); comp.addPass(bloom);
+  { const m = bloom.materialHighPassFilter; m.fragmentShader = m.fragmentShader.replace('texture2D( tDiffuse, vUv );', 'texture2D( tDiffuse, vUv ); if (!(texel.r + texel.g + texel.b < 1e4)) texel = vec4(0.);'); }      // one broken pixel must never spread over the whole picture
   comp.addPass(new OutputPass());
   grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, vig: { value: .35 }, sat: { value: 1.1 }, con: { value: 1.05 } },

@@ -1,6 +1,8 @@
 // Every game in one place. Games are loaded the first time they're opened, so the menu starts fast.
 //   file: module under js/ · exp: the export · phone: true = also fun on the phone alone (no second screen), so it's shown there
-import { games, go, toast, inp } from './core.js?v=25';
+import { games, go, toast, inp, hold, prepare, current } from './core.js?v=25';
+import { loader } from './loader.js?v=25';
+import { art } from './ui.js?v=25';
 const V = '?v=25';
 export const GAMES = [
   { id: 'slash', file: 'slash.js', exp: 'Slash', cat: 'Swords', phone: true, name: 'Beat Slash', sub: 'Rhythm sword · co-op', c: '#ff2d78', c2: '#a8124a', how: 'Hold like a sword handle. Slash blocks to the music.' },
@@ -24,27 +26,34 @@ export const GAMES = [
   { id: 'whip', file: 'whip.js', exp: 'Whip', cat: 'Aim', phone: true, name: 'Whip', sub: 'Desert gallery', c: '#c88a2a', c2: '#8a5a14', how: 'Aim with the circle, then flick your wrist to crack the whip.' },
   // ---- new in v25 ----
   { id: 'racer', file: 'games/racer.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Coast Rally', sub: 'Race · 1 or 2', c: '#ff5a2a', c2: '#a8300e', how: 'Hold the phone sideways like a wheel. Steer, drift and boost.' },
-  { id: 'drone', file: 'games/drone.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Drone Rush', sub: 'FPV time trial', c: '#18b8b0', c2: '#0c706c', how: 'Tilt the phone and the drone tilts with it.' },
-  { id: 'snow', file: 'games/snow.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Powder', sub: 'Snowboard', c: '#6ab8f0', c2: '#2f6fa8', how: 'Lean to carve, flick up to jump, turn the phone to spin.' },
+  { id: 'drone', hidden: true, file: 'games/drone.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Drone Rush', sub: 'FPV time trial', c: '#18b8b0', c2: '#0c706c', how: 'Tilt the phone and the drone tilts with it.' },
+  { id: 'snow', hidden: true, file: 'games/snow.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Powder', sub: 'Snowboard', c: '#6ab8f0', c2: '#2f6fa8', how: 'Lean to carve, flick up to jump, turn the phone to spin.' },
   { id: 'wood', file: 'games/wood.js', exp: 'Game', cat: 'Workshop', phone: false, name: 'Woodshop', sub: 'Turn the lathe', c: '#b8763a', c2: '#744619', how: 'The phone is your chisel. Carve spinning wood into shape.' },
-  { id: 'printer', file: 'games/printer.js', exp: 'Game', cat: 'Workshop', phone: true, name: 'Print Rush', sub: 'You are the nozzle', c: '#ff8a1a', c2: '#a8500a', how: 'Point to trace each layer and watch the print grow.' },
-  { id: 'solder', file: 'games/solder.js', exp: 'Game', cat: 'Workshop', phone: false, name: 'Circuit Lab', sub: 'Solder & power up', c: '#1f8a5a', c2: '#0f5436', how: 'The phone is your soldering iron. Fix the board, then power it up.' },
+  { hidden: true, id: 'printer', file: 'games/printer.js', exp: 'Game', cat: 'Workshop', phone: true, name: 'Print Rush', sub: 'You are the nozzle', c: '#ff8a1a', c2: '#a8500a', how: 'Point to trace each layer and watch the print grow.' },
+  { hidden: true, id: 'solder', file: 'games/solder.js', exp: 'Game', cat: 'Workshop', phone: false, name: 'Circuit Lab', sub: 'Solder & power up', c: '#1f8a5a', c2: '#0f5436', how: 'The phone is your soldering iron. Fix the board, then power it up.' },
   { id: 'crane', file: 'games/crane.js', exp: 'Game', cat: 'Workshop', phone: false, name: 'Sky Crane', sub: 'Build a tower', c: '#f0b01a', c2: '#a07008', how: 'Swing the load and drop it in place before the wind picks up.' },
-  { id: 'demolish', file: 'games/demolish.js', exp: 'Game', cat: 'Workshop', phone: false, name: 'Wrecking Ball', sub: 'Knock it down', c: '#c8502a', c2: '#7e2c12', how: 'Swing the phone to swing the ball. Bring the building down.' },
-  { id: 'spark', file: 'games/spark.js', exp: 'Game', cat: 'Magic', phone: false, name: 'High Voltage', sub: '1 to 4 at once', c: '#4a5aff', c2: '#2a329e', how: 'Bend lightning from your hand to light up the city.' },
+  { id: 'demolish', hidden: true, file: 'games/demolish.js', exp: 'Game', cat: 'Workshop', phone: false, name: 'Wrecking Ball', sub: 'Knock it down', c: '#c8502a', c2: '#7e2c12', how: 'Swing the phone to swing the ball. Bring the building down.' },
+  { id: 'spark', file: 'games/spark.js', exp: 'Game', cat: 'Magic', phone: false, hidden: true, name: 'High Voltage', sub: '1 to 4 at once', c: '#4a5aff', c2: '#2a329e', how: 'Bend lightning from your hand to light up the city.' },
   { id: 'bowling', file: 'games/bowling.js', exp: 'Game', cat: 'Party', phone: false, name: 'Bowling', sub: '1 to 4 players', c: '#d83a6a', c2: '#8a1a3e', how: 'Swing your arm and let go of A to bowl. Twist for spin.' },
-  { id: 'chef', file: 'games/chef.js', exp: 'Game', cat: 'Party', phone: false, name: 'Flip Kitchen', sub: '1 to 4 at once', c: '#f0703a', c2: '#a03e14', how: 'The phone is your pan. Toss, flip and catch.' },
-  { id: 'safe', file: 'games/safe.js', exp: 'Game', cat: 'Aim', phone: false, name: 'Safecracker', sub: 'Feel the click', c: '#5a6a7a', c2: '#323e4a', how: 'Twist the phone like a dial. Your phone clicks when you’re close.' },
-  { id: 'paper', file: 'games/paper.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Paper Planes', sub: 'Glide a paper world', c: '#f2a0b4', c2: '#b05a72', how: 'Throw your paper plane, then steer it on the wind.' },
+  { id: 'chef', file: 'games/chef.js', exp: 'Game', cat: 'Party', phone: false, hidden: true, name: 'Flip Kitchen', sub: '1 to 4 at once', c: '#f0703a', c2: '#a03e14', how: 'The phone is your pan. Toss, flip and catch.' },
+  { id: 'safe', file: 'games/safe.js', exp: 'Game', cat: 'Aim', phone: false, hidden: true, name: 'Safecracker', sub: 'Feel the click', c: '#5a6a7a', c2: '#323e4a', how: 'Twist the phone like a dial. Your phone clicks when you’re close.' },
+  { hidden: true, id: 'paper', file: 'games/paper.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Paper Planes', sub: 'Glide a paper world', c: '#f2a0b4', c2: '#b05a72', how: 'Throw your paper plane, then steer it on the wind.' },
   { id: 'maze', file: 'games/maze.js', exp: 'Game', cat: 'Party', phone: true, name: 'Marble Maze', sub: 'Tilt the board', c: '#a86a3a', c2: '#6a3e1c', how: 'Hold the phone flat. The board tilts with it.' },
-  { id: 'ghost', file: 'games/ghost.js', exp: 'Game', cat: 'Magic', phone: false, name: 'Ghost Lens', sub: 'Two screens', c: '#3a8a7a', c2: '#1a4e46', how: 'The TV shows the house. Your phone shows what’s hiding in it.' },
-  { id: 'force', file: 'games/force.js', exp: 'Game', cat: 'Magic', phone: false, name: 'The Force', sub: 'Lift & throw', c: '#8a4af0', c2: '#4e2296', how: 'Point at things to lift them, then fling them.' },
-  { id: 'bend', file: 'games/bend.js', exp: 'Game', cat: 'Magic', phone: false, name: 'Water Bender', sub: 'Command the water', c: '#2a9ae8', c2: '#125a90', how: 'A living stream of water follows your hand.' }
+  { hidden: true, id: 'ghost', file: 'games/ghost.js', exp: 'Game', cat: 'Magic', phone: false, name: 'Ghost Lens', sub: 'Two screens', c: '#3a8a7a', c2: '#1a4e46', how: 'The TV shows the house. Your phone shows what’s hiding in it.' },
+  { id: 'force', hidden: true, file: 'games/force.js', exp: 'Game', cat: 'Magic', phone: false, name: 'The Force', sub: 'Lift & throw', c: '#8a4af0', c2: '#4e2296', how: 'Point at things to lift them, then fling them.' },
+  { hidden: true, id: 'bend', file: 'games/bend.js', exp: 'Game', cat: 'Magic', phone: false, name: 'Water Bender', sub: 'Command the water', c: '#2a9ae8', c2: '#125a90', how: 'A living stream of water follows your hand.' }
 ];
 export const meta = id => GAMES.find(g => g.id === id);
 export const shown = () => GAMES.filter(g => inp.touch ? g.phone && !g.hidden : !g.hidden);
 let busy = null; export const loading = () => busy;
+const wait = ms => new Promise(r => setTimeout(r, ms));
 export async function load(id) { if (games[id]) return games[id]; const g = meta(id), m = await import('./' + g.file + V); return (games[id] = m[g.exp]); }
+// Opens a game behind its loading picture: fetch, build, warm up the graphics card, then show it.
 export async function open(id, ...args) {
-  if (busy) return; busy = id; try { const g = await load(id); busy = null; go(g, ...args); return true; } catch (e) { busy = null; console.error(e); (window.__errs = window.__errs || []).push(id + ': ' + String(e && e.message || e).slice(0, 140)); toast('Couldn’t open that game. Try again'); return false; }
+  if (busy) return false; busy = id; const m = meta(id); try { loader.show(m, art[id]); await wait(60);                 // one frame for the picture to appear before the heavy work starts
+    const g = await load(id); loader.step(.78); await wait(20); hold(true); go(g, ...args); await prepare(g); loader.step(.97); hold(false); await loader.hide(); remember(id); busy = null; return true;
+  } catch (e) { hold(false); busy = null; loader.drop(); console.error(e); (window.__errs = window.__errs || []).push(id + ': ' + String(e && e.message || e).slice(0, 140)); if (current() !== games.menu) go(games.menu); toast('Couldn’t open that game. Try again', '#ff8c8c'); return false; }
 }
+// recently played, newest first
+export const recent = () => { try { return JSON.parse(localStorage.getItem('swing-recent') || '[]').filter(meta); } catch (_) { return []; } };
+function remember(id) { try { localStorage.setItem('swing-recent', JSON.stringify([id, ...recent().filter(x => x !== id)].slice(0, 8))); } catch (_) {} }

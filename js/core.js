@@ -1,6 +1,8 @@
 // Core: renderer, HUD overlay, audio, phone/mouse input, networking, swing detection, main loop.
 import * as THREE from 'three';
 export { THREE };
+import { hudBox, countdown, results, resultsUp, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=25';
+export { hudBox, countdown, results, pointer, pop, toast, keycap, plate, fit };      // the shared screens live in ui.js
 
 export const PREFIX = 'swing-tv-v1-';
 export const D2R = Math.PI / 180;
@@ -20,7 +22,7 @@ const glCanvas = document.getElementById('gl');
 const hud = document.getElementById('hud');
 export const ctx = hud.getContext('2d');
 export const view = { W: innerWidth, H: innerHeight, DPR: 1 };
-export const quality = { high: true, avg: 16 };   // adaptive quality (see trackQuality)
+export const quality = { high: true, avg: 16, scale: 1 };   // adaptive quality (see trackQuality)
 export const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -31,13 +33,14 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 let cur = null;           // current game/scene object
 export const games = {};  // filled by main.js
 function fitCamera(g) { if (g && g.camera) { g.camera.aspect = view.W / view.H; g.camera.updateProjectionMatrix(); } }
+const glDPR = () => (quality.min ? 1 : Math.min(window.devicePixelRatio || 1, quality.high ? 1.75 : 1)) * quality.scale;
 function resize() {
-  view.DPR = quality.min ? .7 : Math.min(window.devicePixelRatio || 1, quality.high ? 1.75 : 1);
+  view.DPR = glDPR(); view.HD = quality.min ? .85 : Math.min(window.devicePixelRatio || 1, quality.high ? 1.75 : 1.25);   // HD: the words stay sharp when the 3D picture drops resolution
   [view.W, view.H] = view.fixed || [innerWidth, innerHeight];      // `fixed` is set when playing on the phone itself
   renderer.setPixelRatio(view.DPR);
   renderer.setSize(view.W, view.H, false);
-  hud.width = view.W * view.DPR; hud.height = view.H * view.DPR;
-  ctx.setTransform(view.DPR, 0, 0, view.DPR, 0, 0);
+  hud.width = view.W * view.HD; hud.height = view.H * view.HD;
+  ctx.setTransform(view.HD, 0, 0, view.HD, 0, 0);
   fitCamera(cur);
   if (cur && cur.resize) cur.resize();
 }
@@ -49,16 +52,23 @@ let intro = null;
 export const inIntro = () => !!intro;
 export function go(g, ...args) {
   if (cur && cur.exit) cur.exit();
-  fx.reset(); fadeIn = 1;
-  cur = g; pops.length = 0;
+  fx.reset(); fadeIn = held ? 0 : 1; introK = g.howto ? 1 : 0; sw.on = false; rest = 0; Q.wait = 6; Q.n = 0; Q.skip = 10;
+  cur = g; clearPops();
   fitCamera(g);
   if (quality.min) lighten(g.scene);
   if (g.resize) g.resize();
   g.enter(...args);
   intro = g.howto ? { t: 0 } : null;
-  for (const p of players) { p.ui = null; p.send({ t: 'hint', pad: g.pad || '', text: g.howto ? g.howto.phone : (g.id === 'menu' ? (p.n ? 'Player ' + (p.n + 1) + ': Player 1 picks the game' : 'Point at a game and press A') : '') }); padUI(p.n, g.padUI || null); }
+  for (const p of players) { p.scene = ''; p.send({ t: 'hint', pad: g.pad || '', text: hintFor(p, g) }); padUI(p.n, g.padUI || null); }
   sfx.blip();
 }
+const hintFor = (p, g) => g.howto ? g.howto.phone : g.id === 'menu' ? (p.n ? 'Player ' + (p.n + 1) + ': Player 1 picks the game' : 'Point at a game and press A') : '';
+// The phone shows its own big Start page while the how-to is up, and Play again / Menu on the result screen. Automatic for every game.
+function tellScene() {
+  const s = intro ? 'intro' : cur.id === 'menu' ? 'menu' : resultsUp() ? 'over' : 'play'; if (s === 'over' && lastScene !== s) guard = performance.now() + 500; lastScene = s;
+  for (const p of players) if (p.mode === 'phone' && p.id && p.scene !== s) { p.scene = s; const h = cur.howto || {}; p.send({ t: 'scene', s, title: h.title || '', color: h.color || '#ffd84a', text: h.phone || '', hold: h.pose === 'yoke' || h.pose === 'wheel' ? 'wide' : '' }); }
+}
+let lastScene = '', guard = 0, rest = 0;
 function startFromIntro() {
   // poses that point at the screen also recentre up/down; held-differently poses (club, paddle) only recentre heading
   const pointing = !['club', 'paddle'].includes(cur.howto.pose);
@@ -67,6 +77,32 @@ function startFromIntro() {
   if (cur.begin) cur.begin();
   for (const p of players) p.send({ t: 'hint', pad: cur.pad || '', text: cur.howto.phone });
 }
+// ---- opening a game behind the loading picture (see open() in registry.js) ----
+// While held, the game isn't updated or drawn. prepare() compiles its shaders, uploads its textures and draws it once, so nothing hitches when it appears.
+let held = false; export function hold(v) { held = v; Q.skip = 10; }
+const wait = ms => new Promise(r => setTimeout(r, ms)), rtHalf = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+const texturesOf = root => { const T = new Set(), add = v => { if (v && v.isTexture && !v.isRenderTargetTexture) T.add(v); }; root.traverse(o => { if (o.material) for (const m of [].concat(o.material)) { for (const k in m) add(m[k]); if (m.uniforms) for (const k in m.uniforms) add(m.uniforms[k] && m.uniforms[k].value); } }); return T; };
+async function compile(g) {
+  const t0 = performance.now(), old = renderer.getRenderTarget(), limit = p => Promise.race([p, wait(5000)]);
+  if (g.render && quality.high) { renderer.setRenderTarget(rtHalf); const p = renderer.compileAsync(g.scene, g.camera); renderer.setRenderTarget(old); await limit(p); }      // with post-processing the scene is drawn into a texture, which needs its own shader variants
+  else await limit(renderer.compileAsync(g.scene, g.camera));
+  return performance.now() - t0;
+}
+export async function prepare(g) {
+  if (!g.scene || !g.camera) return; if (g.prepare) await g.prepare(); fitCamera(g); await compile(g); let n = 0;
+  for (const t of texturesOf(g.scene)) { const im = t.image; if (!im || im.complete === false) continue; try { renderer.initTexture(t); } catch (_) {} if (++n % 4 === 0) await wait(0); }
+  try { renderWithKick(g, 0, performance.now()); if (g.howto) introGL(g, 0, 1); } catch (e) { console.error(e); }
+  freeOld(g);
+}
+// An evening of many games: only the last few keep their textures and models on the graphics card. The rest upload again when reopened.
+const recentG = []; function freeOld(g) {
+  const i = recentG.indexOf(g); if (i >= 0) recentG.splice(i, 1); recentG.push(g);
+  while (recentG.length > (inp.touch || quality.min ? 2 : 4)) { const o = recentG.shift(); if (o === cur || !o.scene || o.keep) continue; try { if (o.release) o.release(); for (const t of texturesOf(o.scene)) t.dispose(); o.scene.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.isInstancedMesh) m.dispose(); if (m.material) [].concat(m.material).forEach(x => x.dispose()); }); } catch (_) {} }
+}
+// The browser can take the graphics away (sleep, driver reset). Three.js rebuilds almost everything by itself; baked reflections are redone here.
+const lostFns = []; export const onContextRestored = f => lostFns.push(f);
+glCanvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lostGL = true; }); glCanvas.addEventListener('webglcontextrestored', () => { lostGL = false; for (const f of lostFns) try { f(); } catch (_) {} if (quality.min) renderer.shadowMap.enabled = false; toast('Graphics restarted'); });
+let lostGL = false;
 // ---- the phone as a second screen ----
 // game.padUI (or padUI(n, spec) at any time) describes the phone's page: { title, buttons: [{ k: 'a', label: 'Throttle', color: '#7ef0a4', size: 3 }], stick: true, screen: .5, layout: 'wide', module: 'games/ghost-pad.js' }
 //   buttons k: a b c v (b is Back and is always added) · screen: share of the page given to a canvas · layout 'wide' = made for holding the phone sideways · module: code that runs on the phone and draws on that canvas itself
@@ -82,7 +118,7 @@ export const current = () => cur;
 
 // ---------- HUD helpers ----------
 // the same screens are used when playing on a phone alone, so controller words become touch words
-const WORDS = [[/^A$/, ''], [/^A = pass.*$/, 'Pass · swipe to shoot'], [/^A = tackle$/, 'Pass = tackle'], [/^Gloves follow your phone.*$/, 'Gloves follow your finger · Catch as it arrives'], [/^Load an audio file on the TV first$/, 'Tap to pick from this phone'], [/^Want a co-op partner.*$/, ''], [/Gentle flick = small number · Hard flick/, 'Slow swipe = small number · Fast swipe'], [/Point( at \w+ \w+)?( and|:)? (and )?press A/i, 'Tap to choose'], [/point and press A|point and click/i, 'tap one'], [/Pick a flight and click/, 'Tap a flight'], [/^A · play again\s+B · menu$/, 'Tap to play again'], [/^Power · next flight.*$/, 'Tap for the next flight'], [/^Mouse = yoke.*$/, 'Turn the phone like a wheel to fly'], [/^Mouse: hold the button.*$/, 'Hold Swing to build power, let go to hit'], [/Hold A to draw/, 'Hold Draw'], [/Hold A to zoom in/, 'Hold Scope to zoom in'], [/Hold A to reel/, 'Hold Reel'], [/Tip the rod up, then flick it forward to cast/, 'Swipe down fast to cast'], [/Flick the rod up \(or press A\)/i, 'Press Reel'], [/Flick up \(or press A\)/, 'Press Reel'], [/Aim… flick when/, 'Aim… press Throw when'], [/^Now! Flick!$/, 'Now! Throw!'], [/Aim with the circle, flick your wrist to crack/, 'Tap things to crack the whip'], [/Hold A while you draw/, 'Draw a bigger shape'], [/Hold A/g, 'Hold the button'], [/hold A/g, 'hold the button'], [/press A/gi, 'tap'], [/Flick/g, 'Swipe'], [/flick/g, 'swipe'], [/ · B goes back.*$|  ·  B goes back.*$/, '']], said = new Map();
+const WORDS = [[/Hold A to draw the bow/, 'Hold Draw to pull the bow'], [/^A$/, ''], [/^A = pass.*$/, 'Pass · swipe to shoot'], [/^A = tackle$/, 'Pass = tackle'], [/^Gloves follow your phone.*$/, 'Gloves follow your finger · Catch as it arrives'], [/^Load an audio file on the TV first$/, 'Tap to pick from this phone'], [/^Want a co-op partner.*$/, ''], [/Gentle flick = small number · Hard flick/, 'Slow swipe = small number · Fast swipe'], [/Point( at \w+ \w+)?( and|:)? (and )?press A/i, 'Tap to choose'], [/point and press A|point and click/i, 'tap one'], [/Pick a flight and click/, 'Tap a flight'], [/^A · play again\s+B · menu$/, 'Tap to play again'], [/^Power · next flight.*$/, 'Tap for the next flight'], [/^Mouse = yoke.*$/, 'Turn the phone like a wheel to fly'], [/^Mouse: hold the button.*$/, 'Hold Swing to build power, let go to hit'], [/Hold A to draw/, 'Hold Draw'], [/Hold A to zoom in/, 'Hold Scope to zoom in'], [/Hold A to reel/, 'Hold Reel'], [/Tip the rod up, then flick it forward to cast/, 'Swipe down fast to cast'], [/Flick the rod up \(or press A\)/i, 'Press Reel'], [/Flick up \(or press A\)/, 'Press Reel'], [/Aim… flick when/, 'Aim… press Throw when'], [/^Now! Flick!$/, 'Now! Throw!'], [/Aim with the circle, flick your wrist to crack/, 'Tap things to crack the whip'], [/Hold A while you draw/, 'Draw a bigger shape'], [/Hold A/g, 'Hold the button'], [/hold A/g, 'hold the button'], [/press A/gi, 'tap'], [/Flick/g, 'Swipe'], [/flick/g, 'swipe'], [/ · B goes back.*$|  ·  B goes back.*$/, '']], said = new Map();
 function touchWords(s) { let r = said.get(s); if (r == null) { r = s; for (const [a, b] of WORDS) r = r.replace(a, b); if (said.size > 800) said.clear(); said.set(s, r); } return r; }
 export function text(s, x, y, size, color = '#fff', align = 'center', weight = 800, stroke = 0, strokeColor = 'rgba(10,8,30,.85)') {
   if (inp.touch) s = touchWords(String(s));
@@ -98,41 +134,6 @@ export function rrect(x, y, w, h, r) {
   ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
-export function hudBox(x, y, label, value, align = 'left') {
-  const s = Math.max(16, view.H * .03);
-  text(label, x, y, s * .8, '#ffe9a8', align, 600, 6);
-  text(value, x, y + s * 1.4, s * 2, '#fff', align, 800, 9);
-}
-export function countdown(t) {
-  const n = Math.ceil(t), f = t - Math.floor(t);
-  text(t > 0 ? String(n) : 'GO!', view.W / 2, view.H * .42, view.H * (.22 + f * .1), '#ffd84a', 'center', 800, 14);
-}
-export function results(title, lines, best, accent = '#e8503a') {
-  const { W, H } = view;
-  pops.length = 0;
-  ctx.fillStyle = 'rgba(10,8,30,.7)'; ctx.fillRect(0, 0, W, H);
-  const w = Math.min(W * .7, 760), h = H * .64, x = (W - w) / 2, y = (H - h) / 2;
-  ctx.fillStyle = '#fff'; rrect(x, y, w, h, 36); ctx.fill();
-  text(title, W / 2, y + h * .15, H * .085, '#10243f');
-  lines.forEach((l, i) => text(l, W / 2, y + h * (.34 + i * .11), H * (i ? .038 : .07), i ? '#3b5a80' : accent));
-  if (best) text('New best!', W / 2, y + h * .72, H * .04, '#2fa35a');
-  text(cur.pad === 'yoke' ? 'Power · next flight      Menu · back' : 'A · play again      B · menu', W / 2, y + h * .88, H * .036, '#10243f', 'center', 600);
-}
-export function pointer(color = '#fff') {
-  const r = Math.max(14, view.H * .022);
-  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(16,36,63,.8)';
-  ctx.beginPath(); ctx.arc(inp.x, inp.y, r, 0, 7); ctx.stroke();
-  ctx.lineWidth = 3; ctx.strokeStyle = color;
-  ctx.beginPath(); ctx.arc(inp.x, inp.y, r, 0, 7); ctx.stroke();
-  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(inp.x, inp.y, 4, 0, 7); ctx.fill();
-}
-// floating 2D score popups (positions in screen px)
-const pops = [];
-export function pop(x, y, s, c = '#fff', size = 44) { pops.push({ x, y, s, c, life: 1, size }); }
-function updatePops(dt) { for (const p of pops) { p.y -= 70 * dt; p.life -= dt * .9; } for (let i = pops.length - 1; i >= 0; i--) if (pops[i].life <= 0) pops.splice(i, 1); }
-function drawPops() { for (const p of pops) { ctx.globalAlpha = clamp(p.life * 1.5, 0, 1); text(p.s, p.x, p.y, p.size, p.c, 'center', 800, 8); } ctx.globalAlpha = 1; }
-let toastMsg = '', toastT = 0;
-export function toast(s) { toastMsg = s; toastT = 1.8; }
 // project a world position to screen px
 const _v = new THREE.Vector3();
 export function toScreen(pos, camera) {
@@ -288,7 +289,7 @@ class Player {
       needCal: true, q: new THREE.Quaternion(), qRaw: new THREE.Quaternion(), qCal: new THREE.Quaternion(),
       qs: new THREE.Quaternion(), qsRaw: new THREE.Quaternion(), qAim: new THREE.Quaternion(), sayaw: 0, sapitch: 0, ssroll: 0, pitch0: 0, angSpeed: 0,
       ayaw: 0, apitch: 0, sroll: 0, jx: 0, jy: 0, rx: 0, ry: 0, x: view.W / 2, y: view.H / 2, speed: 0, a: 0, b: 0, c: 0, v: 0,
-      mx: view.W / 2, my: view.H / 2, lastMx: view.W / 2, lastMy: view.H / 2, last: 0, latency: 0, onRecenter: null, reel: 0 });
+      mx: view.W / 2, my: view.H / 2, lastMx: view.W / 2, lastMy: view.H / 2, last: 0, btnTs: 0, scene: '', latency: 0, onRecenter: null, reel: 0 });
     this.sb = { buf: [], offs: [], offMin: 0, jit: 20, lastJit: 0, rt: null, rtLast: 0 };
     this.fx = new OneEuro(1, .005); this.fy = new OneEuro(1, .005);
     this.qPrev = new THREE.Quaternion();
@@ -356,7 +357,8 @@ class Player {
   setBtn(k, v) {
     if (this[k] === v) return;
     this[k] = v;
-    if (!cur || lobbyShown) return;
+    if (!cur || lobbyShown || held) return;
+    if (v && k === 'a' && performance.now() < guard) return;       // no skipping the result screen by accident
     if (this.n > 0) {                       // other players: the game decides what their buttons do
       if (!intro) { if (v && cur.pressP) cur.pressP(this.n, k); if (!v && cur.releaseP) cur.releaseP(this.n, k); }
       return;
@@ -367,13 +369,14 @@ class Player {
   }
   onMsg(m) {
     if (m.t === 's') {
-      this.last = performance.now();
+      this.last = performance.now(); const late = m.ts != null && m.ts < this.btnTs - .05;      // a reading that was overtaken by a button message
       if (m.q && m.ts != null) this.pushSample(m);
       if (m.g != null) this.acc = m.g;                                     // how hard the phone is being shaken or jerked (m/s², gravity removed)
       if (m.j) { this.jx = m.j[0]; this.jy = m.j[1]; }
-      this.setBtn('a', m.b & 1); this.setBtn('b', (m.b >> 1) & 1); this.setBtn('c', (m.b >> 2) & 1); this.setBtn('v', (m.b >> 3) & 1);
-    } else if (m.t === 'btn') this.setBtn(m.k, m.d);
-    else if (m.t === 'recenter') { this.recenter(true); toast((this.n ? 'Player ' + (this.n + 1) + ': ' : '') + (this.onRecenter ? 'Recentered' : 'Recentered: pointing here is now the middle of the screen')); }
+      if (!late) { this.setBtn('a', m.b & 1); this.setBtn('b', (m.b >> 1) & 1); this.setBtn('c', (m.b >> 2) & 1); this.setBtn('v', (m.b >> 3) & 1); }
+    } else if (m.t === 'btn') { if (m.ts) this.btnTs = m.ts; this.setBtn(m.k, m.d); }
+    else if (m.t === 'bye') { this.last = -1e9; this.viaRelay = false; try { if (this.conn) this.conn.close(); } catch (_) {} this.conn = null; playerLost(this); }
+    else if (m.t === 'recenter') { this.recenter(true); toast((this.n ? 'Player ' + (this.n + 1) + ': ' : '') + (this.onRecenter ? 'Recentred' : 'Recentred. This is now the middle')); }
     // instant events detected on the phone from its raw sensors (no smoothing delay)
     else if (m.t === 'hit') { if (cur && !intro && !lobbyShown) { if (cur.onHitP) cur.onHitP(this.n, m.v || 600); else if (!this.n && cur.onHit) cur.onHit(m.v || 600); } }
     else if (m.t === 'pt') { if (cur && !intro && cur.onPadTouch) cur.onPadTouch(this.n, m); }
@@ -424,7 +427,7 @@ class Player {
   }
   reset() {
     this.mode = null; this.conn = null; this.id = null; this.viaRelay = false; this.relayPrimary = -1;
-    this.setBtn('a', 0); this.setBtn('b', 0); this.jx = this.jy = 0; this.speed = 0;
+    this.setBtn('a', 0); this.setBtn('b', 0); this.a = this.b = this.c = this.v = 0; this.btnTs = 0; this.scene = ''; this.jx = this.jy = 0; this.speed = 0;
     this.sb = { buf: [], offs: [], offMin: 0, jit: 20, lastJit: 0, rt: null, rtLast: 0 }; this.needCal = true;
   }
 }
@@ -486,13 +489,15 @@ function swingUpdate(now) {
 // ---------- lobby / networking ----------
 const lobby = document.getElementById('lobby');
 export const isLobby = () => lobbyShown;
-function showLobby(v, msg = '') { lobbyShown = v; lobby.style.display = v ? 'grid' : 'none'; document.getElementById('err').textContent = msg; }
+function showLobby(v, msg = '') { if (!v && lobbyShown && cur && cur.id !== 'menu' && !intro) rest = 2.2; lobbyShown = v; lobby.style.display = v ? 'grid' : 'none'; lobby.classList.toggle('lost', !!(v && cur && cur.id !== 'menu')); document.getElementById('err').textContent = msg; }
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const RELAYS = window.MQTT_URLS || ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
 const RELAY_TOPIC = 'swing-tv-v1/';
 let peer = null, code = '', mqs = [];
 const fullTold = new Set();
 export const roomCode = () => code;
+// Motion readings get their own channel without retries: a lost packet is skipped instead of holding up everything behind it.
+function fast(p) { const pc = p.conn && p.conn.peerConnection; if (!pc) return; pc.ondatachannel = e => { const ch = e.channel; if (ch.label !== 'fast') return; ch.onmessage = ev => { const m = parse(ev.data); if (m && p.conn && p.conn.peerConnection === pc) p.onMsg(m); }; }; p.send({ t: 'fast' }); }
 window.__swingCode = roomCode;
 const net = { direct: '–', relay: '–' };
 function netDiag(k, v) {
@@ -521,13 +526,13 @@ function slotFor(id, via) {
 // once a new player's link is set up, tell their phone who they are
 function welcome(p) {
   if (!p.welcome) return; p.welcome = false;
-  p.send({ t: 'you', n: p.n + 1, color: p.color }); if (cur && (p.ui = p.ui || cur.padUI)) p.send({ t: 'ui', ui: p.ui });
-  if (cur) p.send({ t: 'hint', pad: cur.pad || '', text: cur.howto ? cur.howto.phone : (cur.id === 'menu' ? (p.n ? 'Player ' + (p.n + 1) + ': Player 1 picks the game' : 'Point at a game and press A') : '') });
+  p.send({ t: 'you', n: p.n + 1, color: p.color }); fast(p); if (cur && (p.ui = p.ui || cur.padUI)) p.send({ t: 'ui', ui: p.ui });
+  if (cur) p.send({ t: 'hint', pad: cur.pad || '', text: hintFor(p, cur) }); p.scene = '';
 }
 function playerLost(p) {
   if (p.active) return;
   const n = p.n; p.reset();
-  if (n === 0 && !players.some(x => x.active)) { showLobby(true, 'Controller disconnected — reconnect from the phone.'); if (cur && cur.pause) cur.pause(); }
+  if (n === 0 && !players.some(x => x.active)) { showLobby(true, 'The phone went away. It rejoins by itself when you open it again, or scan the code.'); if (cur && cur.pause) cur.pause(); }
   else { toast('Player ' + (n + 1) + ' left'); if (cur && cur.onLeave) cur.onLeave(n); }
 }
 setInterval(() => {
@@ -670,7 +675,7 @@ function host() {
 export function playHere() { audio(); inp.mode = 'mouse'; showLobby(false); onConnect(); }
 document.getElementById('mouse').addEventListener('click', playHere);
 export const resizeView = () => resize();
-let touchHelp = null; export function setTouchHelp(f) { touchHelp = f; }
+let touchHelp = null; export function setTouchHelp(f) { touchHelp = f; } export const playHelp = id => touchHelp && touchHelp(id);
 
 // ---------- reel: circling the thumbstick on the phone ----------
 // p.reel accumulates how far you've turned the stick around its centre (radians, clockwise positive)
@@ -736,45 +741,6 @@ export function drawPose(pose, cx, cy, s, t = 0) {
   text('side view', 0, s * 1.12, s * .1, 'rgba(255,255,255,.45)', 'center', 600);
   ctx.restore();
 }
-function drawIntro(h, t) {
-  const { W, H } = view, own = inp.touch && touchHelp && touchHelp(cur.id);
-  if (own) {                                                // playing on the phone itself: bigger words, no "how to hold it" drawing
-    ctx.fillStyle = 'rgba(8,10,28,.86)'; ctx.fillRect(0, 0, W, H); text(h.title, W / 2, H * .15, H * .12, h.color || '#ffd84a', 'center', 800); const size = H * .056, w = Math.min(W * .78, H * 1.75), x = (W - w) / 2; let y = H * .33;
-    for (const line of own) { ctx.fillStyle = h.color || '#ffd84a'; ctx.beginPath(); ctx.arc(x - size * .7, y, size * .2, 0, 7); ctx.fill(); y += wrapText(line, x, y, w, size, size * 1.25) * size * 1.25 + size * .55; }
-    ctx.globalAlpha = .7 + .3 * Math.sin(t * 4); text('Tap to start', W / 2, H * .9, H * .07, '#fff', 'center', 800); ctx.globalAlpha = 1; return;
-  }
-  ctx.fillStyle = 'rgba(8,10,28,.78)'; ctx.fillRect(0, 0, W, H);
-  const pw = Math.min(W * .86, 1180), ph = Math.min(H * .78, 640), px = (W - pw) / 2, py = (H - ph) / 2;
-  ctx.fillStyle = 'rgba(20,26,60,.96)'; rrect(px, py, pw, ph, 30); ctx.fill();
-  ctx.strokeStyle = h.color || '#ffd84a'; ctx.lineWidth = 3; rrect(px, py, pw, ph, 30); ctx.stroke();
-  text(h.title, px + pw / 2, py + ph * .1, ph * .085, h.color || '#ffd84a', 'center', 800);
-  text('How to hold your phone', px + pw * .27, py + ph * .21, ph * .042, '#fff', 'center', 700);
-  drawPose(h.pose, px + pw * .27, py + ph * .5, Math.min(pw * .18, ph * .25), t);
-  let y = py + ph * .22;
-  const x = px + pw * .52, size = ph * .036, lh = size * 1.32;
-  for (const line of h.lines) {
-    ctx.fillStyle = h.color || '#ffd84a'; ctx.beginPath(); ctx.arc(x, y, ph * .011, 0, 7); ctx.fill();
-    const n = wrapText(line, x + ph * .03, y, pw * .43, size, lh);
-    y += n * lh + size * .75;
-  }
-  const blink = .7 + .3 * Math.sin(t * 4);
-  ctx.globalAlpha = blink;
-  text(cur.pad === 'yoke' ? 'Hold it like this, then press Power to start' : 'Hold it like this, then press A to start', px + pw / 2, py + ph * .9, ph * .05, '#fff', 'center', 800);
-  ctx.globalAlpha = 1;
-  text(cur.pad === 'yoke' ? 'Menu · back' : 'B · back to menu', px + pw / 2, py + ph * .96, ph * .03, '#8fb0d6', 'center', 600);
-}
-function wrapText(str, x, y, maxW, size, lh) {
-  ctx.font = `600 ${size}px 'Baloo 2', system-ui, sans-serif`;
-  const words = str.split(' '); let line = '', n = 0;
-  for (const w of words) {
-    const test = line ? line + ' ' + w : w;
-    if (ctx.measureText(test).width > maxW && line) { text(line, x, y, size, '#e8eefc', 'left', 600); line = w; y += lh; n++; }
-    else line = test;
-  }
-  if (line) { text(line, x, y, size, '#e8eefc', 'left', 600); n++; }
-  return n;
-}
-
 // ---------- adaptive quality ----------
 // If the device can't keep up, drop the expensive extras (bloom, high pixel ratio) so motion stays smooth.
 function lighten(scene) {          // for slow devices: no reflections, no shadows, no see-through light beams
@@ -782,31 +748,25 @@ function lighten(scene) {          // for slow devices: no reflections, no shado
   if (scene.environment) { scene.environment = null; scene.traverse(o => { if (o.isHemisphereLight) o.intensity *= 1.7; }); }
   scene.traverse(o => { if (o.userData.fancy) o.visible = false; if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
 }
+// Steps down early and one small step at a time (resolution first, then the glow, then shadows). Goes back up only after a calm stretch, and
+// stops trying when that didn't hold, so it never see-saws. If stepping down doesn't help (a 30 Hz TV, a busy processor), it returns to full quality.
+const LV = [[1, 1], [.84, 1], [.7, 1], [.85, 0], [.65, 0], [.7, 0, 1]], Q = { lvl: 0, n: 0, buf: new Float32Array(36), base: 16.7, wait: 6, calm: 0, need: 14, skip: 30, before: 0, from: 0, up: 0, stuck: 0 };
+function setLevel(l) {
+  const [sc, hi, mn] = LV[l], swap = !!hi !== quality.high, apply = () => { Q.lvl = l; quality.scale = sc; quality.high = !!hi; if (mn && !quality.min) { quality.min = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.enabled = false; if (cur) lighten(cur.scene); } Q.busy = false; Q.n = 0; Q.skip = 12; resize(); };
+  if (swap && cur && cur.scene && cur.render) { Q.busy = true; const g = cur, h = quality.high; quality.high = !!hi; const p = compile(g).catch(() => {}); quality.high = h; p.then(apply); } else apply();      // the other shader variants are compiled before the switch
+}
 function trackQuality(ms) {
-  quality.avg = lerp(quality.avg, ms, .02);
-  if (quality.high && quality.avg > 30) {
-    quality.high = false; quality.avg = 16;
-    view.DPR = 1; renderer.setPixelRatio(1); if (cur && cur.resize) cur.resize();
-    toast('Lowered graphics quality to keep things smooth');
-  } else if (!quality.high && !quality.min && quality.avg > 30) {   // still slow (many TVs): fewer pixels, no shadows
-    quality.min = true; quality.avg = 16; view.DPR = .7; renderer.setPixelRatio(.7); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.enabled = false;
-    if (cur) lighten(cur.scene);
-  }
+  if (ms < 200) quality.avg = lerp(quality.avg, ms, .03); if (Q.busy || held || lobbyShown || document.hidden || ms > 200) return; if (Q.skip > 0) { Q.skip--; return; }
+  Q.buf[Q.n++] = ms; if (Q.n < Q.buf.length) return; Q.n = 0; const b = Array.from(Q.buf).sort((x, y) => x - y), med = b[18], p80 = b[29], sec = b.reduce((x, y) => x + y, 0) / 1000; Q.base = clamp(Math.min(Q.base, b[6]), 6.9, 40);
+  const slow = med > Math.max(Q.base * 1.22, 18.6) || p80 > Math.max(Q.base * 1.7, 27); Q.calm = slow ? 0 : Q.calm + sec; if (Q.up > 0) Q.up -= sec;
+  if (slow && Q.lvl < LV.length - 1) {
+    if (Q.up > 0) { Q.need = Math.min(Q.need * 4, 1e6); Q.up = 0; setLevel(Q.lvl + 1); return; }                                  // the last step up was too much: back down, and be slower to try again
+    if (Q.before && med > Q.before * .94) Q.stuck++; else Q.stuck = 0; if (Q.stuck >= 3) { Q.base = Math.min(40, med); Q.stuck = 0; Q.before = 0; Q.need = 1e6; setLevel(0); return; } Q.before = med; setLevel(Q.lvl + 1);
+  } else if (!slow) { Q.before = 0; Q.stuck = 0; if (Q.lvl > 0 && !quality.min && Q.calm > Q.need && med < Math.max(Q.base * 1.08, 17.2)) { Q.calm = 0; Q.up = 6; setLevel(Q.lvl - 1); } }
 }
 
 // ---------- player roster (top right) ----------
 const joinEl = document.getElementById('join'); let joinShown = false;
-function drawRoster() {
-  const act = players.filter(p => p.mode === 'phone' && p.active);
-  if (act.length < 2) return;
-  const r = view.H * .016;
-  act.forEach((p, i) => {
-    const x = view.W - 20 - (act.length - 1 - i) * r * 5.2, y = 22 + r;
-    ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(x - r * 1.6, y, r, 0, 7); ctx.fill();
-    text('P' + (p.n + 1), x, y, r * 2, '#fff', 'right', 800, 4);
-  });
-}
-
 // ---------- impact feel ----------
 // fx.hit(strength, {dir:[x,y], stop}) : a few frames of freeze, a camera kick in a direction and a slight zoom punch.
 // The freeze only slows the game's own time (never the phone tracking or the music).
@@ -831,7 +791,7 @@ function renderWithKick(g, dt, now) {
   if (on) { cam.position.copy(_cp); cam.quaternion.copy(_cq); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }
   fx.k *= Math.exp(-dt * 11); fx.z *= Math.exp(-dt * 9);
 }
-let fadeIn = 1;
+let fadeIn = 1, introK = 0;
 
 // ---------- main loop ----------
 let last = performance.now();
@@ -840,15 +800,17 @@ function frame(now) {
   trackQuality(now - last);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   updateInput(dt);
+  if (held || lostGL) { ctx.clearRect(0, 0, view.W, view.H); return; }
   if (cur) {
-    if (!lobbyShown && !intro) { swingUpdate(now); cur.update(fx.scale(dt), now / 1000); }
+    if (rest > 0 && !lobbyShown) { rest -= dt; if (cur.idle) cur.idle(dt, now / 1000); }
+    else if (!lobbyShown && !intro) { swingUpdate(now); cur.update(fx.scale(dt), now / 1000); }
     else if (cur.idle) cur.idle(dt, now / 1000);
     reelTrack();
     updatePops(dt);
-    renderWithKick(cur, dt, now);
+    renderWithKick(cur, dt, now); if (!lobbyShown) tellScene(); introK = clamp(introK + (intro && !lobbyShown ? dt * 5 : -dt * 4), 0, 1); if (introK > 0 && cur.howto && quality.pose !== false) introGL(cur, intro ? intro.t : 9 - introK, intro ? 1 : introK * introK, !intro);
     ctx.clearRect(0, 0, view.W, view.H);
     if (fadeIn > 0) { ctx.fillStyle = `rgba(8,10,26,${fadeIn})`; ctx.fillRect(0, 0, view.W, view.H); fadeIn -= dt * 3; }
-    if (!lobbyShown && intro) { intro.t += dt; drawIntro(cur.howto, intro.t); }
+    if (!lobbyShown && intro) { intro.t += dt; drawIntro(cur, intro.t); }
     else if (!lobbyShown) {
       cur.draw2d(now / 1000); drawPops();
       if ((!AC || AC.state !== 'running') && cur.id !== 'menu') {
@@ -859,11 +821,11 @@ function frame(now) {
     }
     const jv = cur.id === 'menu' && !lobbyShown && players.some(p => !p.active);
     if (jv !== joinShown) { joinShown = jv; joinEl.style.display = jv ? 'flex' : 'none'; }
-    if (!lobbyShown && !intro) drawRoster();
+    if (!lobbyShown && rest > 0) countdown(rest > .2 ? (rest - .2) * 1.5 : 0); if (!lobbyShown && !intro) drawRoster(cur.id === 'menu', dt);
     if (cur.id === 'menu' && !lobbyShown) text('v' + (window.SWING_V || '?'), view.W - 14, view.H - 14, 13, 'rgba(255,255,255,.45)', 'right', 600);
     const errs = window.__errs || [];
     if (errs.length) errs.slice(-3).forEach((m, i) => text('Error: ' + m, 14, view.H - 16 - i * 20, 14, '#ff8c8c', 'left', 600, 4));
-    if (toastT > 0) { toastT -= dt; ctx.globalAlpha = clamp(toastT, 0, 1); text(toastMsg, view.W / 2, view.H * .965, view.H * .03, '#7ef0a4', 'center', 700, 6); ctx.globalAlpha = 1; }
+    drawToast(dt);
   }
 }
 setInterval(() => { if ((lobbyShown || (cur && cur.id === 'menu')) && window.swingCheckUpdate) window.swingCheckUpdate(); }, 60000);
