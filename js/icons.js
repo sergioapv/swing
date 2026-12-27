@@ -1,5 +1,5 @@
 // Small drawn emblems, used on a menu card until its picture (assets/cards/<id>.jpg) exists.
-import { ctx, rrect, text } from './core.js?v=30';
+import { ctx, rrect, text } from './core.js?v=31';
 export const ICONS = 'slash tennis versus online wizard sniper darts dice football keeper plane conductor duel archery golf fishing drums boxing pong whip'.split(' ');
 export function drawIcon(id, x, y, s, t) {
   ctx.save(); ctx.translate(x, y);

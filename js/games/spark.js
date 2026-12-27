@@ -2,9 +2,9 @@
 //   City   : one model kit melted into a few meshes. Every corner knows its circuit and how far it is from the fuse, so light spreads as a wave in the shader.
 //   route(): the bolt finds its own way over conductors, short gaps, round insulators. Bolts: ribbons rebuilt every frame from fractal lines.
 //   Districts are 72° slices around the power station, laid out in polar coordinates [radius, degrees]; the camera travels round the outside.
-import { THREE, padUI, padDraw, padSound, view, ctx, inp, players, activePlayers, PCOLORS, sfx, buzz, go, games, text, pop, plate, fit, store, clamp, lerp, rand, fx, tone, noise, AC, master, getNoise, quality, results, rrect, canvasTex, Particles } from '../core.js?v=30';
-import { reflections, glow, motes, Rings, dot, rippleNormals } from '../look.js?v=30';
-import { loadModel, part } from '../assets.js?v=30';
+import { THREE, padUI, padDraw, padSound, view, ctx, inp, players, activePlayers, PCOLORS, sfx, buzz, go, games, text, pop, plate, fit, store, clamp, lerp, rand, fx, tone, noise, AC, master, getNoise, quality, results, rrect, canvasTex, Particles } from '../core.js?v=31';
+import { reflections, glow, motes, Rings, dot, rippleNormals } from '../look.js?v=31';
+import { loadModel, part } from '../assets.js?v=31';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 

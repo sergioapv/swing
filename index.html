@@ -38,11 +38,20 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 .ver{position:absolute;right:18px;bottom:12px;color:#6d7bb0;font:600 14px 'Baloo 2',system-ui}
 body.small #lobby .box{flex-direction:column;text-align:center;gap:10px;padding:20px;padding-bottom:calc(20px + env(safe-area-inset-bottom))}body.small #lobby h1{transform-origin:50% 50%;font-size:min(24vw,30vh)}body.small #qrw,body.small #mouse,body.small #snd,body.small #net,body.small #url,body.small ol{display:none}
 body.small #lobby p{font-size:17px;margin:0 auto}body.small #here{font-size:26px;margin:18px 0 10px}body.small .big{display:none}body:not(.small) .tiny{display:none}
-@media (max-width:800px){#lobby .box{flex-direction:column;text-align:center}}
+/* the code for the phone must always be fully visible, whatever the screen */
+#lobby{overflow-y:auto}#lobby .box{box-sizing:border-box;max-height:100%}
+@media (min-aspect-ratio:21/20){#lobby .box{gap:min(7vw,90px)}#qr{width:min(48vh,32vw);height:min(48vh,32vw)}}
+@media (min-aspect-ratio:21/20) and (max-height:620px){#lobby .box{padding:2vh 4vw}#lobby h1{font-size:15vh}#lobby li{font-size:max(14px,3.6vh)}#lobby ol{gap:1.2vh}#url{font-size:max(12px,2.2vh)}#snd,#net{font-size:max(11px,2vh);margin-top:1vh}.btn{margin-top:1.6vh;font-size:max(14px,2.6vh)}}
+@media (max-aspect-ratio:21/20){#lobby .box{flex-direction:column;text-align:center;gap:2.4vh;padding:2vh 5vw}#qrw{order:-1;padding:2vh 2vh 1.2vh;gap:1vh;font-size:clamp(20px,4vh,44px)}#qr{width:min(60vw,34vh);height:min(60vw,34vh)}#lobby h1{font-size:min(9vh,16vw);transform-origin:50% 50%;margin-bottom:.15em}#lobby li{font-size:clamp(15px,2.4vh,30px);text-align:left}#lobby ol{gap:1vh;justify-content:center}#snd,#net{margin-top:.8vh}}
+/* opened on a phone: playing right here comes first, the code for other phones is smaller */
+body.small #lobby ol{display:none}body.small #qrw{display:grid;padding:12px 12px 6px;border-radius:20px;gap:4px;font-size:24px}body.small #qr{width:min(34vw,38vh);height:min(34vw,38vh)}body.small #qrw::before{content:'Another phone? Scan to join';font-size:13px;font-weight:700;letter-spacing:0}
+@media (min-aspect-ratio:21/20){body.small #lobby .box{flex-direction:row;gap:5vw;padding:10px 5vw}body.small #lobby h1{font-size:22vh}body.small #here{margin:10px 0 8px}body.small #lobby p{font-size:15px}}
+@media (max-aspect-ratio:21/20){body.small #qrw{order:2}body.small #lobby h1{font-size:24vw}}
+#loading p{position:absolute;left:8vw;right:8vw;bottom:9vh;margin:0;text-align:center;font:600 clamp(17px,3.2vh,34px)/1.35 'Baloo 2',system-ui;color:#dbe4ff}
 </style>
 <script>
 // Self-update: an open tab or a cached page keeps running old code, so check for a newer version and reload.
-window.SWING_V = 30;
+window.SWING_V = 31;
 window.__errs = [];
 addEventListener('error', e => window.__errs.push(String(e.message || e.error || 'error').slice(0, 160)));
 addEventListener('unhandledrejection', e => { const m = String(e.reason && e.reason.message || e.reason); if (!/gesture|resume|play\(|AudioContext|NotAllowed/i.test(m)) window.__errs.push(m.slice(0, 160)); });
@@ -54,6 +63,11 @@ window.swingCheckUpdate = () => fetch('version.json?t=' + Date.now(), { cache: '
   }
 }).catch(() => {});
 swingCheckUpdate();
+// never sit on the loading screen without saying why
+addEventListener('load', () => setTimeout(() => {
+  const l = document.getElementById('loading'); if (!l || l.style.display === 'none') return; let gl = null; try { gl = document.createElement('canvas').getContext('webgl2'); } catch (_) {}
+  const p = document.createElement('p'); p.textContent = gl ? 'Still loading… If this doesn’t change, check the internet connection and reload the page.' + (window.__errs[0] ? ' (' + window.__errs[0] + ')' : '') : 'This browser can’t show 3D games (WebGL 2 is missing or turned off). Open this page in Chrome, Edge or Safari on a laptop, and connect it to the TV with an HDMI cable.'; l.appendChild(p);
+}, 9000));
 </script>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/", "rapier": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/rapier.es.js" } }
@@ -85,12 +99,12 @@ swingCheckUpdate();
     </div>
     <div id="qrw"><div id="qr">…</div><div id="code">····</div></div>
   </div>
-  <div class="ver">v30</div>
+  <div class="ver">v31</div>
 </div>
 <div id="loading"><span>Swing!</span></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script type="module" src="js/main.js?v=30"></script>
+<script type="module" src="js/main.js?v=31"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
 // Powder: the mountain. One long height map per run (rows down the hill, columns across it), kickers, rails, trees, stars, the avalanche.
-import { THREE, view, quality, canvasTex, clamp, lerp } from '../core.js?v=30';
-import { reflections, sky } from '../look.js?v=30';
-import { loadModel, part } from '../assets.js?v=30';
-import { grain, rng, fbm, ss } from './wheels-kit.js?v=30';
+import { THREE, view, quality, canvasTex, clamp, lerp } from '../core.js?v=31';
+import { reflections, sky } from '../look.js?v=31';
+import { loadModel, part } from '../assets.js?v=31';
+import { grain, rng, fbm, ss } from './wheels-kit.js?v=31';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), PI = Math.PI;
 const [RIDER, MTN] = await Promise.all(['rider', 'mountain'].map(n => loadModel('snow/' + n + '.glb')));
