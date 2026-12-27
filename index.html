@@ -42,7 +42,7 @@ body.small #lobby p{font-size:17px;margin:0 auto}body.small #here{font-size:26px
 </style>
 <script>
 // Self-update: an open tab or a cached page keeps running old code, so check for a newer version and reload.
-window.SWING_V = 26;
+window.SWING_V = 27;
 window.__errs = [];
 addEventListener('error', e => window.__errs.push(String(e.message || e.error || 'error').slice(0, 160)));
 addEventListener('unhandledrejection', e => { const m = String(e.reason && e.reason.message || e.reason); if (!/gesture|resume|play\(|AudioContext|NotAllowed/i.test(m)) window.__errs.push(m.slice(0, 160)); });
@@ -85,12 +85,12 @@ swingCheckUpdate();
     </div>
     <div id="qrw"><div id="qr">…</div><div id="code">····</div></div>
   </div>
-  <div class="ver">v26</div>
+  <div class="ver">v27</div>
 </div>
 <div id="loading"><span>Swing!</span></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script type="module" src="js/main.js?v=26"></script>
+<script type="module" src="js/main.js?v=27"></script>
 </body>
 </html>

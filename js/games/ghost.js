@@ -1,11 +1,11 @@
 // Ghost Lens: two screens, one world. The TV shows a dark old mansion; each phone is a live window into the same rooms that also shows what's hiding there.
 // This file is the TV: rules, ghosts, light, sound. ghost-pad.js is the phone's half, ghost-world.js the rooms both of them build.
 // A phone whose lens can't start (and the mouse) gets its lens drawn on the TV instead, as a circle where it points.
-import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, pop, toScreen, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, noise, canvasTex, padMsg, padUI, plate, fit, keycap, results, PCOLORS, AC, D2R } from '../core.js?v=26';
-import { glow, reflections, motes, dot, Rings } from '../look.js?v=26';
-import { ROOMS, GH, SYM, BOOKS, EYE, HX, ZB, loadKit, buildRoom, makeGhost, poseGhost, lensMat, uni, calibrate, viewOf, wispSprites, wispAt, damp, ss, weld } from './ghost-world.js?v=26';
+import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, pop, toScreen, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, noise, canvasTex, padMsg, padUI, plate, fit, keycap, results, PCOLORS, AC, D2R } from '../core.js?v=27';
+import { glow, reflections, motes, dot, Rings } from '../look.js?v=27';
+import { ROOMS, GH, SYM, BOOKS, EYE, HX, ZB, loadKit, buildRoom, makeGhost, poseGhost, lensMat, uni, calibrate, viewOf, wispSprites, wispAt, damp, ss, weld } from './ghost-world.js?v=27';
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, C = c => new THREE.Color(c), kit = await loadKit('?v=26'), byId = Object.fromEntries(GH.map(g => [g.id, g])), REAL = GH.filter(g => !g.fake), NW = ROOMS.reduce((s, r) => s + r.wisps.length, 0);
+const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, C = c => new THREE.Color(c), kit = await loadKit('?v=27'), byId = Object.fromEntries(GH.map(g => [g.id, g])), REAL = GH.filter(g => !g.fake), NW = ROOMS.reduce((s, r) => s + r.wisps.length, 0);
 uni.lin.value = 1;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 16 / 9, .1, 60); scene.background = C(0x06060f); scene.fog = new THREE.FogExp2(0x141a3c, .028); camera.position.copy(EYE); scene.add(camera);
 reflections(scene, { top: 0x1c2a5a, mid: 0x2a2450, ground: 0x0c0a14, lamp: 0xffc890, lampPower: 5, intensity: .42 });

@@ -1,9 +1,9 @@
 // Every game in one place. Games are loaded the first time they're opened, so the menu starts fast.
 //   file: module under js/ · exp: the export · phone: true = also fun on the phone alone (no second screen), so it's shown there
-import { games, go, toast, inp, hold, prepare, current } from './core.js?v=26';
-import { loader } from './loader.js?v=26';
-import { art } from './ui.js?v=26';
-const V = '?v=26';
+import { games, go, toast, inp, hold, prepare, current } from './core.js?v=27';
+import { loader } from './loader.js?v=27';
+import { art } from './ui.js?v=27';
+const V = '?v=27';
 export const GAMES = [
   { id: 'slash', file: 'slash.js', exp: 'Slash', cat: 'Swords', phone: true, name: 'Beat Slash', sub: 'Rhythm sword · co-op', c: '#ff2d78', c2: '#a8124a', how: 'Hold like a sword handle. Slash blocks to the music.' },
   { id: 'versus', file: 'versus.js', exp: 'Versus', cat: 'Swords', phone: false, name: 'Saber Versus', sub: '2 players', c: '#b8306a', c2: '#7a1a48', how: '2 phones. Split screen. Swing through the other player to score.' },
@@ -26,8 +26,8 @@ export const GAMES = [
   { id: 'whip', file: 'whip.js', exp: 'Whip', cat: 'Aim', phone: true, name: 'Whip', sub: 'Desert gallery', c: '#c88a2a', c2: '#8a5a14', how: 'Aim with the circle, then flick your wrist to crack the whip.' },
   // ---- new in v25 ----
   { id: 'racer', file: 'games/racer.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Coast Rally', sub: 'Race · 1 or 2', c: '#ff5a2a', c2: '#a8300e', how: 'Hold the phone sideways like a wheel. Steer, drift and boost.' },
-  { hidden: true, id: 'kart', file: 'games/kart.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Kart Party', sub: 'Items & drifts · 1 to 4', c: '#ff4a8a', c2: '#a01a50', how: 'Hold the phone sideways like a wheel. Drift, grab items, throw them.' },
-  { hidden: true, id: 'trick', file: 'games/trick.js', exp: 'Game', cat: 'Aim', phone: true, name: 'Trick Shot', sub: 'Skill archery', c: '#2f9a7a', c2: '#125a46', how: 'Bounce arrows, cut ropes and thread the rings. Few arrows, clever shots.' },
+  { id: 'kart', file: 'games/kart.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Kart Party', sub: 'Items & drifts · 1 to 4', c: '#ff4a8a', c2: '#a01a50', how: 'Hold the phone sideways like a wheel. Drift, grab items, throw them.' },
+  { id: 'trick', file: 'games/trick.js', exp: 'Game', cat: 'Aim', phone: true, name: 'Trick Shot', sub: 'Skill archery', c: '#2f9a7a', c2: '#125a46', how: 'Bounce arrows, cut ropes and thread the rings. Few arrows, clever shots.' },
   { id: 'drone', hidden: true, file: 'games/drone.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Drone Rush', sub: 'FPV time trial', c: '#18b8b0', c2: '#0c706c', how: 'Tilt the phone and the drone tilts with it.' },
   { id: 'snow', hidden: true, file: 'games/snow.js', exp: 'Game', cat: 'Wheels & wings', phone: true, name: 'Powder', sub: 'Snowboard', c: '#6ab8f0', c2: '#2f6fa8', how: 'Lean to carve, flick up to jump, turn the phone to spin.' },
   { id: 'wood', file: 'games/wood.js', exp: 'Game', cat: 'Workshop', phone: false, name: 'Woodshop', sub: 'Turn the lathe', c: '#b8763a', c2: '#744619', how: 'The phone is your chisel. Carve spinning wood into shape.' },

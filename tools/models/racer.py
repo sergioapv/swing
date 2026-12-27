@@ -1,6 +1,6 @@
-"""Cars and roadside models for Coast Rally.  python3 tools/models/racer.py [car|props] [preview]"""
+"""Cars and roadside models for Coast Rally.  python3 tools/models/racer.py car|props|cockpit [preview]"""
 import sys; sys.path.insert(0, 'tools'); from bl import *
-A = sys.argv[1:]; PV = 'preview' in A; OUT = '/home/claude/qa/work/wheels/'
+A = sys.argv[1:]; PV = 'preview' in A; OUT = '/home/claude/qa/work/racerfp/'
 def loft(name, secs, m, sub=1, at=(0, 0, 0)):
     """secs: [(y, [(x, z) half profile, bottom centre → top centre])]; mirrored to a closed body"""
     n = len(secs[0][1]); V, F = [], []
@@ -192,6 +192,121 @@ def props():
     if PV:
         for i, o in enumerate(out): o.location = ((i % 6) * 9 - 22, (i // 6) * 12, 0)
         box('fl', (90, 60, .1), at=(0, 0, -.05), mat=mat('fl', '#8a8f7a')); preview(OUT + 'props.png', eye=(0, -48, 22), look=(2, 5, 4), size=(1000, 560), samples=8)
+
+# ---------- the cockpit: seen from the driver's seat. Same axes as the cars (x + = left, y − = forward) ----------
+WC, TILT = (.36, -.29, .872), 24                                            # steering wheel centre, and how far its face leans back
+def tube(name, pts, r, m, seg=10, cyc=False):
+    cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r; cu.bevel_resolution = max(1, seg // 4); cu.use_fill_caps = True; sp = cu.splines.new('BEZIER'); sp.bezier_points.add(len(pts) - 1); sp.use_cyclic_u = cyc
+    for b, p in zip(sp.bezier_points, pts): b.co = p; b.handle_left_type = b.handle_right_type = 'AUTO'
+    sp.resolution_u = 5; o = bpy.data.objects.new(name, cu); bpy.context.collection.objects.link(o); o.data.materials.append(m); apply(o)
+    for p in o.data.polygons: p.use_smooth = True
+    return o
+def across(name, prof, xs, m, crown=0, bevel=0):
+    """a profile [(y, z)] carried across the car; crown pulls the ends back a little"""
+    V, F, n = [], [], len(prof)
+    for x in xs:
+        e = (abs(x) / max(abs(xs[0]), .01)) ** 2
+        V += [(x, y + crown * e, z - crown * .12 * e) for y, z in prof]
+    for i in range(len(xs) - 1):
+        for j in range(n): F.append((i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j))
+    F += [tuple(range(n)), tuple(reversed(range((len(xs) - 1) * n, len(xs) * n)))]; o = mesh(name, V, F, mat=m, bevel=bevel); fixn(o); return sharp(o, 40)
+def hand(s, M):
+    """a gloved fist round the rim at 3 (s=1, right) or 9 o'clock; in the wheel's own axes: x right, y up the rim, z towards the driver"""
+    R, L = .176, []; from math import sin, cos, radians
+    for i, y in enumerate((-.036, -.0125, .011, .034)):
+        P = [(R - .0 + cos(radians(a)) * .0285, y + .002 * k, sin(radians(a)) * .0275) for k, a in enumerate((52, 10, -35, -80, -125, -170, -212, -236))]; L.append(tube('f', P, .0118 - abs(i - 1.5) * .0006, M['glove'], 12))
+    L.append(ball('palm', .03, at=(R + .026, -.002, .024), scale=(.86, 1.62, 1.02), mat=M['glove'], seg=24)); L.append(ball('back', .028, at=(R + .036, -.004, -.004), scale=(.6, 1.6, 1.0), mat=M['glove'], seg=24))
+    L.append(ball('heel', .026, at=(R + .036, -.026, .046), scale=(.95, 1.1, 1.1), mat=M['glove'], seg=20)); L.append(tube('thumb', [(R + .026, -.004, .044), (R + .006, .022, .046), (R - .008, .046, .036), (R - .010, .066, .028)], .0128, M['glove'], 12))
+    L.append(tube('wrist', [(R + .034, -.02, .04), (R + .052, -.05, .078)], .0265, M['glove'], 16))
+    o = join(L, 'fist'); r = o.modifiers.new('r', 'REMESH'); r.mode = 'VOXEL'; r.voxel_size = .0026; r.use_smooth_shade = True; q = o.modifiers.new('s', 'SMOOTH'); q.factor = .5; q.iterations = 4; d = o.modifiers.new('d', 'DECIMATE'); d.ratio = .11; apply(o); o.data.materials.clear(); o.data.materials.append(M['glove']); o.data.materials.append(M['glove2'])
+    for p in o.data.polygons:
+        c = p.center; a = math.degrees(math.atan2(c.z, c.x - R)); p.use_smooth = True
+        if -70 < a < 20 and c.x > R + .036 and c.z < .03: p.material_index = 1                         # a coloured pad over the knuckles
+    cu = lathe('cuff', [(.028, -.012), (.0305, -.01), (.031, .012), (.029, .016)], mat=M['glove2'], seg=20); cu.location = (R + .05, -.047, .073); cu.rotation_euler = Vector((.018, -.03, .038)).to_track_quat('Z', 'Y').to_euler(); o = join([o, cu], 'hand')
+    if s < 0: o.data.transform(Matrix.Scale(-1, 4, (1, 0, 0))); fixn(o)
+    return o
+def split_mats(objs, pre, **k):
+    o = join(objs, pre); ao([o], **k); bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.separate(type='MATERIAL'); bpy.ops.object.mode_set(mode='OBJECT')
+    return [q for q in bpy.context.scene.objects if q.type == 'MESH' and q.name.split('.')[0] == pre]
+def cockpit():
+    reset(); L = lambda a, b, n: [lerp(a, b, i / n) for i in range(n + 1)]
+    M = dict(dash=mat('dash', '#23262d', rough=.78), soft=mat('soft', '#8a3a26', rough=.7), liner=mat('liner', '#4a4844', rough=.95), dark=mat('dark', '#101216', rough=.5), trim=mat('trim', '#c4c9d1', rough=.28, metal=1), paint=mat('paint', '#e8402a', rough=.24, metal=.1, coat=1), stripe=mat('stripe', '#f6f2e8', rough=.3, coat=.8), cage=mat('cage', '#e6e2d8', rough=.35, coat=.4),
+             glove=mat('glove', '#e7d3ae', rough=.8), glove2=mat('glove2', '#c23a22', rough=.7), suit=mat('suit', '#263a5e', rough=.9), leather=mat('leather', '#1d1f24', rough=.62), red=mat('red', '#e8402a', rough=.4), duck=mat('duck', '#ffc21f', rough=.35, coat=.5), beak=mat('beak', '#ff7a1a', rough=.4))
+    I = []; X = L(-.78, .78, 24)
+    # dash: a soft top, a leather band with a metal line under it, a dark lower half
+    I.append(across('dtop', [(-.90, .80), (-.90, .845), (-.70, .872), (-.50, .882), (-.425, .876), (-.405, .858), (-.41, .842), (-.47, .83), (-.6, .8)], X, M['dash'], .05)); I.append(across('band', [(-.5, .838), (-.412, .841), (-.398, .815), (-.40, .765), (-.415, .752), (-.5, .75)], X, M['soft'], .05)); I.append(across('line', [(-.42, .751), (-.402, .752), (-.399, .745), (-.402, .738), (-.42, .738)], X, M['trim'], .05)); I.append(across('low', [(-.5, .74), (-.42, .738), (-.47, .56), (-.6, .5)], X, M['dash'], .05))
+    # binnacle over the dials
+    V, F, n = [], [], 18
+    for j, (y, k) in enumerate(((-.66, .72), (-.60, .92), (-.47, 1.0), (-.452, 1.0), (-.452, .93), (-.54, .90))):
+        for i in range(n + 1): a = math.pi * i / n; V.append((.36 + math.copysign(abs(math.cos(a)) ** .55, math.cos(a)) * .188 * k, y, .862 + max(0, math.sin(a)) ** .62 * .113 * k))
+    for j in range(5):
+        for i in range(n): F.append((j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i))
+    h = mesh('hood', V, F, mat=M['dash']); I.append(sharp(h, 45)); fx = box('face', (.35, .012, .15), at=(.36, -.552, .885), rot=(14, 0, 0), mat=M['dark']); I.append(fx)
+    I.append(tube('col', [(.36, -.56, .80), (.36, -.33, .862)], .036, M['dark'], 14))
+    for s in (-1, 1): I.append(tube('stalk', [(.36 + s * .03, -.37, .85), (.36 + s * .11, -.355, .865), (.36 + s * .15, -.345, .872)], .006, M['dark'], 8)); I.append(ball('knob', .0095, at=(.36 + s * .153, -.344, .873), mat=M['trim'], seg=12))
+    # vents, switches with guards, a radio panel
+    for x, y in ((-.05, -.392), (-.19, -.390), (-.66, -.357), (.68, -.355)):
+        I.append(torus('vent', .043, .0075, at=(x, y, .797), rot=(82, 0, 0), mat=M['trim'], seg=24, seg2=8)); I.append(cyl('vd', .041, .02, at=(x, y - .006, .797), rot=(82, 0, 0), mat=M['dark'], seg=24)); I.append(ball('vh', .012, at=(x, y + .006, .797), mat=M['trim'], seg=12))
+        for k in range(4): I.append(box('fin', (.076 if k in (1, 2) else .058, .012, .0035), at=(x, y + .005, .797 + (k - 1.5) * .017), rot=(25, 0, 0), mat=M['dash']))
+    I.append(box('panel', (.29, .02, .085), at=(-.12, -.425, .692), rot=(-14, 0, 0), mat=M['trim'], bevel=.006))
+    for k in range(5): x = -.225 + k * .0525; I.append(cyl('sw0', .0095, .01, at=(x, -.41, .692), rot=(76, 0, 0), mat=M['dark'], seg=12)); I.append(tube('sw', [(x, -.412, .692), (x, -.385, .702 if k % 2 else .684)], .0042, M['red'] if k == 4 else M['trim'], 8))
+    I.append(box('box', (.36, .012, .012), at=(-.46, -.385, .835), mat=M['trim'], bevel=.005)); [I.append(cyl('bp', .009, .035, at=(-.46 + s * .165, -.398, .835), rot=(90, 0, 0), mat=M['trim'], seg=10)) for s in (-1, 1)]
+    # gear lever and tall handbrake
+    I.append(tube('hb', [(.06, -.12, .5), (.075, -.17, .66), (.08, -.2, .755)], .011, M['trim'], 10)); I.append(tube('hbg', [(.079, -.192, .725), (.082, -.215, .83)], .0165, M['leather'], 12)); I.append(tube('gl', [(-.04, -.15, .5), (-.02, -.2, .69)], .008, M['trim'], 10)); I.append(ball('gk', .025, at=(-.018, -.204, .705), mat=M['soft'], seg=18))
+    # pillars, roof, cage, doors
+    for s in (-1, 1):
+        P = [(s * .80, -.86, .84), (s * .745, -.52, 1.10), (s * .655, -.13, 1.345)]
+        for a, b in zip(P, P[1:]):
+            d = Vector(b) - Vector(a); I.append(box('pil', (.062, .045, d.length + .03), at=(Vector(a) + Vector(b)) / 2, rot=[math.degrees(q) for q in d.to_track_quat('Z', 'Y').to_euler()], mat=M['liner'], bevel=.014))
+        I.append(tube('cage', [(s * .70, -.42, .5), (s * .705, -.46, .86), (s * .66, -.32, 1.12), (s * .60, -.06, 1.31), (s * .58, .3, 1.33)], .017, M['cage'], 12)); I.append(tube('cross', [(s * .70, -.40, .60), (s * .73, .2, .84), (s * .72, .7, .9)], .016, M['cage'], 12))
+        I.append(across('rail', [(-.9, 0), (-.9, .02), (.9, .02), (.9, 0)], [-.03, .03], M['liner'])); I[-1].location = (s * .655, .8, 1.335); I.append(box('door', (.05, 1.6, .36), at=(s * .80, -.02, .70), mat=M['dash'], bevel=.02)); I.append(box('dtopp', (.075, 1.6, .035), at=(s * .795, -.02, .888), mat=M['paint'], bevel=.013)); I.append(box('dsoft', (.02, .9, .16), at=(s * .772, .05, .74), mat=M['soft'], bevel=.01)); I.append(box('bpil', (.05, .09, .5), at=(s * .72, .62, 1.12), rot=(0, -s * 13, 0), mat=M['liner'], bevel=.012))
+        # door mirrors
+        I.append(box('mst', (.09, .03, .03), at=(s * .855, -.60, .915), mat=M['dark'], bevel=.008)); mm = ball('mir', .08, at=(s * .955, -.625, .965), scale=(1.12, .62, .74), mat=M['paint'], seg=24); apply(mm); t = box('c', (.4, .1, .4), at=(s * .955, -.548, .965), rot=(0, 0, s * 10)); apply(t); cut(mm, t); I.append(mm); I.append(box('mrim', (.158, .006, .102), at=(s * .955, -.600, .965), rot=(0, 0, s * 10), mat=M['dark'], bevel=.003))
+    I.append(across('head', [(-.17, 1.352), (-.15, 1.335), (-.05, 1.33), (-.05, 1.385), (-.15, 1.385)], L(-.67, .67, 10), M['liner'], .03)); I.append(across('roof', [(-.1, 1.38), (1.3, 1.36), (1.3, 1.39), (-.1, 1.41)], L(-.68, .68, 6), M['liner'])); I.append(tube('cx', [(-.6, -.06, 1.31), (0, -.08, 1.325), (.6, -.06, 1.31)], .017, M['cage'], 12))
+    for x in (.36, -.36): I.append(box('visor', (.36, .11, .014), at=(x, -.075, 1.322), rot=(-16, 0, 0), mat=M['liner'], bevel=.006))
+    I.append(across('cowl', [(-.955, .815), (-.955, .84), (-.86, .846), (-.86, .81)], X, M['dark'], .06))
+    # rear-view mirror: only its shell; the picture is added in the game
+    I.append(tube('mstem', [(.0, -.20, 1.345), (.03, -.285, 1.318)], .008, M['dark'], 8)); I.append(box('mshell', (.272, .03, .084), at=(.04, -.318, 1.292), rot=(-10, 0, -20), mat=M['dark'], bevel=.013))
+    # bonnet, wings and a scoop
+    B = []
+    def bon(y): t = (y + .92) / -1.12; return .842 - .035 * t - .085 * t ** 2.6
+    V, F, nx, ny = [], [], 16, 10
+    for j in range(ny + 1):
+        y = lerp(-.92, -2.05, j / ny); w = lerp(.88, .80, (j / ny) ** 2)
+        for i in range(nx + 1): u = i / nx * 2 - 1; z = bon(y) + .03 * (1 - u * u) + .045 * math.exp(-((abs(u) - .86) / .13) ** 2) * math.exp(-((y + 1.36) / .42) ** 2) - .06 * max(0, abs(u) - .93) / .07 - (.012 if .60 < abs(u) < .64 else 0); V.append((u * w, y, z))
+    for j in range(ny):
+        for i in range(nx): F.append((j * (nx + 1) + i, (j + 1) * (nx + 1) + i, (j + 1) * (nx + 1) + i + 1, j * (nx + 1) + i + 1))
+    b = mesh('bonnet', V, F, mat=M['paint']); s = b.modifiers.new('ss', 'SUBSURF'); s.levels = s.render_levels = 1; apply(b); fixn(b)
+    if sum(f.normal.z for f in b.data.polygons) < 0: b.data.flip_normals()
+    B.append(b)
+    for x in (-.115, .115): B.append(decal(b, M['stripe'], x - .065, x + .065, -.95, -2.04, off=.004))
+    sc = box('scoop', (.32, .28, .044), at=(0, -1.34, .864), rot=(1.5, 0, 0), mat=M['paint'], bevel=.022); B += [sc, box('scin', (.27, .02, .024), at=(0, -1.205, .864), mat=M['dark'], bevel=.006)]
+    for x in (-.52, .52): B += [cyl('pin', .02, .012, at=(x, -1.9, .80), mat=M['trim'], seg=14, bevel=.003)]
+    body = split_mats(I + B, 'in', strength=.85, samples=24, dist=.45)
+    for q in body: q.name = q.data.name = 'in_' + q.data.materials[q.data.polygons[0].material_index].name
+    # steering wheel in its own axes, then the hands and sleeves
+    S = [torus('rim', .176, .0165, mat=M['leather'], seg=48, seg2=10), cyl('hub', .043, .03, at=(0, 0, -.012), mat=M['dark'], bevel=.008, seg=28), cyl('badge', .026, .008, at=(0, 0, .006), mat=M['soft'], bevel=.003, seg=24), torus('br', .03, .003, at=(0, 0, .006), mat=M['trim'], seg=28, seg2=6), box('mark', (.022, .036, .0362), at=(0, .176, 0), mat=M['red'], bevel=.006)]
+    for a in (0, 180, 270): c, s_ = math.cos(math.radians(a)), math.sin(math.radians(a)); S.append(box('spoke', (.125, .034, .007), at=(c * .10, s_ * .10, -.006), rot=(0, 0, a), mat=M['trim'], bevel=.003)); S += [cyl('hole', .0085, .009, at=(c * r, s_ * r, -.006), mat=M['dark'], seg=12) for r in (.075, .1, .125)]
+    st = split_mats(S + [], 'steer', strength=.6, samples=16, dist=.1)
+    for q in st: q.name = q.data.name = 'st_' + q.data.materials[q.data.polygons[0].material_index].name
+    H = []
+    for s, n in ((1, 'R'), (-1, 'L')): q = hand(s, M); H += split_mats([q], 'hand' + n, strength=.7, samples=16, dist=.05)
+    sl = lathe('sleeve', [(.026, -.02), (.034, 0), (.036, .02), (.039, .10), (.046, .2), (.05, .30), (.05, .34)], mat=M['suit'], seg=20); band_ = lathe('sb', [(.0385, .055), (.0395, .056), (.0405, .08), (.0395, .081)], mat=M['stripe'], seg=20); arm = split_mats([sl, band_], 'arm', strength=.4, samples=12, dist=.1)
+    # a duck for the dashboard
+    D = [ball('dk', .03, at=(0, 0, .026), scale=(1, 1.25, .86), mat=M['duck'], seg=20), ball('dh', .0205, at=(0, -.018, .066), mat=M['duck'], seg=18), ball('tl', .012, at=(0, .036, .043), scale=(.8, 1.2, .9), rot=(35, 0, 0), mat=M['duck'], seg=12), ball('bk', .0095, at=(0, -.041, .063), scale=(1.15, 1.2, .5), mat=M['beak'], seg=12)] + [ball('ey', .0042, at=(x, -.033, .073), mat=M['dark'], seg=8) for x in (-.011, .011)] + [ball('wg', .015, at=(x, .004, .03), scale=(.45, 1.25, .8), mat=M['duck'], seg=12) for x in (-.028, .028)]
+    dk = split_mats(D, 'duck', strength=.6, samples=16, dist=.05)
+    W_ = [box('arm', (.40, .010, .008), at=(.2, 0, .012), mat=M['dark'], bevel=.002), box('blade', (.47, .007, .014), at=(.275, 0, .004), mat=M['dark'], bevel=.002), cyl('piv', .014, .02, at=(0, 0, .008), mat=M['dark'], seg=12)]; wp = join(W_, 'wiper')
+    if PV:
+        def grp(L, mx): [setattr(q, 'matrix_world', mx @ q.matrix_world) for q in L]
+        T = math.radians(TILT); mw = Matrix.Translation(WC) @ Matrix(((-1, 0, 0, 0), (0, -math.sin(T), math.cos(T), 0), (0, math.cos(T), math.sin(T), 0), (0, 0, 0, 1)))
+        grp(st + H, mw); grp(dk, Matrix.Translation((-.16, -.56, .882))); [setattr(q, 'hide_render', True) for q in arm + [wp]]
+        preview(OUT + 'ck.png', eye=(.36, .44, 1.15), look=(.30, -1.5, .97), size=(960, 540), samples=16); preview(OUT + 'ck2.png', eye=(-.5, .9, 1.25), look=(.3, -.6, .9), size=(960, 540), samples=12)
+        preview(OUT + 'ck3.png', eye=(.36 + .3, .1, 1.05), look=(.52, -.29, .87), size=(640, 400), samples=12)
+        grp(st + H, mw.inverted()); grp(dk, Matrix.Translation((-.16, -.56, .882)).inverted())
+    for q in bpy.context.scene.objects:
+        while q.type == 'MESH' and q.data.uv_layers: q.data.uv_layers.remove(q.data.uv_layers[0])
+    export('racer/cockpit.glb')
 if 'props' in A: props()
+if 'cockpit' in A: cockpit()
 for n, f in (('hatch', hatch), ('coupe', coupe), ('truck', truck)):
-    if n in A or 'car' in A or not [a for a in A if a != 'preview']: f()
+    if n in A or 'car' in A: f()
