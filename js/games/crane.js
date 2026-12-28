@@ -1,10 +1,10 @@
 // Sky Crane: a tower crane lifts steel, glass and gardens onto a tower that keeps growing. The load is a true pendulum:
 // the trolley follows your tilt, the load lags behind it, and the skill is stopping the swing before you set it down.
-import { THREE, view, ctx, inp, players, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex, store, clamp, lerp, rand, pick, fx, audio, tone, noise, AC, master, getNoise, padDraw, PCOLORS } from '../core.js?v=33';
-import { glow, reflections, sky, Rings, trees } from '../look.js?v=33';
-import { loadModel, part } from '../assets.js?v=33';
+import { THREE, view, ctx, inp, players, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex, store, clamp, lerp, rand, pick, fx, audio, tone, noise, AC, master, getNoise, padDraw, PCOLORS } from '../core.js?v=34';
+import { glow, reflections, sky, Rings, trees } from '../look.js?v=34';
+import { loadModel, part } from '../assets.js?v=34';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { level, tilt } from '../tilt.js?v=33';
+import { level, tilt } from '../tilt.js?v=34';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), smooth = u => u * u * (3 - 2 * u), ss = (a, b, v) => smooth(clamp((v - a) / (b - a), 0, 1));
 const [KIT, MOD, BLIMP] = await Promise.all(['crane/crane.glb', 'crane/modules.glb', 'crane/blimp.glb'].map(p => loadModel(p)));
 // joined Blender objects keep the first part's origin: move that into the geometry, so every model sits on its own zero

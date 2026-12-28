@@ -1,9 +1,9 @@
 // Every game in one place. Games are loaded the first time they're opened, so the menu starts fast.
 //   file: module under js/ · exp: the export · phone: true = also fun on the phone alone (no second screen), so it's shown there
-import { games, go, toast, inp, hold, prepare, current } from './core.js?v=33';
-import { loader } from './loader.js?v=33';
-import { art } from './ui.js?v=33';
-const V = '?v=33';
+import { games, go, toast, inp, hold, prepare, current } from './core.js?v=34';
+import { loader } from './loader.js?v=34';
+import { art } from './ui.js?v=34';
+const V = '?v=34';
 export const GAMES = [
   { id: 'slash', file: 'slash.js', exp: 'Slash', cat: 'Swords', phone: true, name: 'Beat Slash', sub: 'Rhythm sword · co-op', c: '#ff2d78', c2: '#a8124a', how: 'Hold like a sword handle. Slash blocks to the music.' },
   { id: 'versus', file: 'versus.js', exp: 'Versus', cat: 'Swords', phone: false, name: 'Saber Versus', sub: '2 players', c: '#b8306a', c2: '#7a1a48', how: '2 phones. Split screen. Swing through the other player to score.' },
@@ -14,11 +14,11 @@ export const GAMES = [
   { id: 'conductor', file: 'conductor.js', exp: 'Conductor', cat: 'Music', phone: false, name: 'Conductor', sub: 'Lead an orchestra', c: '#a8323a', c2: '#701c24', how: 'The phone is your baton. The orchestra follows your beat, faster or slower.' },
   { id: 'football', file: 'football.js', exp: 'Football', cat: 'Sports', phone: true, name: 'Football', sub: '5-a-side · 1 or 2', c: '#1f9a4a', c2: '#126a30', how: 'Stick to run, A to pass or tackle, flick the phone to shoot.' },
   { id: 'keeper', file: 'keeper.js', exp: 'Keeper', cat: 'Sports', phone: true, name: 'Goalkeeper', sub: 'Saves & penalties', c: '#8aa81a', c2: '#5c720e', how: 'Your gloves go where you point. With 2 phones: penalty shootout.' },
-  { id: 'sniper', file: 'sniper.js', exp: 'Sniper', cat: 'Aim', phone: true, name: 'Sniper', sub: '1 to 4 at once', c: '#3a7a5a', c2: '#22523a', how: 'Hold A to look through your scope, let go to fire paint. Hunt robots or find the spy.' },
+  { id: 'sniper', file: 'sniper.js', exp: 'Sniper', cat: 'Aim', phone: true, name: 'Sniper', sub: '1 to 4 at once', c: '#3a7a5a', c2: '#22523a', how: 'Hold A to look through your scope, let go to fire paint. Hunt robots, find the spy or colour the town.' },
   { id: 'darts', file: 'darts.js', exp: 'Darts', cat: 'Party', phone: true, name: 'Darts', sub: '1 to 4 players', c: '#c8402f', c2: '#86261a', how: 'Point to aim, flick to throw. 301 or High Score, up to 4 people taking turns.' },
   { id: 'dice', file: 'dice.js', exp: 'Dice', cat: 'Party', phone: false, name: 'Dice Dash', sub: '1 to 4 at once', c: '#e8901a', c2: '#a8600a', how: 'Race to the target number. Gentle flick = small roll, hard flick = big roll.' },
   { id: 'archery', file: 'archery.js', exp: 'Archery', cat: 'Aim', phone: true, name: 'Archery', sub: '3 ends + Rapid Fire', c: '#d8a020', c2: '#9a6a10', how: 'Point at the TV to aim. Hold A to draw, let go to shoot.' },
-  { id: 'golf', file: 'golf.js', exp: 'Golf', cat: 'Sports', phone: false, name: 'Golf', sub: '3 holes', c: '#2f9a4a', c2: '#1d6a30', how: 'Phone pointing at the floor like a club. Swing right to left.' },
+  { id: 'golf', file: 'golf.js', exp: 'Golf', cat: 'Sports', phone: false, name: 'Golf', sub: '9 holes · 1-4 players', c: '#2f9a4a', c2: '#1d6a30', how: 'Phone pointing at the floor like a club. Swing back, then through.' },
   { id: 'pong', file: 'pingpong.js', exp: 'Pong', cat: 'Sports', phone: false, name: 'Ping Pong', sub: 'First to 11', c: '#3a6ad8', c2: '#24449a', how: 'Hold it like a paddle, screen facing the TV. Swing your forearm.' },
   { id: 'fishing', file: 'fishing.js', exp: 'Fishing', cat: 'Sports', phone: false, name: 'Fishing', sub: '3 minutes', c: '#2fa8c8', c2: '#1d7088', how: 'Hold like a rod. Lift back and flick to cast, circle the stick to reel.' },
   { id: 'drums', file: 'drums.js', exp: 'Drums', cat: 'Music', phone: true, name: 'Air Drums', sub: 'Rhythm or jam', c: '#e86a2a', c2: '#a8441a', how: 'Hold like a drumstick. Point at a drum and strike down. A = kick.' },

@@ -1,375 +1,288 @@
-// Golf: the phone is the club. Address the ball (phone pointing at the floor, hold still), then swing across your
-// body from right to left while facing the TV. Clubhead speed = distance, path = direction, face twist = curve.
-import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, pick, D2R, tone, noise, fx } from './core.js?v=33';
-import { glow, reflections, sky, grass, trees, motes, rippleNormals, Rings, dot } from './look.js?v=33';
+// Golf: the phone is the club. Point it at the floor, hold still for a moment (that is your address), swing back and through.
+// How fast you swing = how far it goes, how the face is twisted = how it curves. 1 to 4 golfers take turns on nine holes.
+import { THREE, view, ctx, inp, players, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, fx, audio, padSound, PCOLORS } from './core.js?v=34';
+import { plate, keycap, fit } from './ui.js?v=34';
+import { glow, Rings, dot } from './look.js?v=34';
+import { loadModel, part } from './assets.js?v=34';
+import { V, C, ss, damp, air, setWind, blow, Ambience, dispose } from './outdoor.js?v=34';
+import { HOLES, THEMES, buildHole, makeFlag } from './golf-world.js?v=34';
+import { CLUBS, PUTT, SURF, DONE, ball as newBall, launch, step, run } from './golf-sim.js?v=34';
 
-const CLUBS = [
-  { name: 'Driver', loft: 13, k: 4.3, max: 66 },
-  { name: 'Iron', loft: 24, k: 3.6, max: 48 },
-  { name: 'Wedge', loft: 46, k: 2.5, max: 28 },
-  { name: 'Putter', loft: 0, k: .9, max: 10 }
-];
-// holes in "hole space": tee at the origin, playing towards −z
-const HOLES = [
-  { par: 3, pin: [6, -118], green: 13, fair: [], bunkers: [[-7, -110, 5], [16, -124, 4]], water: [[2, -58, 11]] },
-  { par: 4, pin: [-22, -238], green: 15, fair: [[0, -30], [-4, -120], [-18, -215]], bunkers: [[12, -150, 6], [-32, -226, 5]], water: [[22, -95, 10]] },
-  { par: 4, pin: [24, -212], green: 14, fair: [[0, -30], [6, -110], [20, -190]], bunkers: [[8, -198, 5], [34, -205, 4]], water: [[-22, -150, 16]] }
-];
-const FAIR_W = 15;
-function segDist(px, pz, a, b) {
-  const dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz), 0, 1);
-  return Math.hypot(px - (a[0] + dx * t), pz - (a[1] + dz * t));
-}
-function surface(h, x, z) {
-  for (const w of h.water) if (Math.hypot(x - w[0], z - w[1]) < w[2]) return 'water';
-  if (Math.hypot(x - h.pin[0], z - h.pin[1]) < h.green) return 'green';
-  for (const b of h.bunkers) if (Math.hypot(x - b[0], z - b[1]) < b[2]) return 'sand';
-  for (let i = 0; i < h.fair.length - 1; i++) if (segDist(x, z, h.fair[i], h.fair[i + 1]) < FAIR_W) return 'fairway';
-  if (Math.hypot(x, z) < 5) return 'fairway';
-  return 'rough';
-}
-const SURF = {
-  fairway: { e: .32, keep: .68, roll: 2.4, name: 'Fairway' }, rough: { e: .2, keep: .45, roll: 5.5, name: 'Rough' },
-  green: { e: .22, keep: .62, roll: 1.05, name: 'Green' }, sand: { e: .05, keep: .2, roll: 10, name: 'Bunker' }
-};
+const [folkM, clubM] = await Promise.all([loadModel('golf/golfers.glb'), loadModel('golf/clubs.glb')]);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, view.W / view.H, .12, 3600); scene.fog = new THREE.Fog(0xffffff, 90, 420);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x556644, 1), sun = new THREE.DirectionalLight(0xffffff, 2.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; sun.shadow.normalBias = .05; Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 190 }); scene.add(hemi, sun, sun.target);
+const UP = V(0, 1, 0), Z = V(0, 0, 1), _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _q = new THREE.Quaternion(), qAim = new THREE.Quaternion();
 
-// ---------- scene ----------
-const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xbcd8ea, 90, 430);
-sky(scene, { top: 0x2467b8, mid: 0x79b4e4, low: 0xdcebf0, sunDir: [-.45, .55, -.7], clouds: .52 });
-reflections(scene, { top: 0x4f94d8, mid: 0xcfe4f0, ground: 0x4a7a34, lampPower: 3, intensity: .45 });
-const camera = new THREE.PerspectiveCamera(55, view.W / view.H, .05, 1000);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x4a7a3a, .6));
-const sun = new THREE.DirectionalLight(0xffe9c4, 2.1); sun.position.set(-30, 50, 20); sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 150 }); sun.shadow.bias = -.0005;
-scene.add(sun, sun.target);
-const world = new THREE.Group(); scene.add(world);     // the hole (rebuilt per hole)
-const ballM = new THREE.Mesh(new THREE.SphereGeometry(.07, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .35 }));
-ballM.castShadow = true; scene.add(ballM);
-const ballShadow = new THREE.Mesh(new THREE.CircleGeometry(.08, 16), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .3, depthWrite: false }));
-ballShadow.rotation.x = -Math.PI / 2; scene.add(ballShadow);
-// golfer + club
-const golfer = new THREE.Group(); scene.add(golfer);
-const skin = new THREE.MeshStandardMaterial({ color: 0xf1c08f }), shirtM = new THREE.MeshStandardMaterial({ color: 0xe8503a }), pantsM = new THREE.MeshStandardMaterial({ color: 0x24476e });
-{
-  for (const z of [-.13, .13]) { const l = new THREE.Mesh(new THREE.CapsuleGeometry(.08, .7, 4, 8), pantsM); l.position.set(0, .45, z); l.castShadow = true; golfer.add(l); }
-  const t = new THREE.Mesh(new THREE.CapsuleGeometry(.2, .42, 6, 12), shirtM); t.position.set(.05, 1.15, 0); t.rotation.z = -.35; t.castShadow = true; golfer.add(t);
-  const hd = new THREE.Mesh(new THREE.SphereGeometry(.14, 16, 12), skin); hd.position.set(.22, 1.58, 0); golfer.add(hd);
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(.145, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffffff })); cap.position.set(.22, 1.62, 0); golfer.add(cap);
-}
-const armL = new THREE.Mesh(new THREE.CapsuleGeometry(.045, .5, 4, 8), shirtM), armR = armL.clone(); scene.add(armL, armR);
-const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, 1, 8), new THREE.MeshStandardMaterial({ color: 0xc0c4d0, metalness: 1, roughness: .2 })); scene.add(shaft);
-const head = new THREE.Mesh(new THREE.BoxGeometry(.1, .05, .06), new THREE.MeshStandardMaterial({ color: 0x2a2a35, metalness: .8, roughness: .3 })); scene.add(head);
-const aimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: .4, gapSize: .3, transparent: true, opacity: .8 }));
-scene.add(aimLine);
-const dust = new Particles(scene, 300, false);
-const rings = new Rings(scene, 5);
-motes(scene, 60, [-6, 6, .3, 3, -10, 4], { size: .03, opacity: .5, color: 0xfff6d8 });
-// glowing tracer behind the ball
-const TR_N = 260, tracer = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ map: dot(), color: 0xffe890, size: .34, transparent: true, opacity: .75, depthWrite: false, blending: THREE.AdditiveBlending }));
-tracer.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TR_N * 3), 3)); tracer.frustumCulled = false; tracer.geometry.setDrawRange(0, 0); scene.add(tracer);
-let trN = 0; const trLast = new THREE.Vector3();
-function trace(p, reset) {
-  if (reset) { trN = 0; trLast.copy(p); }
-  const d = trLast.distanceTo(p); if (d < .35 && !reset) return;
-  const k = Math.min(12, Math.ceil(d / .5));
-  for (let i = 1; i <= k && trN < TR_N; i++) tracer.geometry.attributes.position.setXYZ(trN++, lerp(trLast.x, p.x, i / k), lerp(trLast.y, p.y, i / k) + .07, lerp(trLast.z, p.z, i / k));
-  trLast.copy(p); tracer.geometry.attributes.position.needsUpdate = true; tracer.geometry.setDrawRange(0, trN);
-}
+// ---------- ball, trail, guides ----------
+const ballM = new THREE.Mesh(new THREE.SphereGeometry(.07, 24, 16), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: .3, clearcoat: .6, emissive: 0xffffff, emissiveIntensity: .12 })); ballM.castShadow = true; scene.add(ballM);
+const blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: dot(), color: 0, transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); scene.add(blob);
+const TN = 90, trG = new THREE.BufferGeometry(); trG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TN * 6), 3)); trG.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TN * 8), 4)); { const I = []; for (let i = 0; i < TN - 1; i++) { const a = i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } trG.setIndex(I); } const trail = new THREE.Mesh(trG, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })); trail.frustumCulled = false; scene.add(trail); const trP = [];
+const GN = 46, dots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: .85, depthWrite: false, fog: false }), GN); dots.frustumCulled = false; dots.setColorAt(0, C(0xffffff)); scene.add(dots);
+const goal = new THREE.Group(), goalR = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe25a, transparent: true, opacity: .9, depthWrite: false, depthTest: false, fog: false })), goalB = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 24, 1, true).translate(0, .5, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying float y, e; void main(){ y = position.y; vec4 p = modelViewMatrix * vec4(position, 1.); e = abs(dot(normalize(normalMatrix * vec3(normal.x, 0., normal.z)), normalize(p.xyz))); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float y, e; void main(){ float k = 1. - clamp(y, 0., 1.); gl_FragColor = vec4(vec3(1., .82, .3) * k * k * e * e * .6, 1.); }' })); goal.add(goalR, goalB); scene.add(goal);
+const SN = 15, slope = new THREE.InstancedMesh(new THREE.CircleGeometry(.045, 8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .8, depthWrite: false }), SN * SN); slope.frustumCulled = false; slope.setColorAt(0, C(0xffffff)); scene.add(slope); const sl = Array.from({ length: SN * SN }, () => ({ x: 0, z: 0, gx: 0, gz: 0, u: Math.random(), on: false }));
+const bits = new Particles(scene, 340, false), spark = new Particles(scene, 420, true), rings = new Rings(scene, 6);
+const WN = 34, windM = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, .018), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .32, depthWrite: false, side: THREE.DoubleSide, fog: false }), WN), windP = Array.from({ length: WN }, () => ({ x: rand(-14, 14), y: rand(.6, 6), z: rand(-26, 2), l: rand(.6, 1.6), p: rand(0, 6) })); windM.frustumCulled = false; scene.add(windM);
+const flag = makeFlag(); scene.add(flag); const _o = new THREE.Object3D(), _col = new THREE.Color();
 
-function paintHole(h) {
-  while (world.children.length) world.remove(world.children[0]);
-  const X0 = -90, X1 = 90, Z0 = -280, Z1 = 30, PX = 3;          // 3 px per metre
-  const tex = canvasTex((X1 - X0) * PX, (Z1 - Z0) * PX, (c, w, hh) => {
-    const toX = x => (x - X0) * PX, toY = z => (z - Z0) * PX;
-    c.fillStyle = '#4f8a35'; c.fillRect(0, 0, w, hh);
-    for (let i = 0; i < 4000; i++) { c.fillStyle = Math.random() < .5 ? 'rgba(40,90,30,.25)' : 'rgba(120,170,80,.2)'; c.fillRect(Math.random() * w, Math.random() * hh, 2, 2); }
-    c.lineCap = 'round'; c.lineJoin = 'round';
-    const fair = h.fair.length ? h.fair : [[0, -5], [0, -6]];
-    for (const [col, wd] of [['#6db347', FAIR_W * 2 * PX]]) { c.strokeStyle = col; c.lineWidth = wd; c.beginPath(); fair.forEach((p, i) => i ? c.lineTo(toX(p[0]), toY(p[1])) : c.moveTo(toX(p[0]), toY(p[1]))); c.stroke(); }
-    c.fillStyle = '#6db347'; c.beginPath(); c.arc(toX(0), toY(0), 6 * PX, 0, 7); c.fill();
-    c.fillStyle = '#7cc653'; c.beginPath(); c.arc(toX(h.pin[0]), toY(h.pin[1]), h.green * PX, 0, 7); c.fill();
-    c.strokeStyle = 'rgba(255,255,255,.08)'; c.lineWidth = 6;
-    for (let z = 0; z > -280; z -= 8) { c.beginPath(); c.moveTo(0, toY(z)); c.lineTo(w, toY(z)); c.stroke(); }
-    for (const b of h.bunkers) { c.fillStyle = '#e8d6a0'; c.beginPath(); c.arc(toX(b[0]), toY(b[1]), b[2] * PX, 0, 7); c.fill(); }
-    for (const wv of h.water) { c.fillStyle = '#2f7fd8'; c.beginPath(); c.arc(toX(wv[0]), toY(wv[1]), wv[2] * PX, 0, 7); c.fill(); c.strokeStyle = '#e8d6a0'; c.lineWidth = 4; c.stroke(); }
-  });
-  tex.anisotropy = 16;
-  const g = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0, Z1 - Z0), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
-  g.rotation.x = -Math.PI / 2; g.position.set((X0 + X1) / 2, 0, (Z0 + Z1) / 2); g.receiveShadow = true; world.add(g);
-  const outer = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.MeshStandardMaterial({ color: 0x4a8232, roughness: 1 }));
-  outer.rotation.x = -Math.PI / 2; outer.position.set(0, -.02, -120); world.add(outer);
-  for (const wv of h.water) { const m = new THREE.Mesh(new THREE.CircleGeometry(wv[2], 40), new THREE.MeshStandardMaterial({ color: 0x1f5f96, roughness: .08, metalness: .55, normalMap: rippleNormals(), normalScale: new THREE.Vector2(.35, .35), envMapIntensity: 2 })); m.rotation.x = -Math.PI / 2; m.position.set(wv[0], .02, wv[1]); world.add(m); }
-  // flag
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, 2.3, 8), new THREE.MeshStandardMaterial({ color: 0xffffff })); pole.position.set(h.pin[0], 1.15, h.pin[1]); pole.castShadow = true; world.add(pole);
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(.6, .4), new THREE.MeshStandardMaterial({ color: 0xe8302a, side: THREE.DoubleSide })); flag.position.set(h.pin[0] + .3, 2.08, h.pin[1]); world.add(flag);
-  const cup = new THREE.Mesh(new THREE.CircleGeometry(.11, 20), new THREE.MeshBasicMaterial({ color: 0x111111 })); cup.rotation.x = -Math.PI / 2; cup.position.set(h.pin[0], .012, h.pin[1]); world.add(cup);
-  // trees along the sides, grass in the rough and a short cut around the tee
-  const spots = [];
-  for (let i = 0; i < 90; i++) { const z = -rand(0, 270), x = (i % 2 ? 1 : -1) * rand(30, 80); if (surface(h, x, z) === 'rough') spots.push([x, z, rand(.9, 1.7)]); }
-  trees(world, spots);
-  grass(world, 2600, () => { const x = rand(-24, 24), z = rand(-45, 7), s = surface(h, x, z); return s === 'rough' ? [x, z] : null; }, { h: .32, a: 0x3a7228, b: 0x86b84a });
-  grass(world, 1500, () => { const x = rand(-9, 9), z = rand(-14, 6); return Math.hypot(x, z) < 1.2 || surface(h, x, z) !== 'fairway' ? null : [x, z]; }, { h: .07, a: 0x5aa03a, b: 0x8fd05a });
+// ---------- golfers: built from parts and posed around the swing plane; the club angle is exactly the phone's ----------
+const HANDS0 = V(-.45, .73, 0), A0 = HANDS0.clone().multiplyScalar(-1).normalize(), CL = HANDS0.length() - .02, NRM = V().crossVectors(A0, Z).normalize(), LEAN = .34;
+const shaftM = new THREE.MeshStandardMaterial({ color: 0xd4d8e2, metalness: 1, roughness: .22 }), gripM = new THREE.MeshStandardMaterial({ color: 0x22242c, roughness: .8 }), SHAFT = new THREE.CylinderGeometry(.0085, .011, 1, 8).translate(0, -.5, 0), GRIP = new THREE.CylinderGeometry(.017, .013, .24, 10).translate(0, -.03, 0);
+class Golfer {
+  constructor(i) {
+    this.i = i; const g = this.g = new THREE.Group(), T = this.T = new THREE.Group(), tint = m => { m.material = m.material.clone(); m.material.color.set(PCOLORS[i]).lerp(_col.set(0xffffff), .06); return m; }, get = n => { const w = new THREE.Group(); w.add(part(folkM, n).clone()); return w; }; this.col = PCOLORS[i];
+    this.legs = get('legs'); this.legs.rotation.y = Math.PI / 2; const sh = get('shirt'); sh.traverse(o => o.isMesh && tint(o)); const co = get('collar'); this.body = new THREE.Group(); this.body.add(sh, co); sh.position.y = co.position.y = -.7; this.body.rotation.order = 'YXZ'; this.lean = new THREE.Group(); this.lean.add(this.body); this.body.rotation.y = Math.PI / 2; this.lean.position.y = .7; this.head = get('head_' + i); this.head.rotation.order = 'YXZ'; this.arm = [0, 1].map(() => { const u = get('upper'), f = get('fore'); u.traverse(o => o.isMesh && tint(o)); f.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.set([0xf6eee6, 0x9aa3b8, 0x66c04a, 0xffd23c][i]); } }); g.add(u, f); return { u, f }; });
+    this.hand = get('hand'); this.club = new THREE.Group(); this.sh = new THREE.Mesh(SHAFT, shaftM); this.gr = new THREE.Mesh(GRIP, gripM); this.sh.scale.y = CL - .03; this.sh.castShadow = true; this.heads = {}; this.hd = new THREE.Group(); for (const n of ['driver', 'iron', 'wedge', 'putter']) { const h = part(clubM, n).clone(); this.heads[n] = h; this.hd.add(h); } this.club.add(this.sh, this.gr); g.add(this.legs, this.lean, this.head, this.hand, this.club, this.hd); scene.add(g); this.th = 0; this.tw = 0; this.look = 0; this.joy = 0; this.sad = 0; this.idle = i * 1.7; g.visible = false; this.holding = true;
+  }
+  tool(n) { for (const k in this.heads) this.heads[k].visible = k === n; }
+  // th: club angle in degrees, + = back swing; tw: how the face is turned
+  pose(dt, t) {
+    const jump = this.joy > 0 ? Math.abs(Math.sin(this.joy * 7)) * .34 : 0, th = this.th, bk = clamp(th, -130, 130), yaw = -bk * .0078, br = Math.sin(t * 2 + this.idle) * .008; this.joy = Math.max(0, this.joy - dt); this.sad = Math.max(0, this.sad - dt); const sad = Math.min(1, this.sad * 2), P = this.g; P.children.forEach(c => { c.position.z += 0; });
+    this.legs.position.set(-.86, jump, 0); this.legs.rotation.y = Math.PI / 2 + yaw * .28; this.lean.position.set(-.86, .7 + jump + br, 0); this.lean.rotation.z = -(this.free ? .06 + sad * .3 : LEAN); this.body.rotation.y = Math.PI / 2 + yaw;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), ln = -this.lean.rotation.z, cx = -.86 + Math.sin(ln) * .36, chY = .7 + Math.cos(ln) * .36 + jump + br; this.head.position.set(-.86 + Math.sin(ln) * .47, .7 + Math.cos(ln) * .46 + jump + br, 0); const lk = this.look = damp(this.look, this.lookT || 0, 6, dt); this.head.rotation.set((this.free ? .05 + sad * .5 : lerp(.42, .02, lk)) - jump * .5, this.free ? this.g.userData.face || Math.PI / 2 : Math.PI / 2 + yaw * .12 + lk * 1.25, 0); this.head.scale.setScalar(1.04);
+    let hx, hy, hz; if (this.free) { const w = this.joy > 0 ? 1 : 0; for (let k = 0; k < 2; k++) { const s = k ? 1 : -1; _a.set(cx + s * .19 * sy, chY - .02, s * .19 * cy); _b.set(cx + .14 + w * .02, chY - .4 + w * (.78 + Math.sin(t * 16 + k) * .06), s * (.27 + w * .08)); this.limb(k, _a, _b, s); } this.hand.position.copy(_b); this.club.visible = this.hd.visible = this.hand.visible = false; return; }
+    this.club.visible = this.hd.visible = this.hand.visible = true; const ph = clamp(th * .6, -112, 112) * D2R, c0 = _c.set(HANDS0.x - cx, HANDS0.y - .7 - Math.cos(LEAN) * .36, 0), L = c0.length(); c0.multiplyScalar(1 / L); const reach = L * (1 + .12 * Math.abs(Math.sin(ph))); hx = cx + c0.x * Math.cos(ph) * reach; hy = chY + c0.y * Math.cos(ph) * reach; hz = Math.sin(ph) * reach; this.hand.position.set(hx, hy, hz);
+    for (let k = 0; k < 2; k++) { const s = k ? 1 : -1; _a.set(cx - s * .19 * sy * -1, chY - .02, s * .19 * cy); this.limb(k, _a, _b.set(hx, hy, hz + (k ? .03 : -.02)), s); }
+    const r = th * D2R; _d.copy(A0).multiplyScalar(Math.cos(r)).addScaledVector(Z, Math.sin(r)); this.club.position.set(hx, hy, hz); this.club.quaternion.setFromUnitVectors(_e.set(0, -1, 0), _d); this.hd.position.set(hx, hy, hz).addScaledVector(_d, CL); _q.setFromAxisAngle(NRM, r); this.hd.quaternion.copy(_q).multiply(new THREE.Quaternion().setFromAxisAngle(A0, clamp(this.tw, -1.2, 1.2) * .8)); this.hd.updateMatrix();
+  }
+  limb(k, a, b, s) { const { u, f } = this.arm[k], L = a.distanceTo(b), l = Math.max(.24, L * .505), h = Math.sqrt(Math.max(0, l * l - L * L / 4)); _e.addVectors(a, b).multiplyScalar(.5); _e.y -= h * .8; _e.z += s * h * .6; rod(u, a, _e, .155); rod(f, _e, b, .17); }
+  place(p, a) { this.g.position.copy(p); this.g.rotation.y = -a; }
 }
+function rod(m, a, b, r) { const L = a.distanceTo(b); m.position.copy(a); m.quaternion.setFromUnitVectors(UP, V().subVectors(b, a).multiplyScalar(1 / Math.max(L, 1e-4))); m.scale.set(r, L, r); }
+const GF = [0, 1, 2, 3].map(i => new Golfer(i));
 
-const UP = new THREE.Vector3(0, 1, 0);
-const R_MAP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 26.6 * D2R)
-  .multiply(new THREE.Quaternion().setFromAxisAngle(UP, -Math.PI / 2));   // your left → towards the target, tilted to the ball
-const refInv = new THREE.Quaternion(), qRel = new THREE.Quaternion(), qAim = new THREE.Quaternion();
-const _v = new THREE.Vector3(), _w = new THREE.Vector3();
-const L = 1.0;
-
+const COURSES = [{ id: 'first', name: 'First Three', sub: 'Meadow, maples and a sea cliff', holes: [0, 1, 2], col: '#7ef0a4' }, { id: 'wild', name: 'Wild Three', sub: 'Canyon, island green, frozen lake', holes: [4, 6, 7], col: '#ffb05a' }, { id: 'tour', name: 'Grand Tour', sub: 'All nine holes, all seven places', holes: [0, 1, 2, 3, 4, 5, 6, 7, 8], col: '#ffd84a' }];
+const TERMS = { '-3': 'Albatross!', '-2': 'Eagle!', '-1': 'Birdie!', 0: 'Par!', 1: 'Bogey', 2: 'Double bogey' }, H = Math.PI / 180;
 export const Golf = {
-  id: 'golf', scene, camera,
+  id: 'golf', scene, camera, swingOn: 1e9, HOLES, CLUBS, camK: 1,
   howto: {
-    title: 'Golf', color: '#7cc653', pose: 'club',
-    phone: 'Golf: phone pointing at the floor, both hands, screen facing the TV. Hold still, then swing.',
-    lines: [
-      'Hold the phone with both hands like a club grip, top edge pointing at the floor, screen facing the TV.',
-      'Hold still for a moment: that sets your address (you hear a click). Swing back to one side, then through.',
-      'The ball is struck as the club passes the address point. Faster swing = further. Twisting the face curves it.',
-      'Thumbstick: left/right to aim, up/down to change club. Putting is the same swing, just gentle.'
-    ]
+    title: 'Golf', color: '#7cc653', pose: 'club', phone: 'Golf: hold the phone like a club, top edge at the floor. Hold still, then swing.',
+    lines: ['Hold the phone in both hands like a golf club, top edge pointing at the floor.', 'Hold still for a moment until it clicks. Then swing back, and through the ball.', 'A faster swing goes further. Try to land the bar in the green zone.', 'Putting is the same swing, just small and gentle.', 'Thumbstick: left and right to aim, up and down to change club. Up to 4 golfers take turns.']
   },
-  enter() {
-    Object.assign(this, { hole: 0, strokes: [0, 0, 0], total: 0, state: 'address', msg: '', msgT: 0, still: 0, ready: false, club: 0, aim: 0, jyPrev: 0 });
-    this.ball = { p: new THREE.Vector3(), v: new THREE.Vector3(), spin: 0, last: new THREE.Vector3() };
-    this.hist = [];
-    this.loadHole(0);
+  enter() { this.state = 'setup'; this.t = 0; this.sel = 0; this.hover = -1; this.want = clamp(players.filter(p => p.active && p.mode === 'phone').length, 1, 4); this.easy = this.easy !== false; this.P = []; this.cx = this.cy = 0; this.b = this.b || newBall(); this.meter = 0; this.msg = null; this.fw = 0; this.steep = 0; this.guideN = 0; this.solver = null; this.club = 0; this.aim = 0; this.cine = null; this.jp = [0, 0]; this.hideAll(); if (!this.F) { const g = buildHole(0, scene); for (let r = g.next(); ; r = g.next()) if (r.done) { this.useHole(r.value); break; } } this.titleCam(0); },
+  begin() { audio(); },
+  exit() { if (this.amb) this.amb.stop(); if (this.builder) { this.builder = null; this.pend && this.pend.g && dispose(this.pend.g); } },
+  hideAll() { GF.forEach(g => { g.g.visible = false; g.joy = 0; }); ballM.visible = blob.visible = goal.visible = trail.visible = dots.visible = slope.visible = false; },
+  useHole(F) {
+    if (this.F && this.F !== F) { dispose(this.F.g); this.F.mt.dispose(); } this.F = F; F.g.visible = true; const T = F.T; scene.fog.color.set(T.fog[0]); scene.fog.near = T.fog[1]; scene.fog.far = T.fog[2]; if (!quality.min) scene.environment = F.env; scene.environmentIntensity = T.env.intensity; hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2] * (quality.min ? 1.6 : 1); sun.color.set(T.sun[0]); sun.intensity = T.sun[1]; this.sunD = V(...T.sun[2]).multiplyScalar(1.7);
+    const w = rand(...T.wind), a = rand(0, 6.28); this.wind = { x: Math.cos(a) * w, z: Math.sin(a) * w, s: w }; setWind(this.wind.x * .3 + .05, this.wind.z * .3); flag.position.copy(F.pin); flag.userData.set(String((this.k || 0) + 1), '#e8382c', this.wind.x, this.wind.z); if (this.amb) this.amb.stop(); this.amb = new Ambience({ ...T.song, windVol: .03 + w * .012 }); goal.visible = false;
   },
-  loadHole(i) {
-    this.hole = i; this.H = HOLES[i]; paintHole(this.H);
-    this.ball.p.set(0, 0, 0); this.ball.last.set(0, 0, 0);
-    this.setupShot();
-    this.msg = 'Hole ' + (i + 1) + ' · Par ' + this.H.par; this.msgT = 2.5;
+  // ---- people and phones ----
+  phones() { return players.filter(p => p.active).map(p => p.n); },
+  dev(g = this.cur) { const L = this.phones(); return L.length ? players[L.includes(g) ? g : L[g % L.length]] : inp; },
+  shared(g) { return this.dev(g).n !== g && this.P.length > 1; },
+  onJoin(n) { if (this.state === 'setup') { this.want = Math.max(this.want, players.filter(p => p.active && p.mode === 'phone').length); return; } if (this.state !== 'over' && n >= this.P.length && this.P.length < 4) { while (this.P.length <= n) this.addP(this.P.length, true); } },
+  onLeave() { this.ready = false; },
+  addP(i, late) { this.P.push({ i, s: [], b: newBall(), n: 0, done: !!late, late: !!late, hand: 1, wets: 0, name: 'Player ' + (i + 1) }); },
+  startRound(c) { this.course = c; this.P = []; for (let i = 0; i < this.want; i++) this.addP(i); this.k = 0; this.nextHole(); },
+  // ---- between holes ----
+  nextHole() {
+    this.state = 'card'; this.t = 0; this.skip = false; const i = this.course.holes[this.k]; if (this.F.i === i) { this.pend = this.F; this.builder = null; } else { this.pend = null; this.builder = buildHole(i, scene, { mirror: false }); }
   },
-  pinDist() { return Math.hypot(this.H.pin[0] - this.ball.p.x, this.H.pin[1] - this.ball.p.z); },
+  startHole() {
+    this.useHole(this.pend); this.pend = null; this.hideAll(); this.P.forEach(p => { Object.assign(p, { n: 0, done: false, wets: 0, holed: false }); Object.assign(p.b, newBall()); p.b.y = this.F.at(0, 0); }); this.state = 'fly'; this.t = 0; this.cur = this.order()[0]; this.F.regrass(0, 0, 0, -1); this.lineup(); this.camK = 1; sfx.swoosh();
+  },
+  // the others watch from beside the tee, or from beside the green
+  lineup(atPin) { const F = this.F, B = this.P[this.cur] && this.P[this.cur].b; let k = 0; for (const p of this.P) { const g = GF[p.i]; g.g.visible = !p.late || true; g.free = p.i !== this.cur; if (!g.free) continue; let x, z, f; if (atPin) { const a = Math.atan2(F.pin.x - B.x, F.pin.z - B.z) + (k % 2 ? -1 : 1) * (.75 + (k >> 1) * .3); x = F.pin.x + Math.sin(a) * 4.2; z = F.pin.z + Math.cos(a) * 4.2; f = Math.atan2(F.pin.x - x, F.pin.z - z); } else { x = 2.7 + (k % 2) * .75; z = -2.3 + k * 1.05; f = -Math.PI / 2 - .5; } k++; g.g.position.set(x, F.at(x, z), z); g.g.rotation.y = f - Math.PI / 2; const r = g.g.rotation.y; g.g.position.x += .86 * Math.cos(r); g.g.position.z += -.86 * Math.sin(r); g.g.userData.face = Math.PI / 2; } },
+  order() { const A = this.P.filter(p => !p.done); if (!A.length) return []; const F = this.F, d = p => Math.hypot(p.b.x - F.pin.x, p.b.z - F.pin.z), last = p => p.s.length ? p.s[p.s.length - 1] || 9 : 0; return A.sort((a, b) => !a.n && !b.n ? last(a) - last(b) || a.i - b.i : !a.n ? -1 : !b.n ? 1 : d(b) - d(a)).map(p => p.i); },
+  // ---- one shot ----
   setupShot() {
-    const d = this.pinDist(), surf = surface(this.H, this.ball.p.x, this.ball.p.z);
-    this.club = surf === 'green' ? 3 : d > 150 ? 0 : d > 70 ? 1 : d > 8 ? 2 : 3;
-    this.aim = Math.atan2(this.H.pin[0] - this.ball.p.x, -(this.H.pin[1] - this.ball.p.z));
-    this.state = 'address'; this.ready = false; this.still = 0;
+    const p = this.P[this.cur], b = p.b, F = this.F; this.b = b; b.y = F.at(b.x, b.z); b.mode = 'rest'; const g = GF[this.cur]; this.lie = F.surf(b.x, b.z); this.dist = Math.hypot(F.pin.x - b.x, F.pin.z - b.z); this.state = 'address'; this.t = 0; this.still = 0; this.ready = false; this.back = false; this.meter = 0; this.shotP = null; this.need = null; this.charge = 0; this.charging = false; this.cine = null; this.hold = this.shared(this.cur) && this.lastDev === this.dev().n && this.lastCur !== this.cur ? 1.6 : .1; this.lastDev = this.dev().n; this.lastCur = this.cur; g.th = 0; g.tw = 0; g.lookT = 0; g.look = 0; g.free = false; trP.length = 0; ballM.visible = blob.visible = true;
+    this.lineup(p.n > 0 && this.dist < 30); this.aim = Math.atan2(F.pin.x - b.x, -(F.pin.z - b.z)); this.solver = this.solve(true); this.nudge = 0; this.camK = 1; this.greenSlopes(); const dv = this.dev(); if (dv.mode === 'phone') { dv.send({ t: 'hint', text: p.name + ': point at the floor, hold still, then swing' }); buzz(40, dv.n); }
+    if (this.grassAt !== b.x + b.z) { F.regrass(b.x, b.z, Math.sin(this.aim), -Math.cos(this.aim)); this.grassAt = b.x + b.z; }
   },
-  press(k) {
-    if (this.state === 'over') { if (k === 'a') this.enter(); else go(games.menu); return; }
-    if (k === 'b') go(games.menu);
-    if (k === 'a' && inp.mode === 'mouse' && this.state === 'address') { this.mouseCharge = 0; this.charging = true; }
-  },
-  release(k) {
-    if (k === 'a' && this.charging) {            // mouse fallback: hold to charge, release to hit straight
-      this.charging = false;
-      const c = CLUBS[this.club];
-      this.launch(clamp(this.mouseCharge, .05, 1) * c.max, 0, 0);
+  sim(club, aim, power, path) { const F = this.F, b = this.tb = Object.assign(this.tb || newBall(), { x: this.b.x, y: this.b.y, z: this.b.z, vx: 0, vy: 0, vz: 0, mode: 'rest' }); launch(b, club, aim, power, 0, 0, SURF[this.lie].lie || 1); return run(b, F, this.wind.x, this.wind.z, this.mag(), 1 / 60, path, club === PUTT ? 5 : 4); },
+  mag() { return this.easy ? 3 : 1; },
+  reachP(b) { return Math.hypot(b.x - this.b.x, b.z - this.b.z); },
+  // looks ahead: which club, where to aim, how much power. Runs a few milliseconds per frame
+  * solve(auto) {
+    const F = this.F, B = this.b, H0 = F.H; let tx = F.pin.x, tz = F.pin.z, D = this.dist; const onG = this.lie === 'green' || (this.lie === 'fairway' && F.gsd(B.x, B.z) > -3 && D < 17);
+    if (auto) {
+      this.lay = false; if (onG) this.club = PUTT; else {
+        const top = this.lie === 'sand' ? 2 : this.lie === 'fairway' ? 0 : 1, b0 = this.sim(top, this.aim, .96), mx = this.reachP(b0); yield; let bend = false; if (H0.path.length > 2 && D > 60) { const m = H0.path[1], dm = Math.hypot(m[0] - B.x, m[1] - B.z), pd = dm + Math.hypot(m[0] - tx, m[1] - tz); bend = m[1] < B.z - 25 && (pd > D * 1.012 || D > mx); }
+        if (D > mx || bend) { let best = null; const P = H0.path; for (let i = 1; i < P.length; i++) for (let u = 0; u <= 1; u += .125) { const x = lerp(P[i - 1][0], P[i][0], u), z = lerp(P[i - 1][1], P[i][1], u), d = Math.hypot(x - B.x, z - B.z), s = F.surf(x, z); if (z > B.z - 20 || d > mx * .97 || (s !== 'fairway' && s !== 'green')) continue; const left = Math.hypot(x - tx, z - tz), sc = -left - (F.wet(x, z - 9) || F.wet(x, z + 9) ? 30 : 0); if (!best || sc > best[2]) best = [x, z, sc]; } if (best) { tx = best[0]; tz = best[1]; D = Math.hypot(tx - B.x, tz - B.z); this.lay = true; this.aim = Math.atan2(tx - B.x, -(tz - B.z)); } }
+        this.club = top; for (let c = 4; c >= top; c--) { const r = this.reachP(this.sim(c, this.aim, .97)); yield; if (r > D * 1.02) { this.club = c; break; } }
+      } this.tx = tx; this.tz = tz; this.aim0 = this.aim;
+    } else { tx = this.tx; tz = this.tz; D = Math.hypot(tx - B.x, tz - B.z); }
+    const c = this.club, putt = c === PUTT, tgt = putt ? D + (this.easy ? .32 : .5) : D; let p = .5, off = this.aim - (this.aim0 || 0);
+    for (let it = 0; it < (auto && this.easy ? 4 : 1); it++) {
+      let lo = .03, hi = 1; for (let k = 0; k < 9; k++) { p = (lo + hi) / 2; const b = this.sim(c, this.aim, p), wetEarly = b.mode === 'water', r = putt && b.mode === 'cup' ? tgt : this.reachP(b); if (wetEarly && r < tgt * 1.06) lo = p; else if (Math.abs(r - tgt) < .04) break; else if (r < tgt) lo = p; else hi = p; if (k % 3 === 2) yield; }
+      if (auto && this.easy && it < 3) { const b = this.sim(c, this.aim, p); if (b.mode === 'cup') break; const a1 = Math.atan2(b.x - B.x, -(b.z - B.z)), a2 = Math.atan2(tx - B.x, -(tz - B.z)); this.aim += clamp((a2 - a1) * .95, -.25, .25); yield; }
     }
+    // over water: leave some room, so a slightly soft swing still gets across
+    if (this.easy && !putt) for (let k = 0; k < 7 && p < .95; k++) { const soft = this.sim(c, this.aim, Math.max(.03, p - .045)).mode === 'water'; yield; if (!soft || this.sim(c, this.aim, p + .06).mode === 'water') break; p += .012; yield; }
+    this.need = clamp(p, .03, 1); this.far = p > .985; const path = []; const e = this.sim(c, this.aim, this.need, path); this.end = { x: putt ? e.x : e.lx || e.x, z: putt ? e.z : e.lz || e.z, rx: e.x, rz: e.z, mode: e.mode }; this.guide(path, putt); void off;
   },
-  setTh0() { const d = _w.set(0, 0, -1).applyQuaternion(inp.q); this.th0 = Math.atan2(d.x, -d.y) / D2R; this.relPrev = 0; this.backSide = 0; this.backMax = 0; },
-  // clubhead position for the current phone orientation
-  clubAt(q, out) {
-    qRel.copy(q).multiply(refInv);
-    _v.set(0, -L, 0).applyQuaternion(qRel).applyQuaternion(R_MAP).applyQuaternion(qAim);
-    return out.copy(this.pivot).add(_v);
+  guide(path, putt) {
+    const n = path.length / 3, F = this.F; let k = 0; if (n > 2 && (this.easy || !putt)) { const want = Math.min(GN, putt ? Math.max(6, this.dist * 3 | 0) : 34); for (let i = 0; i < want; i++) { const j = Math.min(n - 1, Math.round((i + 1) / want * (n - 1))); let y = path[j * 3 + 1]; if (!putt && !this.easy && j > n * .4) break; if (putt) y = F.at(path[j * 3], path[j * 3 + 2]) + .05; dots.setMatrixAt(k, _o.matrix.makeTranslation(path[j * 3], y, path[j * 3 + 2])); k++; } } this.guideN = k; this.gp = path; this.gputt = putt;
   },
-  update(dt) {
-    this.msgT -= dt;
-    const b = this.ball, c = CLUBS[this.club];
-    qAim.setFromAxisAngle(UP, -this.aim);
-    this.swT = Math.max(0, (this.swT || 0) - dt);
-    this.pivot = (this.swT > 0 ? b.last : b.p).clone().add(new THREE.Vector3(-.45, .9, 0).applyQuaternion(qAim));
-    if (this.state === 'address') {
-      // aim + club with the thumbstick
-      this.aim += inp.jx * .7 * dt;
-      if (inp.jy > .6 && this.jyPrev <= .6) this.club = Math.max(0, this.club - 1);
-      if (inp.jy < -.6 && this.jyPrev >= -.6) this.club = Math.min(3, this.club + 1);
-      this.jyPrev = inp.jy;
-      if (this.charging) this.mouseCharge = Math.min(1, this.mouseCharge + dt / 1.2);
-      // address: pointing down and still → capture the pose
-      const down = _w.set(0, 0, -1).applyQuaternion(inp.qRaw).y < -.7;
-      if (down && inp.speed < 45) this.still += dt; else if (!this.ready) this.still = 0;
-      if (!this.ready && this.still > .45) { refInv.copy(inp.qsRaw).invert(); this.setTh0(); this.ready = true; this.hist = []; tone(990, .08, { type: 'square', vol: .06 }); }
-      if (this.ready && down && inp.speed < 30 && this.still > 1.4 && !this.backSide) { refInv.copy(inp.qsRaw).invert(); this.setTh0(); this.still = .5; }   // re-address if you settle again
-      if (this.ready) {
-        const ch = this.clubAt(inp.qRaw, new THREE.Vector3());      // the club is the phone, 1:1
-        // the swing is a pendulum in front of you: track the club's angle from straight down (left/right of you).
-        // Back-swing to one side, then come back through the address point: that's the strike.
-        const dir = _w.set(0, 0, -1).applyQuaternion(inp.q);
-        const th = Math.atan2(dir.x, -dir.y) / D2R, rel = th - this.th0;
-        const now = performance.now() / 1000;
-        this.hist.push({ t: now, s: inp.speed }); while (this.hist.length > 2 && now - this.hist[0].t > .3) this.hist.shift();
-        const putt = this.club === 3, need = putt ? 7 : 28;
-        if (Math.abs(rel) > need && (!this.backSide || Math.sign(rel) === this.backSide)) { this.backSide = Math.sign(rel); this.backMax = Math.max(this.backMax || 0, Math.abs(rel)); }
-        if (this.backSide && Math.abs(rel) < 4 && inp.speed < 25) { this.backSide = 0; this.backMax = 0; }   // came back slowly: no shot
-        if (this.backSide && Math.sign(rel) === -this.backSide && Math.sign(this.relPrev) !== -this.backSide) {
-          const peak = Math.max(...this.hist.map(h => h.s));
-          const minP = putt ? 25 : 140, span = putt ? 420 : 950;
-          if (peak > minP) {
-            const pw = clamp((peak - minP) / span, 0, 1) * clamp(this.backMax / (putt ? 30 : 80), .45, 1.1);
-            const speed = c.max * (putt ? clamp(pw, .04, 1) : .22 + .78 * clamp(pw, 0, 1));
-            const face = new THREE.Vector3(0, 1, 0).applyQuaternion(qRel);   // screen normal relative to address
-            const twist = Math.atan2(face.x, -face.z) * this.backSide;
-            this.backSide = 0; this.backMax = 0;
-            this.launch(speed, clamp(twist * .25, -.12, .12), clamp(twist / (30 * D2R), -1, 1));
-          } else { this.backSide = 0; this.backMax = 0; }
-        }
-        this.relPrev = rel;
-        this.drawClub(ch);
-      } else this.drawClub(this.pivot.clone().add(new THREE.Vector3(.45, -.9, 0).applyQuaternion(qAim)));
-    } else this.drawClub(inp.mode === 'mouse' ? this.pivot.clone().add(new THREE.Vector3(.35, .55, -.75).multiplyScalar(1 - this.swT * .6).applyQuaternion(qAim)) : this.clubAt(inp.qRaw, new THREE.Vector3()));   // follow-through
-    if (this.state === 'flight' || this.state === 'roll') { this.simulate(dt); if (this.state === 'flight') trace(b.p); }
-    tracer.material.opacity = this.state === 'address' ? 0 : .75; rings.update(dt);
-    if (this.state === 'rest') { this.t -= dt; if (this.t <= 0) this.afterShot(); }
-    // visuals
-    ballM.position.copy(b.p).add(new THREE.Vector3(0, .07, 0));
-    ballShadow.position.set(b.p.x, .015, b.p.z); ballShadow.visible = b.p.y > .05;
-    golfer.position.copy(this.swT > 0 ? b.last : b.p).add(new THREE.Vector3(-.75, 0, 0).applyQuaternion(qAim)); golfer.quaternion.copy(qAim);
-    golfer.visible = this.state === 'address' || this.swT > 0;
-    dust.update(dt, .02);
-    // aim line on putts and short shots
-    aimLine.visible = this.state === 'address';
-    if (aimLine.visible) {
-      const len = this.club === 3 ? Math.min(this.pinDist() + 2, 30) : 25;
-      const p0 = b.p.clone().add(new THREE.Vector3(0, .03, 0)), p1 = p0.clone().add(new THREE.Vector3(0, 0, -len).applyQuaternion(qAim));
-      aimLine.geometry.setFromPoints([p0, p1]); aimLine.computeLineDistances();
+  greenSlopes() { const F = this.F, on = this.dist < 22, R = Math.max(5, Math.min(11, this.dist + 2)), cx = lerp(F.pin.x, this.b.x, .4), cz = lerp(F.pin.z, this.b.z, .4); this.slopeOn = on; if (!on) return; sl.forEach((s, i) => { s.x = cx + (i % SN / (SN - 1) - .5) * 2 * R; s.z = cz + ((i / SN | 0) / (SN - 1) - .5) * 2 * R; s.on = F.gsd(s.x, s.z) > .3; if (s.on) { F.normal(s.x, s.z, _a); s.gx = _a.x; s.gz = _a.z; s.k = clamp(Math.hypot(_a.x, _a.z) / .07, 0, 1); slope.setColorAt(i, _col.setHSL(lerp(.42, .02, s.k), .9, .62)); } }); slope.instanceColor.needsUpdate = true; },
+  // ---- the swing: measured against the way you stood, so any grip and either hand works ----
+  address(dv) { this.d0 = V(0, 0, -1).applyQuaternion(dv.qsRaw); this.n0 = V(0, 1, 0).applyQuaternion(dv.qsRaw); this.r0 = V().crossVectors(this.n0, UP); if (this.r0.lengthSq() < .05) this.r0.set(1, 0, 0); this.r0.addScaledVector(this.d0, -this.r0.dot(this.d0)).normalize(); this.back = false; this.backMax = 0; this.sPrev = 0; this.hist = []; this.live = 0; },
+  powerOf(peak, putt) { return putt ? clamp((peak - 18) / 400, .02, 1) : clamp((peak - 110) / 900, .04, 1); },
+  swing(dv, dt) {
+    const g = GF[this.cur], p = this.P[this.cur], putt = this.club === PUTT, d = _a.set(0, 0, -1).applyQuaternion(dv.qRaw), cs = clamp(d.dot(this.d0), -1, 1), ang = Math.acos(cs) / H, pd = _b.copy(d).addScaledVector(this.d0, -cs), now = performance.now() / 1000;
+    this.hist.push([now, dv.speed]); while (this.hist.length > 2 && now - this.hist[0][0] > .28) this.hist.shift(); const need = putt ? 6 : 24;
+    const n1 = _c.set(0, 1, 0).applyQuaternion(dv.qRaw), nn = _d.copy(n1).addScaledVector(d, -n1.dot(d)), m0 = _e.copy(this.n0).addScaledVector(d, -this.n0.dot(d)); let tw = 0; if (cs > .3) tw = Math.atan2(V().crossVectors(m0, nn).dot(d), m0.dot(nn));
+    let s; if (!this.back) { s = Math.atan2(pd.dot(this.r0), cs) / H * p.hand; if (ang > need && pd.lengthSq() > 1e-4) { this.back = true; this.u = V().copy(pd).normalize(); p.hand = this.u.dot(this.r0) < -.35 ? -1 : 1; this.backMax = ang; this.sPrev = ang; s = ang; } }
+    if (this.back) {
+      if (cs > .1 && ang > this.backMax - 2) this.u.lerp(_b.normalize(), .15).normalize(); s = Math.atan2(d.dot(this.u), cs) / H; if (s < -90 && this.sPrev > 90) s += 360; this.backMax = Math.max(this.backMax, s); this.live = Math.max(this.live * Math.exp(-dt * 3), s < this.sPrev - .2 ? this.powerOf(dv.speed, putt) * this.backK(putt) : 0);
+      if (Math.abs(s) < 4 && dv.speed < (putt ? 12 : 30)) { this.back = false; this.backMax = 0; this.live = 0; }
+      else if (s <= 1.5 && this.sPrev > 1.5) { const peak = Math.max(...this.hist.map(h => h[1])); if (peak > (putt ? 16 : 105)) { g.th = 0; const tws = tw * p.hand; this.hit(this.powerOf(peak, putt) * this.backK(putt), tws, peak); return; } this.back = false; this.backMax = 0; this.live = 0; }
+      this.sPrev = s;
     }
-    this.updateCamera(dt);
+    g.th = s; g.tw = tw * p.hand; this.s = s;
   },
-  drawClub(ch) {
-    const p = this.pivot;
-    const mid = p.clone().add(ch).multiplyScalar(.5);
-    shaft.position.copy(mid); shaft.scale.y = p.distanceTo(ch); shaft.quaternion.setFromUnitVectors(UP, ch.clone().sub(p).normalize());
-    head.position.copy(ch); head.quaternion.copy(shaft.quaternion);
-    shaft.visible = head.visible = armL.visible = armR.visible = this.state === 'address' || this.swT > 0;
-    const sh = (this.swT > 0 ? this.ball.last : this.ball.p).clone().add(new THREE.Vector3(-.62, 1.35, 0).applyQuaternion(qAim));
-    for (const [arm, off] of [[armL, .1], [armR, -.1]]) {
-      const s = sh.clone().add(new THREE.Vector3(0, 0, off).applyQuaternion(qAim));
-      arm.position.copy(s).add(p).multiplyScalar(.5); arm.scale.y = s.distanceTo(p) / .6;
-      arm.quaternion.setFromUnitVectors(UP, p.clone().sub(s).normalize());
+  backK(putt) { return clamp(this.backMax / (putt ? 24 : 75), .5, 1.06); },
+  hit(p0, tw, peak) {
+    const p = this.P[this.cur], b = this.b, c = CLUBS[this.club], putt = this.club === PUTT, F = this.F; let pw = clamp(p0, .02, 1), e = 0; this.meter = pw; this.live = 0; if (this.need) { e = pw - this.need; if (this.easy) { const a = Math.abs(e), z = putt ? .13 : .11, q = putt ? .18 : .45; pw = this.need + Math.sign(e) * (a < z ? a * q : z * q + (a - z) * .9); pw = clamp(pw, .02, 1); } } this.err = e;
+    const dz = this.easy ? .2 : .07, tt = Math.sign(tw) * Math.max(0, Math.abs(tw) - dz), curve = putt ? 0 : clamp(tt * (this.easy ? .7 : 1.3), -1, 1), path = putt ? clamp(tt * .06, -.05, .05) * (this.easy ? .4 : 1) : clamp(tt * .05, -.05, .05); p.n++; this.twist = curve; this.from = V(b.x, b.y, b.z); this.safe = V(b.x, b.y, b.z);
+    const v = this.tb = Object.assign(this.tb || newBall(), { x: b.x, y: b.y, z: b.z, mode: 'rest' }); launch(v, this.club, this.aim, pw, path, curve, SURF[this.lie].lie || 1); const pth = []; run(v, F, this.wind.x, this.wind.z, this.mag(), 1 / 120, pth, 12); this.fut = { x: v.x, z: v.z, lx: v.land ? v.lx : v.x, lz: v.land ? v.lz : v.z, land: v.land, t: v.t, mode: v.mode };
+    launch(b, this.club, this.aim, pw, path, curve, SURF[this.lie].lie || 1); b.acc = 0; this.state = 'flight'; this.t = 0; this.shot = putt ? 'putt' : this.fut.land ? 'air' : 'air'; this.follow = 0; const g = GF[this.cur]; g.lookT = putt ? 0 : 1; this.mouseTh = 0; this.regr = false; this.solver = null; this.cine = null; this.cupSlow = false; trP.length = 0;
+    const dv = this.dev(), k = pw; tone(putt ? 950 : 420, .06, { vol: .5, f2: putt ? 500 : 190 }); noise(.05, { f: putt ? 2600 : 3400, vol: putt ? .25 : .5 }); buzz(25 + k * 50, dv.n); padSound(dv.n, { f: putt ? 900 : 1300, d: .05, vol: .5, f2: 300 });
+    if (!putt) { fx.hit(.3 + k * .6, { dir: [.2, .4], stop: .03 + k * .04 }); tone(1500, .05, { vol: .25 * k, f2: 700 }); noise(.35, { f: 500, f2: 2400, q: 1, vol: .3 * k }); rings.spawn(_a.set(b.x, b.y + .1, b.z), { color: 0xfff0b0, r: .5 + k * .7, d: .3, flat: true }); const col = this.lie === 'sand' ? ['#f4e2b0', '#e0c890'] : this.lie === 'snow' ? ['#ffffff', '#dfeaf8'] : ['#5f9a3a', '#86b84e', '#6a4a2a']; bits.spawn(_a, 12 + k * 20, col, 2.4 + k * 2.4, .035, -9, .9); }
+    const good = Math.abs(e) < (putt ? .07 : .06) && this.need, W = this.need == null ? '' : good ? 'Perfect!' : e > 0 ? (e > .22 ? 'Way too hard!' : 'A bit strong') : e < -.22 ? 'Too soft' : 'A bit soft'; this.say(W, good ? '#7ef0a4' : '#ffd84a', 1.5, curve > .25 ? 'curving right' : curve < -.25 ? 'curving left' : ''); if (good) { tone(1320, .12, { vol: .16 }); tone(1760, .18, { vol: .16, delay: .08 }); } this.kmh = Math.round(peak || 0); this.fut.good = good;
+  },
+  say(s, c = '#ffd84a', d = 2, sub = '') { this.msg = s ? { s, c, d, sub, t: 0 } : null; },
+  ev(n, k, s) {
+    const b = this.b, F = this.F, col = { sand: ['#f4e2b0', '#e8d6a0'], snow: ['#ffffff', '#dfeaf8'], waste: ['#d89a62', '#b8704a'], ice: ['#ffffff', '#c8ecff'] }[s] || ['#6db347', '#4f8a35', '#8fd05a']; _a.set(b.x, b.y + .05, b.z);
+    if (n === 'land') { if (k > 1.2) { bits.spawn(_a, Math.min(26, 4 + k * 1.6), col, 1 + k * .16, .05, -9, .7); noise(.07, { f: s === 'sand' || s === 'snow' ? 500 : 900, vol: clamp(k * .03, .05, .4) }); tone(s === 'ice' ? 1500 : 260, .07, { vol: clamp(k * .02, .04, .3), f2: s === 'ice' ? 900 : 120 }); if (k > 8) { fx.hit(.25, { stop: 0, dir: [0, .4] }); rings.spawn(_a, { color: 0xffffff, r: 1.3, d: .35, flat: true }); } } }
+    else if (n === 'water') { for (let i = 0; i < 3; i++) spark.spawn(_a, 22, ['#ffffff', '#bfeaff', '#7fd0f0'], 3 + i * 2, .09, -10, 1.1); rings.spawn(_a, { color: 0xbfeaff, r: 2.6, d: .7, flat: true }); if (F.lake) { F.lake.ripple(b.x, b.z, 3); } noise(.7, { f: 900, f2: 300, q: .5, vol: .5 }); }
+    else if (n === 'tree') { bits.spawn(_a, 40, F.H.theme === 'autumn' ? ['#e8541e', '#f7b23a'] : F.H.theme === 'sunset' ? ['#ff9ab8', '#ffc2d4'] : ['#5a9a34', '#8fc04a', '#3a7a34'], 3, .09, -4, 1.4); noise(.3, { f: 2600, q: .6, vol: .35 }); this.say('Into the leaves!', '#ffd84a', 1.2); }
+    else if (n === 'stick') { sfx.clang(); this.say('Off the flagstick!', '#7ef0a4', 1.4); fx.hit(.4); }
+    else if (n === 'cup') { tone(700, .05, { vol: .4, f2: 300 }); tone(420, .09, { vol: .35, delay: .07, f2: 200 }); tone(340, .08, { vol: .25, delay: .16, f2: 180 }); }
+  },
+  finishShot(mode) {
+    const p = this.P[this.cur], b = this.b, F = this.F, d = Math.hypot(b.x - this.from.x, b.z - this.from.z), left = Math.hypot(F.pin.x - b.x, F.pin.z - b.z), g = GF[this.cur], dv = this.dev(); this.state = 'rest'; this.t = 0; this.wait = 1.9;
+    if (mode === 'cup') {
+      p.done = p.holed = true; p.s[this.k] = p.n; const to = p.n - F.H.par, nm = p.n === 1 ? 'HOLE IN ONE!' : TERMS[to] || '+' + to; this.say(nm, to <= 0 ? '#ffd84a' : '#ffffff', 4, p.n + (p.n === 1 ? ' stroke' : ' strokes')); this.wait = 3.6; sfx.cheer(); buzz(220, dv.n); [0, 4, 7, 12].slice(0, to < 0 ? 4 : to === 0 ? 3 : 2).forEach((n, i) => tone(523 * Math.pow(2, n / 12), .3, { vol: .2, delay: .1 + i * .11, type: 'triangle' })); _a.copy(F.pin); _a.y += .1; spark.spawn(_a, to < 0 ? 90 : 44, ['#ffd84a', '#ffffff', PCOLORS[p.i], '#7ef0a4'], 5.5, .09, -6, 1.4); rings.spawn(_a, { color: 0xffd84a, r: 3, d: .6, flat: true }); ballM.visible = blob.visible = false; g.free = true; { const a = Math.atan2(this.from.x - F.pin.x, this.from.z - F.pin.z) + 1.7, x = F.pin.x + Math.sin(a) * 1.45, z = F.pin.z + Math.cos(a) * 1.45; g.g.rotation.y = Math.atan2(camera.position.x - x, camera.position.z - z) - Math.PI / 2; const r = g.g.rotation.y; g.g.position.set(x + .86 * Math.cos(r), F.at(x, z), z - .86 * Math.sin(r)); g.joy = 3.4; } GF.forEach(o => { if (o.free && o.g.visible && to <= 0) o.joy = 2.4; }); return;
     }
+    if (mode === 'water') { p.n++; p.wets++; this.say('Splash!', '#8fdcff', 2.4, '+1 stroke'); this.wait = 2.2; g.sad = 2; const s = this.safe; if (this.easy && p.wets >= 2 && F.H.par === 3) { const G = F.H.green, a = Math.atan2(-G[0], -G[1]); s.set(G[0] + Math.sin(a) * (G[2] + 1.5), 0, G[1] + Math.cos(a) * (G[2] + 1.5)); this.msg.sub = '+1 stroke, on to the drop zone'; } this.dropTo = s.clone(); }
+    else { this.say(this.shot === 'putt' ? (left < .6 ? 'So close!' : '') : Math.round(d) + ' m', '#fff', 1.8, this.shot === 'putt' ? left.toFixed(1) + ' m to go' : SURF[F.surf(b.x, b.z)].name + ' · ' + (left < 20 ? left.toFixed(1) : Math.round(left)) + ' m to the hole'); if (left < 4 && this.shot === 'air') { sfx.cheer(); g.joy = 1.4; GF.forEach(o => { if (o.free && o.g.visible) o.joy = 1.4; }); } if (this.shot === 'putt' && left < 1.2) this.wait = 1.3; }
+    if (p.n >= F.H.par + 5) { p.done = true; p.s[this.k] = p.n; this.say('Picked up', '#ffd84a', 2.2, p.n + ' strokes, on to the next'); this.dropTo = null; }
   },
-  launch(speed, pathAng, curve) {
-    const c = CLUBS[this.club], b = this.ball;
-    this.strokes[this.hole]++;
-    b.last.copy(b.p); this.swT = this.club === 3 ? .35 : .6; trace(b.p, true);
-    const dir = new THREE.Vector3(Math.sin(pathAng), 0, -Math.cos(pathAng)).applyQuaternion(qAim);
-    if (this.club === 3) { b.v.copy(dir).multiplyScalar(speed); this.state = 'roll'; b.spin = 0; }
-    else {
-      const el = c.loft * D2R;
-      b.v.copy(dir).multiplyScalar(speed * Math.cos(el)); b.v.y = speed * Math.sin(el);
-      b.spin = curve * (this.club === 0 ? 9 : 6); this.state = 'flight';
-    }
-    const strength = speed / c.max;
-    tone(this.club === 3 ? 900 : 380, .06, { vol: .5, f2: 200 }); noise(.05, { f: 3000, vol: .4 }); buzz(30 + strength * 40);
-    if (this.club !== 3) { fx.hit(.35 + strength * .75, { dir: [.3, .4], stop: .045 + strength * .04 }); tone(1500, .05, { vol: .25 * strength, f2: 700 }); noise(.3, { f: 500, f2: 2200, q: 1, vol: .3 * strength });
-      rings.spawn(b.p.clone().setY(.1), { color: 0xfff0b0, r: .5 + strength * .6, d: .3, flat: true }); dust.spawn(b.p, 10 + strength * 18, ['#5f9a3a', '#86b84e', '#6a4a2a'], 2.2 + strength * 2, .035, -9, .8); }
-    this.shotStart = b.p.clone();
-    this.msg = speed < 1 ? '' : (strength > .92 ? 'Crushed it!' : strength > .7 ? 'Nice strike' : this.club === 3 ? '' : 'Soft one'); this.msgT = 1.2;
+  afterShot() { if (this.dropTo) { Object.assign(this.b, { x: this.dropTo.x, z: this.dropTo.z, y: this.F.at(this.dropTo.x, this.dropTo.z) }); this.dropTo = null; } const o = this.order(); if (!o.length) return this.holeDone(); this.cur = o[0]; this.setupShot(); },
+  holeDone() { this.P.forEach(p => { if (p.late) { p.late = false; p.s[this.k] = null; } }); this.k++; if (this.k >= this.course.holes.length) return this.finish(); this.nextHole(); },
+  tot(p) { let s = 0, par = 0, n = 0; this.course.holes.forEach((h, i) => { if (p.s[i]) { s += p.s[i]; par += HOLES[h].par; n++; } }); return { s, to: s - par, n }; },
+  finish() {
+    const R = this.P.map(p => ({ p, ...this.tot(p) })).filter(r => r.n).sort((a, b) => a.to - b.to), w = R[0], key = 'golf-' + this.course.id + (this.easy ? '' : '-pro'), par = this.course.holes.reduce((a, h) => a + HOLES[h].par, 0), tp = n => n === 0 ? 'Even par' : n > 0 ? n + ' over par' : -n + ' under par'; this.state = 'over'; this.t = 0; this.R = R; let best = false; if (this.P.length === 1 && w.n === this.course.holes.length) { const prev = store.get(key); best = !prev || w.s < prev; if (best) store.set(key, w.s); }
+    const tie = R.length > 1 && R[0].to === R[1].to; this.over = this.P.length === 1 ? { title: w.to <= 0 ? 'Bravo!' : 'Round complete', lines: [w.s + ' strokes', tp(w.to) + ' · par ' + par, this.P[0].s.join('  ·  ') + '  by hole'], best, col: '#2f9a4a' } : { title: tie ? 'It’s a tie!' : w.p.name + ' wins!', lines: R.map(r => r.p.name + ': ' + r.s + ' strokes, ' + tp(r.to)), best: false, col: tie ? '#2f9a4a' : PCOLORS[w.p.i] };
+    const F = this.F; this.hideAll(); flag.visible = true; R.forEach((r, i) => { const g = GF[r.p.i]; g.free = true; g.g.visible = true; const x = F.pin.x + (i - (R.length - 1) / 2) * 1.25, z = F.pin.z + 1.6 + (i ? .5 : 0); g.g.rotation.y = -Math.PI / 2; g.g.position.set(x, F.at(x, z) + (i ? 0 : .0), z - .0); g.g.position.x += .86 * Math.cos(g.g.rotation.y); g.g.position.z -= .86 * Math.sin(g.g.rotation.y); g.joy = i ? .01 : 9; g.sad = 0; }); sfx.cheer(); this.boom = .3;
   },
-  simulate(dt) {
-    const b = this.ball, steps = 8, h = dt / steps;
-    for (let s = 0; s < steps; s++) {
-      if (this.state === 'flight') {
-        const sp = b.v.length();
-        b.v.addScaledVector(b.v, -.0032 * sp * h);       // drag
-        b.v.y -= 9.8 * h;
-        const side = new THREE.Vector3(-b.v.z, 0, b.v.x).normalize();   // right of travel
-        b.v.addScaledVector(side, b.spin * h); b.spin *= 1 - .25 * h;
-        b.p.addScaledVector(b.v, h);
-        if (b.p.y <= 0) {
-          b.p.y = 0;
-          const sf = surface(this.H, b.p.x, b.p.z);
-          if (sf === 'water') { this.water(); return; }
-          const S = SURF[sf];
-          dust.spawn(b.p.clone().add(new THREE.Vector3(0, .05, 0)), sf === 'sand' ? 18 : 6, sf === 'sand' ? ['#e8d6a0'] : ['#6db347', '#4f8a35'], 1.5, .05, -9, .6);
-          b.v.y = -b.v.y * S.e; b.v.x *= S.keep; b.v.z *= S.keep;
-          if (b.v.y < 1.2) { b.v.y = 0; this.state = 'roll'; }
-          else tone(500, .04, { vol: .15 });
-        }
-      } else if (this.state === 'roll') {
-        const sf = surface(this.H, b.p.x, b.p.z);
-        if (sf === 'water') { this.water(); return; }
-        const sp = Math.hypot(b.v.x, b.v.z), dec = SURF[sf].roll * h;
-        if (sp <= dec) { b.v.set(0, 0, 0); this.rest(); return; }
-        b.v.multiplyScalar((sp - dec) / sp);
-        b.p.addScaledVector(b.v, h); b.p.y = 0;
-        // the cup
-        const dx = b.p.x - this.H.pin[0], dz = b.p.z - this.H.pin[1];
-        if (Math.hypot(dx, dz) < .11 && sp < 2.4) { this.holed(); return; }
-        if (Math.abs(b.p.x) > 85 || b.p.z < -275 || b.p.z > 25) { b.v.set(0, 0, 0); b.p.x = clamp(b.p.x, -85, 85); b.p.z = clamp(b.p.z, -275, 25); this.rest(); return; }
-      }
-    }
+  // ---- buttons ----
+  press(k) { this.key(0, k); }, pressP(n, k) { this.key(n, k); }, release(k) { this.up(0, k); }, releaseP(n, k) { this.up(n, k); },
+  key(n, k) {
+    const s = this.state; if (s === 'over') { if (this.t < 1.4) return; if (n) return; k === 'a' ? this.startRound(this.course) : this.enter(); return; }
+    if (s === 'setup') { if (n) return; if (k === 'b') return go(games.menu); if (k === 'a') { const it = this.items()[this.hover >= 0 ? this.hover : this.sel]; if (it) it.go(); } return; }
+    if (k === 'b' && !n) return this.enter(); if (k !== 'a') return; if (s === 'card') { this.skip = true; return; } if (s === 'fly') { this.t = Math.max(this.t, 9); return; } if (s === 'rest' && this.t > .5) { this.wait = 0; return; }
+    if (s === 'address' && this.dev().mode === 'mouse' && this.t > .3) { this.charging = true; this.charge = 0; }
   },
-  water() {
-    this.strokes[this.hole]++; this.ball.p.copy(this.ball.last); this.ball.v.set(0, 0, 0);
-    noise(.6, { f: 800, q: .5, vol: .4 }); this.msg = 'Splash! +1 penalty'; this.msgT = 2;
-    this.state = 'rest'; this.t = 1.6;
+  up(n, k) { if (k === 'a' && this.charging) { this.charging = false; if (this.state === 'address') { this.msw = { t: 0, a: 20 + this.charge * 100, p: clamp(this.charge, .03, 1) }; } } },
+  items() {
+    const { W, H } = view, L = [], w = W * .27, g = W * .02; COURSES.forEach((c, i) => L.push({ kind: 'c', c, x: W / 2 + (i - 1) * (w + g) - w / 2, y: H * .3, w, h: H * .33, r: 0, go: () => { sfx.blip(); this.startRound(c); } }));
+    const y = H * .7, h = H * .095, bw = H * .11; for (let i = 0; i < 4; i++) L.push({ kind: 'n', n: i + 1, x: W * .215 + i * (bw + H * .016), y, w: bw, h, r: 1, go: () => { this.want = i + 1; sfx.blip(); } }); ['Friendly', 'Pro'].forEach((s, i) => L.push({ kind: 'e', s, on: this.easy === !i, x: W * .605 + i * (H * .28), y, w: H * .265, h, r: 1, go: () => { this.easy = !i; sfx.blip(); } })); return L;
   },
-  rest() {
-    const carry = this.shotStart ? Math.round(this.ball.p.distanceTo(this.shotStart)) : 0;
-    if (carry > 2 && this.club !== 3) { this.msg = carry + ' m · ' + SURF[surface(this.H, this.ball.p.x, this.ball.p.z)].name; this.msgT = 2; }
-    this.state = 'rest'; this.t = 1.4;
+  stick(dt) { const { jx, jy } = inp, d = (v, k) => { const q = Math.abs(v) > .6 ? Math.sign(v) : 0, r = q !== this.jp[k] ? q : 0; this.jp[k] = q; return r; }, a = d(jx, 0), b = d(jy, 1), I = this.items(); if (a) this.sel = clamp(this.sel + a, 0, I.length - 1); if (b < 0 && this.sel < 3) this.sel = 3; else if (b > 0 && this.sel > 2) this.sel = 1; if (a || b) sfx.blip(); },
+  // ---- every frame ----
+  update(dt, t) {
+    this.t += dt; blow(t); this.fwT = t; if (this.amb) this.amb.update(); rings.update(dt); bits.update(dt); spark.update(dt); const F = this.F; if (F) for (const f of F.tick) f(dt, t); if (this.msg && (this.msg.t += dt) > this.msg.d) this.msg = null;
+    if (this.builder) { const t0 = performance.now(), W = window.__wall ? window.__wall() : t0; do { const r = this.builder.next(); if (r.done) { this.pend = r.value; this.builder = null; this.warm = 2; break; } } while ((window.__wall ? window.__wall() : performance.now()) - W < 7); }
+    const s = this.state; if (s === 'setup') this.upSetup(dt, t); else if (s === 'card') { if (this.pend && (this.t > 5.5 || (this.skip && this.t > .7) || (this.k === 0 && this.t > .25))) this.startHole(); } else if (s === 'fly') { if (this.t > 5.4) { this.setupShot(); } } else if (s === 'address') this.upAddress(dt, t); else if (s === 'flight') this.upFlight(dt); else if (s === 'rest') { this.wait -= dt; if (this.wait <= 0) this.afterShot(); } else if (s === 'over') this.upOver(dt);
+    if (s !== 'address' && s !== 'setup' && s !== 'card' && this.P[this.cur] && !GF[this.cur].free) this.upFollow(dt);
+    GF.forEach(g => { if (!g.g.visible) return; if (!g.free && this.b && s !== 'over') { const o = s === 'flight' || s === 'rest' ? this.from : _a.set(this.b.x, this.b.y, this.b.z); g.place(o, this.aim); g.tool(CLUBS[this.club].part); } g.pose(dt, t); }); this.visuals(dt, t); this.moveCam(dt, t);
   },
-  holed() {
-    const n = this.strokes[this.hole], d = n - this.H.par;
-    const names = { '-3': 'Albatross!', '-2': 'Eagle!', '-1': 'Birdie!', '0': 'Par', '1': 'Bogey', '2': 'Double bogey' };
-    this.msg = (n === 1 ? 'Hole in one!' : names[d] || ('+' + d)); this.msgT = 3;
-    sfx.cheer(); buzz(200); tone(1400, .15, { vol: .2 }); tone(1800, .2, { vol: .2, delay: .12 });
-    this.ball.p.set(this.H.pin[0], -.06, this.H.pin[1]);
-    this.state = 'rest'; this.t = 3; this.holedFlag = true;
+  upSetup(dt) { const I = this.items(); this.stick(dt); if (inp.mode === 'phone') { if (inp.apitch < -52) this.steep = 1; else if (this.steep && inp.apitch > -28 && inp.speed < 50) { inp.recenter(true); this.steep = 0; } } if (Math.hypot(inp.x - this.cx, inp.y - this.cy) > 6) { const i = I.findIndex(c => inp.x > c.x && inp.x < c.x + c.w && inp.y > c.y && inp.y < c.y + c.h); if (i !== this.hover && i >= 0) sfx.blip(); this.hover = i; if (i >= 0) this.sel = i; this.cx = inp.x; this.cy = inp.y; } },
+  upAddress(dt, t) {
+    const dv = this.dev(), g = GF[this.cur]; if (this.solver) { const now = () => window.__wall ? window.__wall() : performance.now(), t0 = now(); do { if (this.solver.next().done) { this.solver = null; break; } } while (now() - t0 < 5); }
+    if (Math.abs(dv.jx) > .15 && !this.back) { const k = Math.abs(dv.jx) > .9 ? (this.nudge = Math.min(1.6, (this.nudge || 0) + dt * 1.4)) : .4; this.aim += dv.jx * Math.abs(dv.jx) * k * (this.club === PUTT ? .22 : .42) * dt; this.redo = .12; } else this.nudge = 0; const jy = Math.abs(dv.jy) > .6 ? Math.sign(dv.jy) : 0; if (jy && jy !== this.jyP) { const c = clamp(this.club - jy, 0, 5); if (c !== this.club) { this.club = c; this.redo = .01; tone(700 + c * 60, .05, { vol: .15 }); } } this.jyP = jy; if (this.redo > 0 && (this.redo -= dt) <= 0) { this.redo = 0; this.solver = this.solve(false); }
+    if (this.msw) { const m = this.msw; m.t += dt; const k = m.t / .13; g.th = m.a * (1 - k * k); if (k >= 1) { this.msw = null; g.th = 0; this.hit(m.p, 0, 0); } return; }
+    if (dv.mode === 'mouse') { this.ready = true; if (this.charging) { this.charge = Math.min(1, this.charge + dt / 1.7); this.live = this.charge; } else this.live = 0; g.th = damp(g.th, this.charging ? 20 + this.charge * 100 : 0, 9, dt); g.tw = 0; return; }
+    if ((this.hold -= dt) > 0) return; const dn = _a.set(0, 0, -1).applyQuaternion(dv.qRaw).y; this.low = dn < -.62; if (this.low && dv.speed < 45) this.still += dt; else if (!this.ready) this.still = 0;
+    if (!this.ready) { g.th = damp(g.th, 0, 8, dt); g.tw = 0; if (this.still > .4) { this.address(dv); this.ready = true; this.still = 0; tone(990, .08, { type: 'square', vol: .06 }); buzz(30, dv.n); padSound(dv.n, { f: 990, d: .06, vol: .3 }); } return; }
+    if (this.low && dv.speed < 25 && !this.back && this.still > 1.2 && Math.abs(this.s || 0) > 2.5) { this.address(dv); this.still = 0; } if (this.low && dv.speed > 45) this.still = 0; this.swing(dv, dt);
   },
-  afterShot() {
-    if (this.holedFlag) {
-      this.holedFlag = false;
-      if (this.hole >= 2) {
-        this.state = 'over'; const tot = this.strokes.reduce((a, b) => a + b, 0), par = HOLES.reduce((a, h) => a + h.par, 0);
-        this.total = tot; this.toPar = tot - par;
-        const prev = store.get('golf'); this.isBest = !prev || tot < prev; if (this.isBest) store.set('golf', tot);
-        return;
-      }
-      this.loadHole(this.hole + 1); return;
-    }
-    if (this.strokes[this.hole] >= 10) { this.msg = 'Picked up (10 strokes)'; this.msgT = 2; this.holedFlag = true; this.state = 'rest'; this.t = 1.5; return; }
-    this.setupShot();
+  // the club keeps following the phone after the hit
+  upFollow(dt) { const g = GF[this.cur], dv = this.dev(); this.follow += dt; const a = -(this.shot === 'putt' ? 26 * (this.meter + .3) : 70 + 80 * this.meter) * ss(0, .34, this.follow); if (dv.mode === 'phone' && this.u && this.follow < 1.2) { const d = _a.set(0, 0, -1).applyQuaternion(dv.qRaw), s = Math.atan2(d.dot(this.u), clamp(d.dot(this.d0), -1, 1)) / H; g.th = Math.min(a, s < 0 ? s : 0); } else g.th = damp(g.th, a, 10, dt); },
+  upFlight(dt) {
+    const b = this.b, F = this.F, h = 1 / 120; b.acc = Math.min(.1, b.acc + dt); while (b.acc >= h && !DONE(b.mode)) { b.acc -= h; step(b, F, h, this.wind.x, this.wind.z, this.mag(), (n, k, s) => this.ev(n, k, s)); }
+    if (b.mode === 'roll' || b.mode === 'air' && !b.land) { const g = F.at(b.x, b.z), ok = g > F.wy + .35 && !F.wet(b.x + 2.5, b.z) && !F.wet(b.x - 2.5, b.z) && !F.wet(b.x, b.z + 2.5) && !F.wet(b.x, b.z - 2.5) && F.normal(b.x, b.z, _a).y > .93 && F.inside(b.x, b.z); if (ok && (!F.H.arch || true)) this.safe.set(b.x, g, b.z); }
+    if (!this.regr && this.shot === 'air' && this.t > .9) { this.regr = true; const f = this.fut, a = Math.atan2(F.pin.x - f.x, -(F.pin.z - f.z)); F.regrass(f.x, f.z, Math.sin(a), -Math.cos(a)); this.grassAt = f.x + f.z; }
+    const dp = Math.hypot(F.pin.x - b.x, F.pin.z - b.z); if (!this.cupSlow && b.mode === 'roll' && dp < 1.1 && this.t > .5 && (this.fut.mode === 'cup' || dp < .4)) { this.cupSlow = true; fx.slow(.45, .55); tone(300, .5, { vol: .1, f2: 600 }); }
+    if (DONE(b.mode)) this.finishShot(b.mode);
   },
-  updateCamera(dt) {
-    const b = this.ball;
-    let pos, look;
-    if (this.swT > .15 && this.state !== 'address') {          // stay and watch the strike, then chase the ball
-      pos = b.last.clone().add(new THREE.Vector3(.5, this.club === 3 ? 1.3 : 1.75, this.club === 3 ? 2.6 : 4.3).applyQuaternion(qAim)); look = b.p.clone();
-    } else if (this.state === 'address' || this.state === 'over') {
-      const putt = this.club === 3;
-      pos = b.p.clone().add(new THREE.Vector3(.2, putt ? 1.3 : 1.75, putt ? 2.6 : 4.3).applyQuaternion(qAim));
-      look = b.p.clone().add(new THREE.Vector3(0, putt ? 0 : .6, putt ? -6 : -14).applyQuaternion(qAim));
-      this.camK = 1;
-    } else {
-      const v = new THREE.Vector3(b.v.x, 0, b.v.z); if (v.lengthSq() < .01) v.set(0, 0, -1).applyQuaternion(qAim);
-      v.normalize();
-      pos = b.p.clone().addScaledVector(v, -7).add(new THREE.Vector3(0, 3 + b.p.y * .3, 0));
-      look = b.p.clone().addScaledVector(v, 6);
-      this.camK = .04;
-    }
-    camera.position.lerp(pos, this.state === 'address' ? Math.min(1, dt * 5) : Math.min(1, dt * 3));
-    this.look = this.look ? this.look.lerp(look, Math.min(1, dt * 5)) : look.clone();
-    camera.lookAt(this.look);
-    sun.position.copy(b.p).add(new THREE.Vector3(-30, 50, 20)); sun.target.position.copy(b.p);
+  upOver(dt) { if (this.t > 1 && (this.boom -= dt) <= 0) { this.boom = rand(.35, .8); const F = this.F, c = pick(['#ffd84a', '#ff6a8a', '#7ef0a4', '#6ac4ff', '#ffffff']); _a.set(F.pin.x + rand(-13, 13), F.pin.y + rand(8, 15), F.pin.z - rand(12, 24)); spark.spawn(_a, 70, [c, '#ffffff', c], 9, .22, -4, 1.5); noise(.5, { f: 220, f2: 60, type: 'lowpass', vol: .4 }); } const w = GF[this.R[0].p.i]; if (w.joy < .5) w.joy = 6; },
+  visuals(dt, t) {
+    const b = this.b, F = this.F, s = this.state, fl = s === 'flight', play = s === 'address' || fl || s === 'rest'; if (!b || !F) return; const rise = ballM.position; if (play && ballM.visible) { rise.set(b.x, b.y + .07, b.z); const d = camera.position.distanceTo(rise), k = Math.max(1, d * .052); ballM.scale.setScalar(k); if (fl) { ballM.rotation.x -= (b.vz * .8 + 3) * dt; ballM.rotation.z += b.vx * dt; } const gy = Math.max(F.at(b.x, b.z), F.wy), up = b.y - gy; blob.position.set(b.x, gy + .02, b.z); blob.scale.setScalar(.3 * k + up * .05); blob.material.opacity = .55 / (1 + up * .12); blob.visible = true; }
+    // other people's balls stay where they lie
+    if (fl && this.shot === 'air') { trP.unshift(rise.x, rise.y, rise.z); if (trP.length > TN * 3) trP.length = TN * 3; } else if (trP.length) trP.length = Math.max(0, trP.length - 9); trail.visible = trP.length > 9; if (trail.visible) { const P = trG.attributes.position, K = trG.attributes.color, n = trP.length / 3; for (let i = 0; i < TN; i++) { const j = Math.min(i, n - 1) * 3; _a.set(trP[j], trP[j + 1], trP[j + 2]); const w = (1 - i / n) * .011 * camera.position.distanceTo(_a) * (i < n ? 1 : 0); P.setXYZ(i * 2, _a.x, _a.y + w, _a.z); P.setXYZ(i * 2 + 1, _a.x, _a.y - w, _a.z); const q = Math.max(0, 1 - i / n) * .8; _col.set(PCOLORS[this.cur]).lerp(_c1, .55); K.setXYZW(i * 2, _col.r, _col.g, _col.b, q); K.setXYZW(i * 2 + 1, _col.r, _col.g, _col.b, q); } P.needsUpdate = K.needsUpdate = true; }
+    const ad = s === 'address'; dots.visible = ad && this.guideN > 0 && !this.solver; if (dots.visible) { const n = this.guideN; for (let i = 0; i < n; i++) { dots.getMatrixAt(i, _o.matrix); const e = _o.matrix.elements, d = Math.hypot(e[12] - camera.position.x, e[13] - camera.position.y, e[14] - camera.position.z), r = (this.gputt ? .0065 : .0052) * Math.max(d, 1.5) * (.75 + .45 * Math.max(0, Math.sin(t * 5 - i * .5))) * (1 - i / n * .3); e[0] = e[5] = e[10] = r; dots.setMatrixAt(i, _o.matrix); dots.setColorAt(i, _col.set(0xffffff).lerp(_c2, i / n)); } dots.count = n; dots.instanceMatrix.needsUpdate = dots.instanceColor.needsUpdate = true; }
+    goal.visible = ad && this.club !== PUTT && this.end && this.need != null && !this.solver && this.easy; if (goal.visible) { const e = this.end, d = Math.hypot(camera.position.x - e.x, camera.position.z - e.z), r = Math.max(1.4, d * .03) * (1 + .06 * Math.sin(t * 4)); goal.position.set(e.x, Math.max(F.at(e.x, e.z), F.wy) + .12, e.z); goalR.scale.setScalar(r); goalB.scale.set(r * .92, d * .13 + 2, r * .92); }
+    slope.visible = ad && this.slopeOn; if (slope.visible) { for (let i = 0; i < sl.length; i++) { const q = sl[i]; if (!q.on) { _o.scale.setScalar(0); _o.position.set(0, -50, 0); } else { q.u = (q.u + dt * (.25 + q.k * 1.1)) % 1; const u = q.u - .5, L = 9 * (.35 + q.k), x = q.x + q.gx * u * L * 1.4, z = q.z + q.gz * u * L * 1.4; _o.position.set(x, F.at(x, z) + .025, z); _o.scale.setScalar(Math.sin(q.u * Math.PI) * (.6 + q.k * .6)); } _o.rotation.set(0, 0, 0); _o.updateMatrix(); slope.setMatrixAt(i, _o.matrix); } slope.instanceMatrix.needsUpdate = true; }
+    // streaks of wind drifting past
+    const w = this.wind; windM.visible = play && w.s > .8; if (windM.visible) { const a = Math.atan2(-w.z, w.x), cx = camera.position.x, cz = camera.position.z, cy = F.at(cx, cz); _a.set(0, 0, -1).applyQuaternion(camera.quaternion); const ox = cx + _a.x * 14, oz = cz + _a.z * 14; for (let i = 0; i < WN; i++) { const p = windP[i]; p.x += w.x * dt * 1.6; p.z += w.z * dt * 1.6; if (p.x > 15) p.x -= 30; if (p.x < -15) p.x += 30; if (p.z > 15) p.z -= 30; if (p.z < -15) p.z += 30; const e = Math.max(0, 1 - Math.max(Math.abs(p.x), Math.abs(p.z)) / 15); _o.position.set(ox + p.x, cy + p.y + Math.sin(t * 1.4 + p.p) * .25, oz + p.z); _o.rotation.set(0, a, Math.sin(t * 1.4 + p.p) * .12); _o.scale.set(p.l * (.4 + w.s * .28) * e, e * (1 + w.s * .12), 1); _o.updateMatrix(); windM.setMatrixAt(i, _o.matrix); } windM.instanceMatrix.needsUpdate = true; }
+    const pn = camera.position.distanceTo(F.pin), fs = clamp(pn / 34, 1, 3.2); flag.scale.set(1, 1, 1); flag.userData.f.scale.setScalar(fs); flag.userData.f.position.y = 2.45 - .31 * fs; flag.userData.pole.scale.set(fs, 1, fs); const near = this.b && ad && this.club === PUTT && pn < 7; flag.userData.lift = damp(flag.userData.lift || 0, (fl && this.shot === 'putt') || near ? 1 : 0, 5, dt); const lf = flag.userData.lift; flag.userData.pole.position.y = flag.userData.knob.position.y = 0; flag.userData.knob.position.y = 2.52 + lf * 2.2; flag.userData.pole.position.y = lf * 2.2; flag.userData.f.position.y += lf * 2.2;
+    const f = s === 'address' || s === 'rest' || fl ? rise : s === 'over' || s === 'setup' ? F.pin : camera.position; if (this.state !== 'setup') { sun.target.position.copy(f); if (s === 'fly') { sun.target.position.set(0, 0, 0); } sun.position.copy(sun.target.position).add(this.sunD); } else { sun.target.position.set(0, 0, -4); sun.position.copy(sun.target.position).add(this.sunD); }
   },
-  draw2d() {
-    const { W, H } = view, c = CLUBS[this.club];
-    ctx.fillStyle = 'rgba(16,36,30,.82)'; rrect(W * .03, H * .03, W * .26, H * .17, 16); ctx.fill();
-    text('Hole ' + (this.hole + 1) + ' / 3 · Par ' + this.H.par, W * .05, H * .07, H * .035, '#fff', 'left', 800);
-    text('Strokes ' + this.strokes[this.hole] + '   ·   ' + Math.round(this.pinDist()) + ' m to pin', W * .05, H * .115, H * .028, '#cfeccb', 'left', 600);
-    text(c.name + '  ·  ' + SURF[surface(this.H, this.ball.p.x, this.ball.p.z)]?.name, W * .05, H * .16, H * .028, '#ffd84a', 'left', 700);
-    if (this.state === 'address') {
-      const m = inp.mode === 'mouse'
-        ? (this.charging ? 'Power ' + Math.round(this.mouseCharge * 100) + '%: let go to hit' : 'Mouse: hold the button to charge, release to hit')
-        : this.ready ? 'Swing! Right to left, through the ball' : 'Point the phone at the floor and hold still…';
-      text(m, W / 2, H * .9, H * .042, this.ready ? '#7ef0a4' : '#fff', 'center', 800, 8);
-      text('Stick: ← → aim · ↑ ↓ club', W / 2, H * .955, H * .026, '#e8f4d8', 'center', 600, 5);
-    }
-    if (this.msgT > 0 && this.msg) text(this.msg, W / 2, H * .3, H * .065, '#ffd84a', 'center', 800, 10);
-    if (this.state === 'over') {
-      const tp = this.toPar === 0 ? 'Even par' : (this.toPar > 0 ? '+' : '') + this.toPar + ' to par';
-      results('Round complete', [this.total + ' strokes', tp + ' · ' + this.strokes.join(' · ') + ' by hole'], this.isBest, '#2f8a35');
-    }
+  titleCam(t) { const F = this.F, y = F.at(0, 0); camera.position.set(4.6 + Math.sin(t * .09) * 1.2, y + 2.6, 7.5); camera.position.y = Math.max(camera.position.y, F.at(camera.position.x, camera.position.z) + 1.4); camera.lookAt(F.pin.x * .3, y + 1.6 + (F.pin.y - y) * .3, -34); },
+  moveCam(dt, t) {
+    const F = this.F, b = this.b, s = this.state; if (!F) return; if (s === 'setup' || s === 'card' && this.k === 0) { this.titleCam(t); return; } if (s === 'card') return; let pos = _a, look = _b, k = 5, lk = 7, fov = 50; const A = this.aim, fx_ = Math.sin(A), fz = -Math.cos(A);
+    if (s === 'fly') { const P = F.H.path, u = 1 - ss(0, 5.2, this.t), n = P.length - 1, q = Math.min(n - .001, u * n), i = q | 0, x = lerp(P[i][0], P[i + 1][0], q - i), z = lerp(P[i][1], P[i + 1][1], q - i), y = Math.max(F.at(x, z), F.wy); pos.set(x + 9 * Math.sin(u * 3.1) + .5 * (1 - u), y + 2.2 + 13 * Math.sin(Math.min(1, u * 1.15) * 2.5) * .9 + u * 3, z + 5.2 + u * 13); const e = Math.min(1, u + .16); const q2 = Math.min(n - .001, e * n), j = q2 | 0; look.set(lerp(P[j][0], P[j + 1][0], q2 - j), 0, lerp(P[j][1], P[j + 1][1], q2 - j) - 14 * (1 - u)); look.y = Math.max(F.at(look.x, look.z), F.wy) + lerp(1, 2, 1 - u); pos.y = Math.max(pos.y, F.at(pos.x, pos.z) + 2.4); k = this.t < .1 ? 999 : 6; lk = this.t < .1 ? 999 : 5; }
+    else if (s === 'address') { const pt = this.club === PUTT, d = pt ? 2.9 : 5, drop = pt ? 0 : clamp((b.y - F.pin.y - 3) * .06, 0, 1.1), hh = pt ? 1.6 : 2.1 + drop, sd = pt ? .35 : .5; pos.set(b.x - fx_ * d + Math.cos(A) * sd, b.y + hh, b.z - fz * d + Math.sin(A) * sd); pos.y = Math.max(pos.y, F.at(pos.x, pos.z) + (pt ? 1 : 1.25)); const L = pt ? clamp(this.dist * .55, 1.2, 4) : 11, up = pt ? 0 : clamp((F.pin.y - b.y) * .1, -2.6, 1.6); fov = pt ? 50 : 54; look.set(b.x + fx_ * L, b.y + up + (pt ? .1 : -.1), b.z + fz * L); if (this.camK) { k = lk = 999; } }
+    else if (s === 'flight' || s === 'rest') this.director(dt, pos, look, o => { k = o.k; lk = o.l; fov = o.f || 50; });
+    else if (s === 'over') { const a = .35 * Math.sin(this.t * .25); pos.set(F.pin.x + Math.sin(a) * 5.9, F.pin.y + 1.75, F.pin.z + 1.6 + Math.cos(a) * 5.9); pos.y = Math.max(pos.y, F.at(pos.x, pos.z) + 1.1); look.set(F.pin.x, F.pin.y + 1.5, F.pin.z); if (this.t < .05) k = lk = 999; }
+    this.camK = 0; const q = 1 - Math.exp(-k * dt), r = 1 - Math.exp(-lk * dt); this.cp = this.cp || pos.clone(); this.cl = this.cl || look.clone(); if (k > 900) { this.cp.copy(pos); this.cl.copy(look); } else { this.cp.lerp(pos, q); this.cl.lerp(look, r); } camera.position.copy(this.cp); camera.lookAt(this.cl); const fv = damp(camera.fov, fov, k > 900 ? 999 : 4, dt); if (Math.abs(fv - camera.fov) > .01) { camera.fov = fv; camera.updateProjectionMatrix(); }
+  },
+  // stay for the strike, chase the ball, then be there when it lands
+  director(dt, pos, look, set) {
+    const F = this.F, b = this.b, f = this.fut, T = this.t, A = this.aim, fxx = Math.sin(A), fz = -Math.cos(A), D = Math.hypot(f.lx - this.from.x, f.lz - this.from.z);
+    if (this.shot === 'putt') { const near = Math.hypot(b.x - F.pin.x, b.z - F.pin.z), e = Math.hypot(f.x - F.pin.x, f.z - F.pin.z) < 2.5 && near < 3 ? 1 : 0, back = lerp(2.7, 2, e); pos.set(b.x - fxx * back + Math.cos(A) * (.28 + e * .9), b.y + lerp(1.35, .75, e), b.z - fz * back + Math.sin(A) * (.28 + e * .9)); pos.y = Math.max(pos.y, F.at(pos.x, pos.z) + .5); look.set(lerp(b.x + fxx * 2, F.pin.x, e * .7), b.y, lerp(b.z + fz * 2, F.pin.z, e * .7)); set({ k: 2.6, l: 4 }); if (b.mode === 'cup') { look.set(F.pin.x, F.pin.y + .75, F.pin.z); pos.set(this.from.x - F.pin.x, 0, this.from.z - F.pin.z).normalize().multiplyScalar(3.6).add(F.pin); pos.y = Math.max(F.pin.y, F.at(pos.x, pos.z)) + 1.15; set({ k: 2.4, l: 4 }); } return; }
+    if (T < .32) { pos.copy(this.cp); look.set(lerp(this.cl.x, b.x, .2), lerp(this.cl.y, b.y + .5, .3), lerp(this.cl.z, b.z, .2)); set({ k: 5, l: 6 }); return; }
+    const landIn = (f.land || f.t) - b.t; if (!this.cine && D > 42 && T > 1.1 && landIn < 1.55) { const gd = Math.hypot(f.lx - F.pin.x, f.lz - F.pin.z), c = this.cine = V(); let ax = f.lx - this.from.x, az = f.lz - this.from.z; const L = Math.hypot(ax, az); ax /= L; az /= L; if (gd < 26 && f.mode !== 'water') { const rx = F.pin.x + ax * 5.5 - az * 3.4, rz = F.pin.z + az * 5.5 + ax * 3.4; c.set(rx, 0, rz); this.cineF = 1; } else { c.set(f.lx + ax * 9 - az * 6, 0, f.lz + az * 9 + ax * 6); this.cineF = 0; } c.y = Math.max(F.at(c.x, c.z), F.wy) + 2; this.cineHold = true; this.camK = 1; pos.copy(c); look.set(b.x, b.y, b.z); set({ k: 999, l: 999, f: 46 }); return; }
+    if (this.cine) { pos.copy(this.cine); const g = b.mode === 'rest' || b.mode === 'cup' || b.land && b.mode === 'roll'; if (g) { const dx = b.x - this.cine.x, dz = b.z - this.cine.z, d = Math.hypot(dx, dz) || 1, go_ = Math.max(0, d - 6.5); pos.x += dx / d * go_; pos.z += dz / d * go_; pos.y = Math.max(F.at(pos.x, pos.z), F.wy) + 1.7; } look.set(b.x, b.y + .3, b.z); if (this.cineF && g) look.lerp(_c.set(F.pin.x, F.pin.y + .6, F.pin.z), .3); set({ k: 2.2, l: b.land ? 8 : 14, f: b.land ? 44 : 46 }); return; }
+    const hv = Math.hypot(b.vx, b.vz), ux = hv > 1 ? b.vx / hv : fxx, uz = hv > 1 ? b.vz / hv : fz, bk = D > 42 ? 8.5 : 5; pos.set(b.x - ux * bk, 0, b.z - uz * bk); pos.y = Math.max(b.y + (D > 42 ? 1.6 : 1.5), Math.max(F.at(pos.x, pos.z), F.wy) + 1.5); look.set(b.x + ux * 5, b.y - (D > 42 ? .8 : .2), b.z + uz * 5); set({ k: 4.2, l: 7, f: 54 });
+  },
+  // ---------- words and boxes ----------
+  draw2d(t) {
+    const { W, H } = view, s = this.state; if (s === 'setup') return this.drawSetup(t); if (s === 'over') { if (this.t > 2.4) results(this.over.title, this.over.lines, this.over.best, this.over.col); else text(this.over.title, W / 2, H * .2, H * .12, '#ffd84a', 'center', 800, H * .018); return; }
+    if (s === 'card') return this.drawCard(); const F = this.F, p = this.P[this.cur], h = F.H;
+    if (s === 'fly') { const k = clamp(this.t * 2.4, 0, 1) * clamp((5.6 - this.t) * 3, 0, 1); ctx.save(); ctx.globalAlpha = k; const x = W * .06 - (1 - k) * 60; plate(x - H * .04, H * .62, H * .92, H * .27, H * .04, .62); text('Hole ' + (this.k + 1), x, H * .68, H * .04, '#ffd84a', 'left', 700); fit(h.name, x, H * .755, H * .1, H * .84, '#fff', 800, 'left'); text('Par ' + h.par + '   ·   ' + Math.round(F.len) + ' m' + (this.wind.s > 2.5 ? '   ·   windy' : ''), x, H * .84, H * .042, '#cfe8d4', 'left', 700); ctx.restore(); return; }
+    // hole box
+    const bw = H * .44; plate(W * .02, H * .03, bw, H * .15, H * .03); ctx.fillStyle = PCOLORS[p.i]; rrect(W * .02, H * .03, H * .012, H * .15, H * .006); ctx.fill(); fit('Hole ' + (this.k + 1) + ' · ' + h.name, W * .02 + H * .035, H * .07, H * .036, bw - H * .05, '#fff', 800, 'left'); text('Par ' + h.par + '  ·  ' + (s === 'address' ? 'Stroke ' + (p.n + 1) : p.n + (p.n === 1 ? ' stroke' : ' strokes')), W * .02 + H * .035, H * .13, H * .034, '#cfe8d4', 'left', 700);
+    if (this.P.length > 1) this.P.forEach((q, i) => { const x = W * .02 + i * H * .112, y = H * .195, on = q.i === this.cur, T = this.tot(q); ctx.globalAlpha = on ? 1 : .8; plate(x, y, H * .102, H * .062, H * .02, on ? .85 : .55); ctx.fillStyle = PCOLORS[q.i]; ctx.beginPath(); ctx.arc(x + H * .025, y + H * .031, H * .013, 0, 7); ctx.fill(); text(T.n ? (T.to > 0 ? '+' + T.to : T.to || 'E') : '–', x + H * .066, y + H * .033, H * .036, '#fff', 'center', 800); ctx.globalAlpha = 1; });
+    this.drawMap(t); const d = Math.hypot(F.pin.x - this.b.x, F.pin.z - this.b.z);
+    if (s === 'address') {
+      const c = CLUBS[this.club], x = W * .02, y = H * .8, putt = this.club === PUTT; plate(x, y, H * .36, H * .17, H * .03); text(c.name, x + H * .03, y + H * .048, H * .048, '#ffd84a', 'left', 800); text((d < 25 ? d.toFixed(1) : Math.round(d)) + ' m', x + H * .03, y + H * .105, H * .046, '#fff', 'left', 800); text('to the hole', x + H * .19, y + H * .108, H * .028, '#cfe8d4', 'left', 600); text(SURF[this.lie].name + (SURF[this.lie].lie ? ' · harder' : ''), x + H * .03, y + H * .147, H * .026, '#cfe8d4', 'left', 600);
+      this.drawMeter(this.live || 0, c, true, t); const dv = this.dev(), who = this.P.length > 1 ? p.name + ' · ' : '';
+      const m = dv.mode === 'mouse' ? (this.charging ? 'Let go to hit' : 'Hold the mouse button, let go in the green zone') : this.hold > 0 && this.shared(this.cur) ? 'Pass the phone to ' + p.name : this.ready ? (this.back ? '' : putt ? 'Small swing, gently' : 'Swing!') : this.low ? 'Hold still…' : 'Point the phone at the floor'; if (m) { const col = this.ready ? '#7ef0a4' : '#fff', y2 = H * .805; ctx.font = `800 ${H * .046}px 'Baloo 2', system-ui, sans-serif`; const w = ctx.measureText(who + m).width; plate(W / 2 - w / 2 - H * .035, y2 - H * .037, w + H * .07, H * .074, H * .037, .55); text(who + m, W / 2, y2 + H * .003, H * .046, col, 'center', 800); if (!this.ready && this.low && dv.mode === 'phone') { ctx.lineWidth = H * .008; ctx.strokeStyle = '#7ef0a4'; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(W / 2, y2 - H * .085, H * .026, -1.57, -1.57 + 6.28 * clamp(this.still / .4, 0, 1)); ctx.stroke(); } }
+      if (p.n < 2 && this.k < 2) text('Stick:  ← → aim    ↑ ↓ club', W * .98, H * .955, H * .028, '#e8f4d8', 'right', 700, 5); if (this.lay && !putt) text('Two-shot hole: land it on the fairway first', W / 2, H * .075, H * .034, '#fff', 'center', 700, 6);
+    } else if (this.t < 1.6 && s === 'flight') this.drawMeter(this.meter, CLUBS[this.club], false, t);
+    if (s === 'flight' && this.shot === 'air' && this.t > 1.6) { const m = Math.hypot(this.b.x - this.from.x, this.b.z - this.from.z); text(Math.round(m) + ' m', W / 2, H * .9, H * .075, '#fff', 'center', 800, H * .012); }
+    if (this.msg) { const m = this.msg, k = Math.min(1, m.t * 5), a = clamp((m.d - m.t) * 4, 0, 1), z = k < 1 ? .6 + .5 * Math.sin(k * 2.2) : 1; ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2, H * .27); ctx.scale(z, z); text(m.s, 0, 0, H * .1, m.c, 'center', 800, H * .017); if (m.sub) text(m.sub, 0, H * .082, H * .042, '#fff', 'center', 700, H * .01); ctx.restore(); }
+  },
+  drawMeter(v, c, live, t) {
+    const { W, H } = view, w = W * .42, x = W / 2 - w / 2, y = H * .885, h = H * .045, n = this.need; plate(x - H * .025, y - H * .02, w + H * .05, H * .122, H * .035, .66); ctx.save(); rrect(x, y, w, h, h / 2); ctx.clip(); ctx.fillStyle = 'rgba(255,255,255,.13)'; ctx.fillRect(x, y, w, h); if (n != null) { const z = this.club === PUTT ? .07 : .06, a = clamp(n - z, 0, 1), b = clamp(n + z, 0, 1); ctx.fillStyle = 'rgba(126,240,164,.45)'; ctx.fillRect(x + a * w, y, (b - a) * w, h); } const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#5fd0ff'); g.addColorStop(.55, '#ffd84a'); g.addColorStop(1, '#ff5a3a'); ctx.fillStyle = g; ctx.globalAlpha = live ? .9 : 1; ctx.fillRect(x, y + h * .2, clamp(v, 0, 1) * w, h * .6); ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 1; i < 4; i++) ctx.fillRect(x + w * i / 4 - 1, y + h * .3, 2, h * .4); if (n != null) { const q = x + n * w, b = Math.sin(t * 5) * H * .004; ctx.fillStyle = '#7ef0a4'; ctx.beginPath(); ctx.moveTo(q, y - H * .002 + b); ctx.lineTo(q - H * .016, y - H * .028 + b); ctx.lineTo(q + H * .016, y - H * .028 + b); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(q - 1.5, y, 3, h); } if (!live) { ctx.fillStyle = '#fff'; ctx.fillRect(x + this.meter * w - 3, y - H * .006, 6, h + H * .012); }
+    text('soft', x, y + H * .074, H * .028, '#cfe8d4', 'left', 600); text('full · ' + c.max + ' m', x + w, y + H * .074, H * .028, '#cfe8d4', 'right', 600); text(live ? 'Swing speed' : Math.round(this.meter * 100) + ' %', W / 2, y + H * .074, live ? H * .028 : H * .038, live ? '#fff' : '#ffd84a', 'center', 800);
+  },
+  drawMap(t) {
+    const { W, H } = view, M = this.F.map, k0 = H * .4 / M.c.height, k = Math.min(k0, H * .3 / M.c.width), w = M.c.width * k, h = M.c.height * k, x = W * .98 - w, y = H * .03, X = v => x + (v - M.x0) / M.s * k, Y = v => y + (v - M.z0) / M.s * k; ctx.save(); ctx.globalAlpha = .92; rrect(x, y, w, h, H * .025); ctx.save(); ctx.clip(); ctx.drawImage(M.c, x, y, w, h); ctx.restore(); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.5)'; rrect(x, y, w, h, H * .025); ctx.stroke(); ctx.globalAlpha = 1;
+    if (this.state === 'address') { const L = Math.max(8, this.end ? Math.hypot(this.end.x - this.b.x, this.end.z - this.b.z) : 30); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(X(this.b.x), Y(this.b.z)); ctx.lineTo(X(this.b.x + Math.sin(this.aim) * L), Y(this.b.z - Math.cos(this.aim) * L)); ctx.stroke(); ctx.setLineDash([]); } const px = X(this.F.pin.x), py = Y(this.F.pin.z); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py - H * .03); ctx.stroke(); ctx.fillStyle = '#ff3a2c'; ctx.beginPath(); ctx.moveTo(px, py - H * .032); ctx.lineTo(px + H * .02, py - H * .024); ctx.lineTo(px, py - H * .015); ctx.fill();
+    for (const q of this.P) { if (q.done && q.i !== this.cur) continue; const on = q.i === this.cur, r = H * (on ? .0105 + .002 * Math.sin(t * 6) : .007); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(X(q.b.x), Y(q.b.z), r + 2.5, 0, 7); ctx.fill(); ctx.fillStyle = PCOLORS[q.i]; ctx.beginPath(); ctx.arc(X(q.b.x), Y(q.b.z), r, 0, 7); ctx.fill(); }
+    // wind, as seen from behind the ball
+    const cx = x - H * .075, cy = y + H * .07, w_ = this.wind, dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), a = Math.atan2(w_.x, -w_.z) - Math.atan2(dir.x, -dir.z); plate(cx - H * .06, y, H * .12, H * .17, H * .03, .58); ctx.save(); ctx.translate(cx, cy - H * .005); ctx.rotate(a); const z = H * .042 * (.65 + clamp(w_.s / 7, 0, 1) * .45); ctx.fillStyle = w_.s > 4.5 ? '#ff9a5a' : w_.s > 2 ? '#ffd84a' : '#bfeaff'; ctx.beginPath(); ctx.moveTo(0, -z); ctx.lineTo(z * .7, z * .1); ctx.lineTo(z * .25, z * .1); ctx.lineTo(z * .25, z); ctx.lineTo(-z * .25, z); ctx.lineTo(-z * .25, z * .1); ctx.lineTo(-z * .7, z * .1); ctx.fill(); ctx.restore(); text(w_.s.toFixed(0) + ' m/s', cx, y + H * .142, H * .029, '#fff', 'center', 700); ctx.restore();
+  },
+  drawCard() {
+    const { W, H } = view, C0 = this.course.holes, n = C0.length, first = this.k === 0; ctx.fillStyle = first ? `rgba(8,14,20,${clamp(this.t * 5, 0, 1)})` : 'rgba(8,14,20,.5)'; ctx.fillRect(0, 0, W, H); if (first) { text(this.course.name, W / 2, H * .45, H * .11, '#ffd84a', 'center', 800); return; }
+    const lw = H * .3, cw = Math.min(H * .15, (W * .9 - lw - H * .2) / n), w = lw + cw * n + H * .2, rh = H * .1, h = rh * (this.P.length + 2) + H * .06, x = W / 2 - w / 2, y = H * .5 - h / 2, e = clamp(this.t * 3, 0, 1); ctx.save(); ctx.globalAlpha = e; ctx.translate(0, (1 - e) * 40); text('Scorecard', W / 2, y - H * .06, H * .075, '#fff', 'center', 800, H * .012); plate(x, y, w, h, H * .035, .9); const cy = r => y + H * .03 + rh * (r + .5); text('Hole', x + H * .035, cy(0), H * .036, '#9fd0a8', 'left', 700); text('Par', x + H * .035, cy(1), H * .036, '#9fd0a8', 'left', 700); text('Total', x + w - H * .1, cy(0), H * .034, '#9fd0a8', 'center', 700);
+    C0.forEach((q, i) => { const cx = x + lw + cw * (i + .5); if (i === this.k) { ctx.fillStyle = 'rgba(126,240,164,.14)'; rrect(cx - cw / 2, y + H * .02, cw, h - H * .04, H * .02); ctx.fill(); } text(i + 1, cx, cy(0), H * .042, '#fff', 'center', 800); text(HOLES[q].par, cx, cy(1), H * .04, '#cfe8d4', 'center', 700); });
+    this.P.forEach((p, r) => { const Y = cy(r + 2), T = this.tot(p); ctx.fillStyle = PCOLORS[p.i]; ctx.beginPath(); ctx.arc(x + H * .05, Y, H * .017, 0, 7); ctx.fill(); text(p.name, x + H * .08, Y, H * .04, '#fff', 'left', 800); C0.forEach((q, i) => { const v = p.s[i]; if (v == null) { if (i < this.k) text('–', x + lw + cw * (i + .5), Y, H * .042, '#8a94a8'); return; } const d = v - HOLES[q].par, cx = x + lw + cw * (i + .5); if (d < 0) { ctx.fillStyle = d < -1 ? '#ffd84a' : '#ff6a5a'; ctx.beginPath(); ctx.arc(cx, Y - H * .001, H * .034, 0, 7); ctx.fill(); } else if (d > 0) { ctx.strokeStyle = 'rgba(160,190,255,.6)'; ctx.lineWidth = 3; ctx.strokeRect(cx - H * .029, Y - H * .031, H * .058, H * .06); } text(v, cx, Y + H * .003, H * .046, d < -1 ? '#201804' : '#fff', 'center', 800); }); text(T.n ? T.s : '–', x + w - H * .13, Y, H * .05, '#ffd84a', 'center', 800); if (T.n) text(T.to > 0 ? '+' + T.to : T.to || 'E', x + w - H * .055, Y, H * .036, '#cfe8d4', 'center', 700); });
+    const nx = HOLES[C0[this.k]]; text('Next: ' + nx.name, W / 2, y + h + H * .055, H * .045, '#ffd84a', 'center', 800, 8); if (this.pend) keycap('A', 'Tee off', W / 2, y + h + H * .12, H * .036, {}); ctx.restore();
+  },
+  drawSetup(t) {
+    const { W, H } = view, g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(8,24,20,.62)'); g.addColorStop(.5, 'rgba(8,24,20,.25)'); g.addColorStop(1, 'rgba(8,24,20,.66)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); text('Golf', W / 2, H * .115, H * .15, '#fff', 'center', 800, H * .02, 'rgba(10,50,30,.9)'); text('Point at a round and press A', W / 2, H * .235, H * .038, '#e8f4d8', 'center', 700, 6);
+    this.items().forEach((c, i) => { const on = i === this.sel; if (c.kind === 'c') { const z = on ? H * .008 : 0, b = store.get('golf-' + c.c.id + (this.easy ? '' : '-pro')), par = c.c.holes.reduce((a, h) => a + HOLES[h].par, 0); ctx.fillStyle = on ? 'rgba(20,64,46,.96)' : 'rgba(12,34,30,.84)'; rrect(c.x - z, c.y - z, c.w + 2 * z, c.h + 2 * z, H * .035); ctx.fill(); ctx.lineWidth = on ? H * .009 : H * .004; ctx.strokeStyle = on ? c.c.col : 'rgba(255,255,255,.22)'; ctx.stroke(); fit(c.c.name, c.x + c.w / 2, c.y + c.h * .24, H * .062, c.w * .88, '#fff'); fit(c.c.sub, c.x + c.w / 2, c.y + c.h * .47, H * .031, c.w * .88, c.c.col, 700); const n = c.c.holes.length, dx = Math.min(H * .036, c.w * .8 / n); for (let k = 0; k < n; k++) { ctx.fillStyle = '#' + THEMES[HOLES[c.c.holes[k]].theme].fair[1].toString(16).padStart(6, '0'); ctx.beginPath(); ctx.arc(c.x + c.w / 2 + (k - (n - 1) / 2) * dx, c.y + c.h * .67, H * .013, 0, 7); ctx.fill(); } text(n + ' holes · par ' + par + (b ? ' · best ' + b : ''), c.x + c.w / 2, c.y + c.h * .86, H * .031, '#cfe8d4', 'center', 700); }
+      else { const sel = c.kind === 'n' ? this.want === c.n : c.on; ctx.fillStyle = sel ? '#ffd84a' : 'rgba(12,34,30,.84)'; rrect(c.x, c.y, c.w, c.h, H * .028); ctx.fill(); if (on) { ctx.lineWidth = H * .007; ctx.strokeStyle = '#fff'; ctx.stroke(); } text(c.kind === 'n' ? c.n : c.s, c.x + c.w / 2, c.y + c.h * .53, H * .044, sel ? '#16240e' : '#fff', 'center', 800); } });
+    text('Golfers', W * .205, H * .75, H * .036, '#fff', 'right', 800, 6); text('Style', W * .595, H * .75, H * .036, '#fff', 'right', 800, 6); const ph = players.filter(p => p.active && p.mode === 'phone').length; text(this.want > Math.max(1, ph) && ph ? (ph === 1 ? 'One phone: pass it around' : ph + ' phones: some golfers share') : this.want > 1 ? 'Everyone uses their own phone' : 'Just you and the course', W * .205, H * .84, H * .03, '#e8f4d8', 'left', 600, 5); text(this.easy ? 'Helps with power and slopes' : 'Every degree and every breeze counts', W * .605, H * .84, H * .03, '#e8f4d8', 'left', 600, 5); if (inp.mode === 'phone' || inp.mode === 'mouse') pointer('#7cc653');
   }
 };
-glow(Golf, { strength: 0.08, radius: .35, threshold: 1.4, vignette: 0.25, sat: 1.14 });
+const _c1 = new THREE.Color(0xffffff), _c2 = new THREE.Color(0xffe25a);
+glow(Golf, { strength: .1, radius: .4, threshold: 1.25, vignette: .22, sat: 1.12 });

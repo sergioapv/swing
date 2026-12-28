@@ -1,13 +1,13 @@
 // Beat Slash: 3D rhythm sword game. Blocks fly at you on the beat; cut each one in its arrow's direction.
 // The whole stage is driven by the music: sky, sun, equaliser walls, gates and floor.
 import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pointer, pop, toScreen, Particles, padSound, fx,
-  store, clamp, lerp, rand, D2R, angDiff, audio, quality } from './core.js?v=33';
-import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=33';
-import { glow, reflections, beam, Rings } from './look.js?v=33';
-import { loadModel, part } from './assets.js?v=33';
-import { plate, keycap, fit } from './ui.js?v=33';
-import { makeSaber, Trail, Cuts } from './saber.js?v=33';
-import { warm, ease } from './fighter.js?v=33';
+  store, clamp, lerp, rand, D2R, angDiff, audio, quality } from './core.js?v=34';
+import { TRACKS, SynthSong, FileSong, analyzeFile } from './music.js?v=34';
+import { glow, reflections, beam, Rings } from './look.js?v=34';
+import { loadModel, part } from './assets.js?v=34';
+import { plate, keycap, fit } from './ui.js?v=34';
+import { makeSaber, Trail, Cuts } from './saber.js?v=34';
+import { warm, ease } from './fighter.js?v=34';
 
 const HIT_Z = -1.45;                      // where a block sits when its beat lands
 const LANE_X = [-.63, -.21, .21, .63];    // a tighter grid, centred on the saber's reach
