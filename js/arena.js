@@ -1,9 +1,9 @@
 // The duelling terrace above the clouds, shared by Saber Duel and Saber Versus: five places with their own light, sky and props.
 //   const arena = await makeArena(scene, { z: -1, both: false });  arena.set(2);  arena.update(dt, t);  arena.pulse(1)
-import { THREE, rand, quality, renderer, AC, master, getNoise } from './core.js?v=36';
-import { loadModel, part, instances } from './assets.js?v=36';
-import { sky, reflections, motes } from './look.js?v=36';
-import { surface, pic } from './surface.js?v=36';
+import { THREE, rand, quality, renderer, AC, master, getNoise } from './core.js?v=37';
+import { loadModel, part, instances } from './assets.js?v=37';
+import { sky, reflections, motes } from './look.js?v=37';
+import { surface, pic } from './surface.js?v=37';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 
 const C = c => new THREE.Color(c);
@@ -43,7 +43,7 @@ export function cloudSea(scene) {
 }
 export async function makeArena(scene, { z = 0, both = false } = {}) {
   const kit = await loadModel('duel/arena.glb'), HQ = quality.high, floorLight = { value: null };
-  const skies = [], loadSky = i => skies[i] = skies[i] || Promise.all([pic(`sky/${i}.webp`, { srgb: true, repeat: false }), pic(`sky/${i}_floor.webp`, { repeat: false }), new RGBELoader().loadAsync(new URL(`../assets/sky/${i}.hdr?v=36`, import.meta.url).href)]).then(([map, floor, h]) => { map.generateMipmaps = false; map.minFilter = THREE.LinearFilter; h.mapping = THREE.EquirectangularReflectionMapping; const g = new THREE.PMREMGenerator(renderer), env = g.fromEquirectangular(h).texture; g.dispose(); return { map, floor, env }; }).catch(() => (skies[i] = null));
+  const skies = [], loadSky = i => skies[i] = skies[i] || Promise.all([pic(`sky/${i}.webp`, { srgb: true, repeat: false }), pic(`sky/${i}_floor.webp`, { repeat: false }), new RGBELoader().loadAsync(new URL(`../assets/sky/${i}.hdr?v=37`, import.meta.url).href)]).then(([map, floor, h]) => { map.generateMipmaps = false; map.minFilter = THREE.LinearFilter; h.mapping = THREE.EquirectangularReflectionMapping; const g = new THREE.PMREMGenerator(renderer), env = g.fromEquirectangular(h).texture; g.dispose(); return { map, floor, env }; }).catch(() => (skies[i] = null));
   const first = await loadSky(0); if (first) floorLight.value = first.floor;
   // scanned stone, metal, wood and cloth over the plain model colours
   const LOOK = { stone: ['stone', { s: .42, bump: .9, bake: floorLight }], stoned: ['rock', { s: .4, bump: .8, bake: floorLight }], gold: ['metal', { s: .9, bump: .5, k: .6 }], brass: ['brass', { s: .7, bump: .6, k: .7 }], wood: ['wood', { s: .7, bump: 1 }], cloth: ['cloth', { s: 2.6, bump: .8, k: .6 }], ground: ['moss', { s: .35, bump: 1 }], leaf: ['moss', { s: .5, bump: 1.4, k: .8 }], petal: ['cloth', { s: 2, bump: .5, k: .4 }] };
@@ -76,6 +76,7 @@ export async function makeArena(scene, { z = 0, both = false } = {}) {
       sea.a.value.set(th.low).multiplyScalar(.8); sea.b.value.set(th.mid).multiplyScalar(.7); sea.s.value.set(th.sun); sea.sd.value.set(...th.sd); scene.fog.color.set(th.low).multiplyScalar(.75);
       hemi.color.set(th.hemi[0]); hemi.groundColor.set(th.hemi[1]); hemi.intensity = th.hemi[2]; key.color.set(th.key[0]); key.intensity = th.key[1]; back.forEach(l => l.color.set(th.rim)); fc.set(th.fire); dust.material.color.set(th.mote); st.visible = !!th.stars; anger = 0; if (HQ) { useSky(0, i ? null : first); if (i) loadSky(i).then(q => { if (this.i === i) useSky(i, q); }); }
     },
+    turn(a, dz) { G.rotation.y = real.rotation.y = plain.rotation.y = a; G.position.z = z + dz; },
     showAll(v) { sets.forEach((s, k) => { s.visible = v || k === this.i; }); },
     pulse(v) { p = Math.max(p, v); }, anger(v) { anger = v; },
     update(dt, t) {

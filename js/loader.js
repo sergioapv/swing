@@ -1,5 +1,5 @@
 // The picture you see while a game loads. It's plain HTML moved by the browser's compositor, so it stays smooth while the game is being built.
-import { THREE, view, inp } from './core.js?v=36';
+import { THREE, view, inp } from './core.js?v=37';
 const el = document.createElement('div'); el.id = 'load'; el.innerHTML = '<div class="bg"></div><div class="sh"></div><div class="in"><div class="art"><i></i></div><div class="tx"><b></b><span></span><div class="bar"><i></i></div><em></em></div></div>'; document.body.appendChild(el);
 const css = document.createElement('style'); css.textContent = `
 #load{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:4;overflow:hidden;background:#0b0e24;color:#fff;font-family:'Baloo 2',system-ui,sans-serif;transform-origin:0 0;visibility:hidden;opacity:0;transition:opacity .28s ease,visibility 0s .3s}

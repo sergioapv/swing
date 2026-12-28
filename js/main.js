@@ -1,8 +1,8 @@
 // Entry point: starts the menu and the loop. Games are listed in registry.js and loaded when opened.
-import { THREE, renderer, players, games, start, setOnConnect, current, go, inp, inIntro, quality, view, AC } from './core.js?v=36';
-import './touch.js?v=36';
-import { Menu } from './menu.js?v=36';
-import { GAMES, open, load } from './registry.js?v=36';
+import { THREE, renderer, players, games, start, setOnConnect, current, go, inp, inIntro, quality, view, AC } from './core.js?v=37';
+import './touch.js?v=37';
+import { Menu } from './menu.js?v=37';
+import { GAMES, open, load } from './registry.js?v=37';
 games.menu = Menu;
 // a "#vs=CODE" link joins that TV's online match as soon as this TV has a controller
 const vsJoin = (location.hash.match(/vs=([A-Z]{4})/i) || [])[1]; let joined = false;
