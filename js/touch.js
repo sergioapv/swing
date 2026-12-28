@@ -1,6 +1,6 @@
 // Playing on the phone itself, with no second screen. The finger stands in for the mouse pointer (see "mouse" mode in core.js),
 // swipes stand in for swings, and each game gets the on-screen buttons it needs. Tilting the phone steers the plane and nudges the aim.
-import { inp, view, current, inIntro, isLobby, playHere, setBtn, setStick, setTouchHelp, resizeView, toast, audio, clamp, D2R, PXDEG } from './core.js?v=37';
+import { isTV, inp, view, current, inIntro, isLobby, playHere, setBtn, setStick, setTouchHelp, resizeView, toast, audio, clamp, D2R, PXDEG } from './core.js?v=38';
 
 const $ = id => document.getElementById(id), gl = $('gl');
 // drag: 'abs' the pointer is under your finger · 'rel' the finger pushes the aim around like a trackpad · 'draw' like abs, with A held while touching
@@ -123,5 +123,5 @@ async function begin() {
 addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 250));
 document.addEventListener('gesturestart', e => { if (inp.touch) e.preventDefault(); });
 // a TV browser can also report a small touch screen, so go by what the browser says it is, not by size
-const UA = navigator.userAgent, isTV = /TV|BRAVIA|AFT|Tizen|Web0S|webOS|HbbTV|CrKey|Roku|Large Screen/i.test(UA), isPhone = !isTV && (/iPhone|iPod/.test(UA) || (/Android/.test(UA) && /Mobile/.test(UA)));
+const UA = navigator.userAgent, isPhone = !isTV && (/iPhone|iPod/.test(UA) || (/Android/.test(UA) && /Mobile/.test(UA)));
 const btn = $('here'), coarse = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window; if (coarse && !isTV) { btn.style.display = 'inline-block'; if (isPhone || /[?&]phone/.test(location.search)) document.body.classList.add('small'); } btn.addEventListener('click', begin);

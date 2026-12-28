@@ -2,10 +2,10 @@
 //   a toss: how fast the front of the pan comes up → how high → how many half turns. The food is let go the moment the pan moves, then follows your hand for a tenth of a second.
 //   catching: the arm slides under the food by itself; keeping the pan level is your job. Tilted at the wrong moment, dinner ends up on the chef, the cat or the lamp.
 //   each side browns on its own while it's down. Everything is plasticine: thumb prints in the shader, and the crew moves twelve times a second like stop motion.
-import { THREE, view, ctx, inp, players, quality, sfx, buzz, go, games, text, fit, rrect, results, pop, toScreen, Particles, canvasTex, store, clamp, lerp, rand, pick, fx, audio, tone, noise, getNoise, AC, master, PCOLORS, D2R, plate, countdown, keycap, setRecenterHook, onContextRestored } from '../core.js?v=37';
-import { glow, reflections, motes, Rings, dot } from '../look.js?v=37';
-import { level, tilt } from '../tilt.js?v=37';
-import { loadModel, part, merge } from '../assets.js?v=37';
+import { THREE, view, ctx, inp, players, quality, sfx, buzz, go, games, text, fit, rrect, results, pop, toScreen, Particles, canvasTex, store, clamp, lerp, rand, pick, fx, audio, tone, noise, getNoise, AC, master, PCOLORS, D2R, plate, countdown, keycap, setRecenterHook, onContextRestored } from '../core.js?v=38';
+import { glow, reflections, motes, Rings, dot } from '../look.js?v=38';
+import { level, tilt } from '../tilt.js?v=38';
+import { loadModel, part, merge } from '../assets.js?v=38';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 const [pan0, stove0, plate0, room0, chef0, cat0, lampM, food0] = await Promise.all(['pan', 'stove', 'plate', 'room', 'chef', 'cat', 'lamp', 'food'].map(n => loadModel('chef/' + n + '.glb')));
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, sst = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)), C = c => new THREE.Color(c);

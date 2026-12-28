@@ -1,16 +1,16 @@
 // 3D models made in Blender (tools/models/*.py → assets/models/*.glb), plus a few helpers for using them.
 //   const car = await loadModel('racer/car.glb');   // top-level await in a game module is fine: open() waits for it
 //   scene.add(car.clone());  part(car, 'wheel_fl')  // named objects from Blender keep their names
-import { THREE } from './core.js?v=37';
+import { THREE, quality } from './core.js?v=38';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-const L = new GLTFLoader(), T = new THREE.TextureLoader(), cache = new Map(), V = '?v=37';
+const L = new GLTFLoader(), T = new THREE.TextureLoader(), cache = new Map(), V = '?v=38';
 const url = p => new URL('../assets/' + p + V, import.meta.url).href;
 export async function loadModel(path, { shadow = true, env = 1 } = {}) {
-  if (!cache.has(path)) cache.set(path, L.loadAsync(url('models/' + path)).then(g => { g.scene.animations = g.animations; g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = shadow; if (o.material) o.material.envMapIntensity = env; } }); return g.scene; }));
+  if (!cache.has(path)) cache.set(path, (quality.lite ? L.loadAsync(url('lite/models/' + path)).catch(() => L.loadAsync(url('models/' + path))) : L.loadAsync(url('models/' + path))).then(g => { g.scene.animations = g.animations; g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = shadow; if (o.material) o.material.envMapIntensity = env; } }); return g.scene; }));
   return cache.get(path);
 }
-export const loadTexture = async (path, { srgb = true, repeat } = {}) => { const t = await T.loadAsync(url(path)); if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); } t.anisotropy = 8; return t; };
+export const loadTexture = async (path, { srgb = true, repeat } = {}) => { const t = await T.loadAsync(url(path)); if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); } t.anisotropy = quality.lite ? 1 : 8; return t; };
 export const part = (root, name) => root.getObjectByName(name);
 // many copies of one model in a handful of draw calls. place: [{p:[x,y,z], ry, s}] or Matrix4[]
 export function instances(root, place) {

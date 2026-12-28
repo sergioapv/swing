@@ -1,9 +1,9 @@
 // The toy town of js/sniper.js: Blender kit pieces (tools/models/sniper.py) welded into a few meshes, instanced townsfolk and robots that
 // walk in the vertex shader, day to evening light, and houses that can lose their colour and be painted back.
-import { THREE, clamp, lerp, rand, pick } from './core.js?v=37';
+import { THREE, clamp, lerp, rand, pick } from './core.js?v=38';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadModel } from './assets.js?v=37';
-import { reflections, sky } from './look.js?v=37';
+import { loadModel } from './assets.js?v=38';
+import { reflections, sky } from './look.js?v=38';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), TAU = Math.PI * 2, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const kit = await loadModel('sniper/kit.glb'); kit.updateMatrixWorld(true);

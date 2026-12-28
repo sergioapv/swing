@@ -2,14 +2,14 @@
 // ripostes, circles and steps in and out. Any swing that gets past their blade counts, also in the middle of their own attack.
 // Five rivals, each on their own terrace above the clouds.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, pop, toScreen, Particles, pointer, fx, padSound,
-  store, clamp, lerp, rand, pick, AC, master, audio, tone, noise, quality } from './core.js?v=37';
-import { makeSaber, segSeg, Hum, Trail } from './saber.js?v=37';
-import { makeArena, FightMusic } from './arena.js?v=37';
-import { glow, Rings, dot } from './look.js?v=37';
-import { loadModel } from './assets.js?v=37';
-import { surface } from './surface.js?v=37';
-import { Actor, warm, ease, damp } from './fighter.js?v=37';
-import { Bar, hurt, plate, big, pill, roster, over, drawRoster, verdict } from './fightui.js?v=37';
+  store, clamp, lerp, rand, pick, AC, master, audio, tone, noise, quality } from './core.js?v=38';
+import { makeSaber, segSeg, Hum, Trail } from './saber.js?v=38';
+import { makeArena, FightMusic } from './arena.js?v=38';
+import { glow, Rings, dot } from './look.js?v=38';
+import { loadModel } from './assets.js?v=38';
+import { surface } from './surface.js?v=38';
+import { Actor, warm, ease, damp } from './fighter.js?v=38';
+import { Bar, hurt, plate, big, pill, roster, over, drawRoster, verdict } from './fightui.js?v=38';
 
 const BLUE = 0x3fb4ff, RED = 0xff2a2a;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);

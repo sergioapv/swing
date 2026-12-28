@@ -1,5 +1,5 @@
 // Shared look: sky with clouds, reflections, glow + grading, crowds, grass, light beams, faces.
-import { THREE, view, renderer, quality, rand } from './core.js?v=37';
+import { THREE, view, renderer, quality, rand } from './core.js?v=38';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -43,6 +43,7 @@ export function glow(game, { strength = .35, radius = .5, threshold = .85, vigne
 
 // ---------- reflections: a tiny studio in the scene's own colours, baked once ----------
 export function reflections(scene, { top, mid, ground, lamp = 0xffffff, lampPower = 6, intensity = .6 }) {
+  if (quality.lite) return;
   const s = new THREE.Scene();
   const g = new THREE.SphereGeometry(10, 24, 16), p = g.attributes.position, col = new Float32Array(p.count * 3), c = C(0);
   for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 10; if (y > 0) c.copy(C(mid)).lerp(C(top), Math.min(1, y * 1.6)); else c.copy(C(mid)).lerp(C(ground), Math.min(1, -y * 6)); c.toArray(col, i * 3); }
@@ -64,26 +65,27 @@ export function sky(scene, { top, mid, low, sun = 0xfff2d0, sunDir = [-.4, .35, 
     fragmentShader: `varying vec3 d; uniform float t, cl, ss; uniform vec3 top, mid, low, sun, sd, cc;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-      float fb(vec2 p){ float a = .5, s = 0.; for(int i=0;i<4;i++){ s += a*n(p); p = p*2.03+17.; a *= .5; } return s; }
+      float fb(vec2 p){ float a = .5, s = 0.; for(int i=0;i<${quality.lite ? 2 : 4};i++){ s += a*n(p); p = p*2.03+17.; a *= .5; } return s; }
       void main(){ vec3 v = normalize(d); float y = max(v.y, 0.);
         vec3 c = mix(low, mid, smoothstep(0., .16, y)); c = mix(c, top, smoothstep(.12, .7, y));
         float s = max(dot(v, sd), 0.);
         c += sun * (pow(s, 900. / ss) * 5. + pow(s, 40.) * .22 + pow(s, 6.) * .12);
         if (cl > 0.) { vec2 p = v.xz / (v.y + .18) * 1.6 + vec2(t * .012, 0.);
           float k = smoothstep(1. - cl, 1.25 - cl, fb(p) + .06) * smoothstep(.02, .22, v.y);
-          float sh = fb(p + sd.xz * .25); c = mix(c, cc * (1.08 - sh * .45) + sun * pow(s, 8.) * .4, k * .85); }
+          float sh = ${quality.lite ? '.4' : 'fb(p + sd.xz * .25)'}; c = mix(c, cc * (1.08 - sh * .45) + sun * pow(s, 8.) * .4, k * .85); }
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), m); mesh.frustumCulled = false; mesh.renderOrder = -10;
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, quality.lite ? 16 : 32, quality.lite ? 10 : 20), m); mesh.frustumCulled = false; mesh.renderOrder = -10;
   mesh.onBeforeRender = () => { m.uniforms.t.value = performance.now() / 1000; };
   scene.background = null; scene.add(mesh); return mesh;
 }
 
 // ---------- grass that sways ----------
 export function grass(parent, n, place, { h = .28, a = 0x3f7a2a, b = 0x9ad052 } = {}) {
+  if (quality.lite) n = Math.ceil(n * .2);
   const g = new THREE.BufferGeometry(), v = [];
   for (let k = 0; k < 3; k++) { const r = k * 2.1, x = Math.cos(r) * .03, z = Math.sin(r) * .03, ox = Math.cos(r + 1.3) * .05, oz = Math.sin(r + 1.3) * .05; v.push(ox - x, 0, oz - z, ox + x, 0, oz + z, ox * 2.4, 1 - k * .2, oz * 2.4); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
@@ -96,15 +98,15 @@ export function grass(parent, n, place, { h = .28, a = 0x3f7a2a, b = 0x9ad052 } 
   let k = 0;
   for (let i = 0; i < n * 4 && k < n; i++) { const p = place(); if (!p) continue; o.position.set(p[0], p[2] || 0, p[1]); o.rotation.y = rand(0, 6.3); const s = h * rand(.6, 1.4); o.scale.set(s * 2.2, s, s * 2.2); o.updateMatrix(); m.setMatrixAt(k, o.matrix); m.setColorAt(k, c.copy(C(a)).lerp(C(b), Math.random())); k++; }
   m.count = k; m.receiveShadow = true; m.frustumCulled = false;
-  m.onBeforeRender = () => { time.value = performance.now() / 1000; m.count = quality.high ? k : quality.min ? 0 : k * .4 | 0; };
+  m.onBeforeRender = () => { time.value = performance.now() / 1000; m.count = quality.lite ? k : quality.high ? k : quality.min ? 0 : k * .4 | 0; };
   parent.add(m); return m;
 }
 
 // ---------- leafy trees (merged blobs, instanced) ----------
 export function trees(parent, spots, { leaf = [0x2c6a30, 0x5a9a3a], trunk = 0x5a3b22 } = {}) {
-  const N = spots.length, B = 5, o = new THREE.Object3D(), c = C(0);
+  const N = spots.length, B = quality.lite ? 3 : 5, o = new THREE.Object3D(), c = C(0);
   const bark = new THREE.InstancedMesh(new THREE.CylinderGeometry(.16, .3, 3.2, 7), new THREE.MeshLambertMaterial({ color: trunk }), N);
-  const geo = new THREE.IcosahedronGeometry(1.5, 1), p = geo.attributes.position, seen = {};
+  const geo = new THREE.IcosahedronGeometry(1.5, quality.lite ? 0 : 1), p = geo.attributes.position, seen = {};
   for (let i = 0; i < p.count; i++) { const key = [p.getX(i), p.getY(i), p.getZ(i)].map(q => q.toFixed(2)).join(); const s = seen[key] = seen[key] || rand(.85, 1.15); p.setXYZ(i, p.getX(i) * s, p.getY(i) * s * .85, p.getZ(i) * s); }
   geo.computeVertexNormals();
   const crown = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ flatShading: true }), N * B);
@@ -118,9 +120,10 @@ export function trees(parent, spots, { leaf = [0x2c6a30, 0x5a9a3a], trunk = 0x5a
 
 // ---------- a 3D crowd in raked rows; crowd.excite(0..1) makes them jump ----------
 export function crowd(scene, { rows = 5, per = 34, z = -7, width = 18, y = .3, rise = .55, curve = .04, tint = .55 }) {
+  if (quality.lite) per = Math.ceil(per * .6);
   const n = rows * per, o = new THREE.Object3D(), c = C(0);
-  const body = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.2, .4, 1, 6), new THREE.MeshLambertMaterial(), n);
-  const head = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 7, 5), new THREE.MeshLambertMaterial(), n);
+  const body = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.2, .4, 1, quality.lite ? 4 : 6), new THREE.MeshLambertMaterial(), n);
+  const head = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, quality.lite ? 5 : 7, quality.lite ? 4 : 5), new THREE.MeshLambertMaterial(), n);
   const P = [];
   for (let r = 0; r < rows; r++) for (let i = 0; i < per; i++) { const x = (i / (per - 1) - .5) * width + rand(-.12, .12); P.push([x, y + r * rise, z - r * .75 + x * x * curve, rand(0, 6), rand(3, 6)]); }
   P.forEach((q, i) => { body.setColorAt(i, c.setHSL(Math.random() < .5 ? rand(.55, .7) : Math.random(), rand(.1, .5), rand(.15, .42)).multiplyScalar(tint)); head.setColorAt(i, c.setHSL(.07, .4, rand(.3, .65)).multiplyScalar(tint)); });
@@ -138,7 +141,7 @@ export function beam(scene, from, to, color, r = .9, opacity = .1) {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: C(color) }, o: { value: opacity }, len: { value: len } },
     vertexShader: 'varying float y; varying vec3 n, e; void main(){ y = position.y; n = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.); e = normalize(-p.xyz); gl_Position = projectionMatrix * p; }',
     fragmentShader: 'uniform vec3 c; uniform float o, len; varying float y; varying vec3 n, e; void main(){ float k = 1. + y / len; gl_FragColor = vec4(c, o * k * k * pow(abs(dot(n, e)), 1.6)); }' });
-  const cone = new THREE.Mesh(g, m); cone.position.copy(a); cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), b.sub(a).normalize()); cone.userData.fancy = true; scene.add(cone);
+  const cone = new THREE.Mesh(g, m); cone.position.copy(a); cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), b.sub(a).normalize()); cone.userData.fancy = true; if (quality.lite) m.visible = false; scene.add(cone);
   return { cone, set(v) { m.uniforms.o.value = v; }, color(x) { m.uniforms.c.value.set(x); } };
 }
 
@@ -146,6 +149,7 @@ export function beam(scene, from, to, color, r = .9, opacity = .1) {
 let _dot = null;
 export function dot() { if (_dot) return _dot; const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, '#fff'); g.addColorStop(.4, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return _dot = new THREE.CanvasTexture(c); }
 export function motes(scene, n, box, { color = 0xffffff, size = .02, opacity = .5 } = {}) {
+  if (quality.lite) n = Math.ceil(n * .25);
   const g = new THREE.BufferGeometry(), a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { a[i * 3] = rand(box[0], box[1]); a[i * 3 + 1] = rand(box[2], box[3]); a[i * 3 + 2] = rand(box[4], box[5]); }
   g.setAttribute('position', new THREE.BufferAttribute(a, 3));

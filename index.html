@@ -51,7 +51,7 @@ body.small #lobby ol{display:none}body.small #qrw{display:grid;padding:12px 12px
 </style>
 <script>
 // Self-update: an open tab or a cached page keeps running old code, so check for a newer version and reload.
-window.SWING_V = 37;
+window.SWING_V = 38;
 window.__errs = [];
 addEventListener('error', e => window.__errs.push(String(e.message || e.error || 'error').slice(0, 160)));
 addEventListener('unhandledrejection', e => { const m = String(e.reason && e.reason.message || e.reason); if (!/gesture|resume|play\(|AudioContext|NotAllowed/i.test(m)) window.__errs.push(m.slice(0, 160)); });
@@ -94,17 +94,18 @@ addEventListener('load', () => setTimeout(() => {
       <button id="here" class="btn">Play on this phone</button>
       <button id="mouse" class="btn">No phone? Play with the mouse</button>
       <p class="tiny" style="margin-top:1em;font-size:15px;color:#aab7e2">It’s even better on a big screen: open this page on a TV or laptop, then use <a href="pad.html" style="color:#ffd84a">this phone as the controller</a>.</p>
+      <button id="gfx" class="btn" title="Light is simpler and faster: pick it if this screen stutters. Changing it reloads the page.">Graphics</button>
       <div id="snd">Click this page once so it’s allowed to play sound.</div>
       <div id="net"></div>
     </div>
     <div id="qrw"><div id="qr">…</div><div id="code">····</div></div>
   </div>
-  <div class="ver">v37</div>
+  <div class="ver">v38</div>
 </div>
 <div id="loading"><span>Swing!</span></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script type="module" src="js/main.js?v=37"></script>
+<script type="module" src="js/main.js?v=38"></script>
 </body>
 </html>

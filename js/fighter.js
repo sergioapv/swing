@@ -3,7 +3,7 @@
 //   const a = new Actor(await loadModel('boxing/lou.glb')); scene.add(a.g);
 //   a.L.chest.set(rx, ry, rz)  small turns relative to the parent, in the character's own axes (x its left, y up, z forward)
 //   a.hand('R', pos, pole, grip)  · a.stand(dt)  · a.update(dt, t)
-import { THREE, clamp, renderer } from './core.js?v=37';
+import { THREE, clamp, renderer, quality } from './core.js?v=38';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
@@ -117,6 +117,7 @@ export class Fans {
       float hop = abs(sin(ft * (4. + fo * 3.) + fo * 40.)); transformed.y += hop * (.02 + up * .22);
       if (color.g > .5) { float k = smoothstep(.25, .6, position.y); transformed.y -= k * (1. - up) * .42; transformed.x += k * sin(ft * (5. + fo * 3.) + fo * 20.) * .12 * up; transformed.z += k * (1. - up) * .1; }
       transformed.x += sin(ft * 1.3 + fo * 20.) * .02 * position.y;`); };
+    if (quality.lite) spots = spots.filter((_, i) => i % 2 === 0);
     const N = spots.length, I = this.mesh = new THREE.InstancedMesh(geo, m, N), o = new THREE.Object3D(), c = new THREE.Color();
     spots.forEach(([x, y, z, ry], i) => { o.position.set(x, y, z); o.rotation.y = ry; o.scale.setScalar(.9 + Math.random() * .25); o.updateMatrix(); I.setMatrixAt(i, o.matrix); I.setColorAt(i, hue ? c.setHSL(hue[0] + Math.random() * (hue[1] - hue[0]), .35 + Math.random() * .4, .12 + Math.random() * .25).multiplyScalar(tint * 1.5) : c.setHSL(Math.random(), .3 + Math.random() * .5, .15 + Math.random() * .3).multiplyScalar(tint * 1.4)); });
     I.frustumCulled = false; parent.add(I); this.e = 0; this.base = 0;

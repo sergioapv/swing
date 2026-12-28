@@ -1,7 +1,8 @@
 // Core: renderer, HUD overlay, audio, phone/mouse input, networking, swing detection, main loop.
 import * as THREE from 'three';
+import { installToon } from './toon.js?v=38';
 export { THREE };
-import { hudBox, countdown, results, resultsUp, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=37';
+import { hudBox, countdown, results, resultsUp, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=38';
 export { hudBox, countdown, results, pointer, pop, toast, keycap, plate, fit };      // the shared screens live in ui.js
 
 export const PREFIX = 'swing-tv-v1-';
@@ -23,12 +24,26 @@ const hud = document.getElementById('hud');
 export const ctx = hud.getContext('2d');
 export const view = { W: innerWidth, H: innerHeight, DPR: 1 };
 export const quality = { high: true, avg: 16, scale: 1 };   // adaptive quality (see trackQuality)
-export const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, powerPreference: 'high-performance' });
+// ---------- graphics: full, or light (quality.lite: cartoon, cheap, for TVs). Decided once, before anything is loaded ----------
+export const isTV = /TV|BRAVIA|\bAFT|Tizen|Web0S|webOS|HbbTV|CrKey|Roku|Large Screen/i.test(navigator.userAgent);
+const asked = (/[?&]look=(light|full)\b/.exec(location.search) || [])[1];
+let saved = null; try { saved = localStorage.getItem('swing-look'); } catch (_) {}
+quality.look = asked || (saved === 'light' || saved === 'full' ? saved : 'auto');
+quality.lite = quality.look === 'auto' ? isTV : quality.look === 'light';
+if (quality.lite) { quality.high = false; quality.min = true; }
+export const lookLabel = () => 'Graphics: ' + { auto: 'Auto (' + (quality.lite ? 'light' : 'full') + ')', light: 'Light', full: 'Full' }[quality.look];
+export function nextLook() {                    // Auto → Light → Full → Auto, saved; the page reloads to apply it
+  const v = { auto: 'light', light: 'full', full: 'auto' }[quality.look];
+  try { localStorage.setItem('swing-look', v); } catch (_) {}
+  const u = new URL(location.href); if (u.searchParams.has('look')) { u.searchParams.delete('look'); location.replace(u.href); } else location.reload();
+}
+export const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: !quality.lite, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !quality.lite;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+if (quality.lite) { renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.autoUpdate = false; installToon(renderer); }
 
 let cur = null;           // current game/scene object
 export const games = {};  // filled by main.js
@@ -37,6 +52,7 @@ const glDPR = () => (quality.min ? 1 : Math.min(window.devicePixelRatio || 1, qu
 function resize() {
   view.DPR = glDPR(); view.HD = quality.min ? .85 : Math.min(window.devicePixelRatio || 1, quality.high ? 1.75 : 1.25);   // HD: the words stay sharp when the 3D picture drops resolution
   [view.W, view.H] = view.fixed || [innerWidth, innerHeight];      // `fixed` is set when playing on the phone itself
+  if (quality.lite) { const cap = Math.sqrt(921600 / Math.max(1, view.W * view.H)); view.DPR = Math.min(1, cap) * quality.scale; view.HD = Math.min(window.devicePixelRatio || 1, cap); }   // never more than 1280x720 worth of pixels
   renderer.setPixelRatio(view.DPR);
   renderer.setSize(view.W, view.H, false);
   hud.width = view.W * view.HD; hud.height = view.H * view.HD;
@@ -144,6 +160,7 @@ export function toScreen(pos, camera) {
 // ---------- 3D particles (instanced) ----------
 export class Particles {
   constructor(scene, max = 600, additive = false) {
+    if (quality.lite) max = Math.ceil(max * .35);
     this.max = max; this.p = [];
     const geo = new THREE.BoxGeometry(1, 1, 1);
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: additive, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: !additive });
@@ -155,6 +172,7 @@ export class Particles {
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.s = new THREE.Vector3(); this.c = new THREE.Color();
   }
   spawn(pos, n, colors, speed = 4, size = .06, gravity = -9, life = 1) {
+    if (quality.lite) n = Math.ceil(n * .5);
     for (let i = 0; i < n; i++) {
       if (this.p.length >= this.max) this.p.shift();
       const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(speed * rand(.3, 1));
@@ -674,6 +692,7 @@ function host() {
 }
 export function playHere() { audio(); inp.mode = 'mouse'; showLobby(false); onConnect(); }
 document.getElementById('mouse').addEventListener('click', playHere);
+{ const b = document.getElementById('gfx'); if (b) { b.textContent = lookLabel(); b.addEventListener('click', nextLook); } }
 export const resizeView = () => resize();
 let touchHelp = null; export function setTouchHelp(f) { touchHelp = f; } export const playHelp = id => touchHelp && touchHelp(id);
 
@@ -750,8 +769,9 @@ function lighten(scene) {          // for slow devices: no reflections, no shado
 }
 // Steps down early and one small step at a time (resolution first, then the glow, then shadows). Goes back up only after a calm stretch, and
 // stops trying when that didn't hold, so it never see-saws. If stepping down doesn't help (a 30 Hz TV, a busy processor), it returns to full quality.
-const LV = [[1, 1], [.84, 1], [.7, 1], [.85, 0], [.65, 0], [.7, 0, 1]], Q = { lvl: 0, n: 0, buf: new Float32Array(36), base: 16.7, wait: 6, calm: 0, need: 14, skip: 30, before: 0, from: 0, up: 0, stuck: 0 };
+const LV = quality.lite ? [[1, 0, 1], [.87, 0, 1], [.75, 0, 1]] : [[1, 1], [.84, 1], [.7, 1], [.85, 0], [.65, 0], [.7, 0, 1]], Q = { lvl: 0, n: 0, buf: new Float32Array(36), base: 16.7, wait: 6, calm: 0, need: 14, skip: 30, before: 0, from: 0, up: 0, stuck: 0 };
 function setLevel(l) {
+  if (!quality.lite && quality.look === 'auto' && l === LV.length - 1 && !Q.offered) { Q.offered = true; toast('Running slowly? Pick Graphics: Light in the game menu'); }
   const [sc, hi, mn] = LV[l], swap = !!hi !== quality.high, apply = () => { Q.lvl = l; quality.scale = sc; quality.high = !!hi; if (mn && !quality.min) { quality.min = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.enabled = false; if (cur) lighten(cur.scene); } Q.busy = false; Q.n = 0; Q.skip = 12; resize(); };
   if (swap && cur && cur.scene && cur.render) { Q.busy = true; const g = cur, h = quality.high; quality.high = !!hi; const p = compile(g).catch(() => {}); quality.high = h; p.then(apply); } else apply();      // the other shader variants are compiled before the switch
 }

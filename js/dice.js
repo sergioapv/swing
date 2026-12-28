@@ -1,11 +1,11 @@
 // Dice Dash: a painted wooden board game. Everyone gets the same target number and rolls at the same time; first to land on it wins the round.
 // The skill: a gentle flick rolls small numbers, a hard flick rolls big ones (rollFor). The tumble is real physics (Rapier), worked out the moment you throw;
 // the die is then turned so that the number you earned is the one that ends up on top.
-import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, fit, rrect, results, pop, toScreen, plate, Particles, canvasTex, store, clamp, lerp, rand, fx, audio, tone, noise, PCOLORS, onContextRestored } from './core.js?v=37';
-import { glow, reflections, motes, Rings, dot } from './look.js?v=37';
-import { Flick } from './soccer.js?v=37';
-import { loadModel, part } from './assets.js?v=37';
-import { melt, cardBoxes, overBox, drawCards } from './stage.js?v=37';
+import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, fit, rrect, results, pop, toScreen, plate, Particles, canvasTex, store, clamp, lerp, rand, fx, audio, tone, noise, PCOLORS, onContextRestored } from './core.js?v=38';
+import { glow, reflections, motes, Rings, dot } from './look.js?v=38';
+import { Flick } from './soccer.js?v=38';
+import { loadModel, part } from './assets.js?v=38';
+import { melt, cardBoxes, overBox, drawCards } from './stage.js?v=38';
 import RAPIER from 'rapier';
 const [boardG, bitsG, pawnsG] = await Promise.all([loadModel('dice/board.glb'), loadModel('dice/bits.glb'), loadModel('dice/pawns.glb'), RAPIER.init()]);
 

@@ -1,12 +1,12 @@
 // Main menu. A living backdrop in the colours of the game you're pointing at, a big preview of it, and two rows of picture cards.
 //   Point (or thumbstick, arrows, mouse wheel): the nearest card stays chosen until you're clearly on another one, and A always starts the chosen game.
 //   Point near the left or right edge to scroll. On a phone alone: swipe, tap.
-import { shown, open, loading, recent, meta } from './registry.js?v=37';
-import { THREE, view, ctx, inp, players, sfx, text, rrect, pointer, store, clamp, lerp, AC, quality, keycap, fit, tone } from './core.js?v=37';
-import { art, INK } from './ui.js?v=37';
-import { drawIcon, ICONS } from './icons.js?v=37';
+import { shown, open, loading, recent, meta } from './registry.js?v=38';
+import { THREE, view, ctx, inp, players, sfx, text, rrect, pointer, store, clamp, lerp, AC, quality, keycap, fit, tone, lookLabel, nextLook } from './core.js?v=38';
+import { art, INK } from './ui.js?v=38';
+import { drawIcon, ICONS } from './icons.js?v=38';
 
-const V = '?v=37', FONT = "'Baloo 2', system-ui, sans-serif", CATS = ['Party', 'Wheels & wings', 'Workshop', 'Sports', 'Magic', 'Swords', 'Aim', 'Music'], SHORT = { 'Wheels & wings': 'Wheels' };
+const V = '?v=38', FONT = "'Baloo 2', system-ui, sans-serif", CATS = ['Party', 'Wheels & wings', 'Workshop', 'Sports', 'Magic', 'Swords', 'Aim', 'Music'], SHORT = { 'Wheels & wings': 'Wheels' };
 const ANY = { id: '?', cat: '', name: 'Surprise me', sub: 'Let fate pick', how: 'Can’t decide? This opens a game you haven’t played in a while.', c: '#7a4dff', c2: '#ff4d8a' };
 const best = id => ({ slash: () => Math.max(store.get('slash-drive'), store.get('slash-rain'), store.get('slash-clock')), sniper: () => store.get('sniper-hunt'), dice: () => store.get('dice') && store.get('dice') + ' wins', golf: () => store.get('golf') && store.get('golf') + ' strokes', fishing: () => store.get('fishing') && store.get('fishing') + ' kg', versus: () => 0, online: () => 0 }[id] || (() => store.get(id)))();
 const ease = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt), out = k => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
@@ -74,6 +74,7 @@ export const Menu = {
   pick(i, quiet) { if (i < 0 || i >= items.length || i === this.focus && this.cur === items[i]) return; this.prev = this.cur; this.focus = i; this.cur = items[i]; this.th = 0; backdrop(this.cur); if (!quiet) tone(520 + (i % 7) * 35, .05, { type: 'triangle', vol: .07 }); },
   show(i, L) { const c = L.pad + (i >> 1) * (L.w + L.gap), W = view.W, m = L.w * .55, x = this.aim == null ? this.x : this.aim; this.aim = clamp(c - m < x + L.pad * .5 ? c - m - L.pad : c + L.w + m > x + W ? c + L.w + m - W + L.pad : x, 0, this.room(L)); },
   scroll(d) { this.aim = null; this.x += d; this.dragV = lerp(this.dragV || 0, d * 60, .5); this.dragT = .05; this.v = 0; },     // a finger dragging (touch.js)
+  gfxRect() { const { H } = view, s = H * (inp.touch ? .017 : .022); ctx.font = `700 ${s}px ${FONT}`; return { x: this.lay().pad + (inp.touch ? 0 : H * .25), y: H * (inp.touch ? .145 : .072) - s, w: ctx.measureText(lookLabel()).width + s * 1.5, h: s * 2, s }; },     // the graphics switch
   chips(L) { const { W, H } = view; ctx.font = `700 ${L.chipS}px ${FONT}`; const g = L.chipS * .5; let ws = cats.map(c => ctx.measureText(c.n).width + L.chipS * 1.7), sum = ws.reduce((a, b) => a + b + g, -g); let x = inp.touch ? W - L.pad - sum : L.pad; const min = inp.touch ? L.pad + H * .42 : 0; if (x < min) { const k = (W - L.pad - min) / sum; ws = ws.map(w => w * k); x = min; } return cats.map((c, i) => { const r = { x, y: L.chipY - L.chipH / 2, w: ws[i], h: L.chipH, i: c.i }; x += ws[i] + g; return r; }); },
   idle(dt, t) { this.t += dt; this.th += dt; this.anim(dt); },
   anim(dt) { U.t.value += dt; U.k.value = Math.min(1, U.k.value + dt * 2.6); },
@@ -92,11 +93,12 @@ export const Menu = {
     // what's under the pointer. The chosen card gives way only when you're well inside another one
     this.chip = -1; const inside = (r, m) => inp.x > r.x - m && inp.x < r.x + r.w + m && inp.y > r.y - m && inp.y < r.y + r.h + m; if (!this.nav || inp.touch) {
       this.chip = this.chips(L).findIndex(r => inside(r, L.chipH * .12)); if (Math.abs(this.v) < W * .22 && (this.aim == null || Math.abs(this.x - this.aim) < 8) && inp.y > L.top - L.gap && !inside(this.rect(this.focus, L), L.w * .09)) { const c = Math.floor((inp.x + this.x - L.pad + L.gap / 2) / (L.w + L.gap)), r = inp.y > L.top + L.h + L.gap / 2 ? 1 : 0, i = c * 2 + r; if (c >= 0 && i < items.length && inside(this.rect(i, L), inp.touch ? 0 : L.gap / 2)) this.pick(i); } }
+    { const r = this.gfxRect(); this.gfx = inp.x > r.x && inp.x < r.x + r.w && inp.y > r.y - r.h * .3 && inp.y < r.y + r.h * 1.3; }
     this.sc = this.sc.map((s, i) => ease(s, i === this.focus && !inp.touch ? 1.09 : 1, 16, dt)); this.busyK = loading() ? Math.min(1, this.busyK + dt * 6) : 0;
     if (this.th > .7 && this.pre !== this.cur.id && this.cur.file) { this.pre = this.cur.id; const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = 'js/' + this.cur.file + V; document.head.appendChild(l); }     // fetched ahead (not run), so it opens faster
   },
   press(k) {
-    if (k !== 'a' || loading()) return; const L = this.lay(); if (this.chip >= 0) { const i = cats[this.chip].i; sfx.blip(); this.aim = clamp((i >> 1) * (L.w + L.gap) - (i ? L.w * .3 : 0), 0, this.room(L)); if (!inp.touch) { this.pick(i, true); this.nav = true; this.nx = inp.x; this.ny = inp.y; } return; }
+    if (k !== 'a' || loading()) return; const L = this.lay(); if (this.gfx) { sfx.blip(); nextLook(); return; } if (this.chip >= 0) { const i = cats[this.chip].i; sfx.blip(); this.aim = clamp((i >> 1) * (L.w + L.gap) - (i ? L.w * .3 : 0), 0, this.room(L)); if (!inp.touch) { this.pick(i, true); this.nav = true; this.nx = inp.x; this.ny = inp.y; } return; }
     if (this.edge) { this.aim = clamp(this.x + Math.sign(this.edge) * view.W * .7, 0, this.room(L)); return; }
     if (inp.touch) { const r = this.rect(this.focus, L); if (!(inp.x > r.x && inp.x < r.x + r.w && inp.y > r.y && inp.y < r.y + r.h)) return; }
     let g = this.cur; if (g.id === '?') { const R = recent(), G = shown(); let P = G.filter(q => !R.includes(q.id)); if (!P.length) P = G; g = P[Math.random() * P.length | 0]; } tone(660, .09, { type: 'triangle', vol: .16 }); tone(990, .16, { type: 'triangle', vol: .14, delay: .07 }); open(g.id);
@@ -111,6 +113,7 @@ export const Menu = {
       const s = fit(g.name, x + dx, H * .216, H * .112, m, '#fff', 800, 'left'), f = H * .036; let y = H * .296; for (const l of wrap(g.how, m, `600 ${f}px ${FONT}`).slice(0, 2)) { text(l, x + dx, y, f, '#dbe4ff', 'left', 600); y += f * 1.24; }
       y = H * .396; let bx = x + dx; bx += keycap('A', 'Play', bx, y, H * .036, { align: 'left', fill: '#ffd84a', col: INK, key: INK }) + H * .03; bx += chip(g.sub, bx, y, H * .029) + H * .018; const b = best(g.id); if (b) chip('Best  ' + b.toLocaleString(), bx, y, H * .029, '#ffd84a'); ctx.restore();
     } else logo(L.pad, H * .087, H * .1);
+    { const r = this.gfxRect(); chip(lookLabel(), r.x, r.y + r.s, r.s, this.gfx && !inp.touch ? '#ffd84a' : '#dbe4ff'); }
     const CH = this.chips(L); let on = 0; cats.forEach((c, i) => { if (inp.touch ? this.x + (this.room(L) ? this.x / this.room(L) : 0) * W * .8 + L.w * .3 >= (c.i >> 1) * (L.w + L.gap) : this.focus >= c.i) on = i; }); CH.forEach((r, i) => { const h = i === this.chip && !inp.touch; ctx.fillStyle = i === on ? '#fff' : h ? 'rgba(255,255,255,.34)' : 'rgba(20,26,62,.62)'; rrect(r.x, r.y, r.w, r.h, r.h / 2); ctx.fill(); fit(cats[i].n, r.x + r.w / 2, r.y + r.h * .52, L.chipS, r.w * .84, i === on ? INK : '#dbe4ff', 700); });
     const drawCard = i => {
       const r = this.rect(i, L), g = items[i]; if (r.x > W + 20 || r.x + r.w < -20) return; want(g.id); let c = cache.get(g.id); if (!c && made < 5) { made++; c = cardPic(g); } const e = out((this.t - (r.x / W) * .28 - (i & 1) * .05) / .42), s = this.sc[i] * (i === this.focus && loading() ? 1 + .05 * this.busyK : 1); if (e <= 0) return;

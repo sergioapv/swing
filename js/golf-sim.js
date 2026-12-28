@@ -1,5 +1,5 @@
 // The golf ball: one small fixed-step simulation, used both to play a shot and to look ahead (club choice, guides, cameras).
-import { clamp, D2R, THREE } from './core.js?v=37';
+import { clamp, D2R, THREE } from './core.js?v=38';
 export const CLUBS = [
   { name: 'Driver', part: 'driver', loft: 15, v: 57.5, max: 208 }, { name: 'Wood', part: 'driver', loft: 18, v: 50.5, max: 185 }, { name: 'Iron', part: 'iron', loft: 25, v: 42.5, max: 158 },
   { name: 'Short iron', part: 'iron', loft: 35, v: 34.5, max: 124 }, { name: 'Wedge', part: 'wedge', loft: 50, v: 25, max: 71 }, { name: 'Putter', part: 'putter', loft: 0, v: 7.8, max: 29 }];

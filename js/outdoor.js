@@ -1,6 +1,6 @@
 // Nature kit shared by the outdoor games (archery, golf, fishing, whip): terrain with splat colours, grass and leafy trees that
 // bend in one common wind, rocks, mountain rings, clear water with reflections and ripples, birds, steady aiming, and small generative music.
-import { THREE, renderer, quality, clamp, lerp, AC, master, getNoise, view, D2R } from './core.js?v=37';
+import { THREE, renderer, quality, clamp, lerp, AC, master, getNoise, view, D2R } from './core.js?v=38';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), TAU = Math.PI * 2;
@@ -33,14 +33,20 @@ export function land({ grass = [0x4a7a2c, 0x86a844], dirt = 0x8a6a44, rock = 0x7
   const m = new THREE.MeshStandardMaterial({ roughness: rough, metalness: 0 }), cols = { gA: grass[0], gB: grass[1], cD: dirt, cR: rock, cS: rock2, cN: sand, cW: snow }; m.envMapIntensity = .5;
   m.onBeforeCompile = s => { windU(s); for (const k in cols) s.uniforms[k] = { value: C(cols[k]) }; Object.assign(s.uniforms, uniforms);
     s.vertexShader = 'attribute vec3 aS; varying vec3 vWP, vWN, vS;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWP = (modelMatrix * vec4(position, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * normal); vS = aS;');
-    s.fragmentShader = `varying vec3 vWP, vWN, vS; uniform vec3 gA, gB, cD, cR, cS, cN, cW;\n${GUST}\n${head}\nvec4 d1, d2, d3; float wet = 0., rockK = 0.;\n` + s.fragmentShader.replace('#include <color_fragment>', `
+    const L = quality.lite;
+    s.fragmentShader = `varying vec3 vWP, vWN, vS; uniform vec3 gA, gB, cD, cR, cS, cN, cW;\n${GUST}\n${head}\nvec4 d1, d2, d3; float wet = 0., rockK = 0.;\n` + s.fragmentShader.replace('#include <color_fragment>', L ? `
+      d2 = texture2D(uD, vWP.xz * .061); d1 = d2; d3 = d2; float n1 = d2.b; vec3 c = mix(gA, gB, smoothstep(.25, .75, d2.b)) * (.92 + .2 * n1); float ny = vWN.y;
+      c = mix(c, cD, smoothstep(.35, .65, vS.x)); c = mix(c, cN, smoothstep(.4, .6, vS.y));
+      rockK = 1. - smoothstep(${slope[0].toFixed(2)}, ${slope[1].toFixed(2)}, ny); vec4 r1 = d2, r2 = d2; vec3 rk = mix(cS, cR, step(.5, fract(vWP.y * .35 + n1 * .6))); c = mix(c, rk, rockK); float sn = smoothstep(.35, .65, vS.z - rockK * .35); c = mix(c, cW, sn);
+      ${extra}
+      diffuseColor.rgb *= c;` : `
       d1 = texture2D(uD, vWP.xz * .43); d2 = texture2D(uD, vWP.xz * .061); d3 = texture2D(uD, vWP.xz * .0113 + .3);
       float n1 = d1.b * .55 + d1.a * .45; vec3 c = mix(gA, gB, smoothstep(.25, .75, d2.b * .45 + d3.b * .55)); c *= .72 + .5 * n1; c *= 1. + ${wind.toFixed(2)} * (gust(vWP.xz) - .5);
       float ny = vWN.y + (d2.b - .5) * .14; vec4 r1 = texture2D(uD, vec2(vWP.x + vWP.z * .7, vWP.y * 1.7) * .09), r2 = texture2D(uD, vec2(vWP.x - vWP.z, vWP.y * 2.) * .37); vec3 rk = mix(cS, cR, smoothstep(.2, .75, r1.b * .6 + r2.b * .4)) * (.75 + .45 * r2.a);
       c = mix(c, cD * (.7 + .55 * n1), smoothstep(.35, .65, vS.x + (n1 - .5) * .5)); c = mix(c, cN * (.86 + .24 * n1), smoothstep(.4, .6, vS.y + (d2.b - .5) * .35));
       rockK = 1. - smoothstep(${slope[0].toFixed(2)}, ${slope[1].toFixed(2)}, ny); c = mix(c, rk, rockK); float sn = smoothstep(.35, .65, vS.z + (d2.b - .5) * .5 - rockK * .35); c = mix(c, cW * (.9 + .12 * n1), sn);
       ${extra}
-      diffuseColor.rgb *= c;`).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n { vec2 b = (d1.xy + d2.xy - 1.) * ${bump.toFixed(2)} * (1. + rockK); normal = normalize(normal + mat3(viewMatrix) * vec3(b.x, 0., b.y)); }`); };
+      diffuseColor.rgb *= c;`).replace('#include <normal_fragment_begin>', L ? '#include <normal_fragment_begin>' : `#include <normal_fragment_begin>\n { vec2 b = (d1.xy + d2.xy - 1.) * ${bump.toFixed(2)} * (1. + rockK); normal = normalize(normal + mat3(viewMatrix) * vec3(b.x, 0., b.y)); }`); };
   return m;
 }
 // a height field as one mesh. h(x,z) → y, splat(x,z,y,ny) → [dirt, sand, snow] 0..1
@@ -62,6 +68,7 @@ export function mountains(parent, { r0 = 160, r1 = 320, h = 70, seed = 1, seg = 
 // ---------- grass ----------
 const _o = new THREE.Object3D(), _c = new THREE.Color();
 export function meadow(parent, n, place, { h = .4, a = 0x3f6a22, b = 0x9ab848, tip = 0xd8dc88, blades = 5, wide = 1, flowers = null, seed = 3 } = {}) {
+  if (quality.lite) { n = Math.ceil(n * .25); blades = 3; wide *= 1.6; }
   const P = [], N = [], R = rng(seed); for (let k = 0; k < blades; k++) { const r = R() * TAU, d = R() * .16, x = Math.cos(r) * d, z = Math.sin(r) * d, q = R() * TAU, w = .018 * wide * (.7 + R() * .6), dx = Math.cos(q) * w, dz = Math.sin(q) * w, H = .65 + R() * .35, lx = Math.sin(q) * .16 * (R() + .3), lz = -Math.cos(q) * .16 * (R() + .3), p = [[x - dx, 0, z - dz], [x + dx, 0, z + dz], [x + dx * .75 + lx * .35, H * .55, z + dz * .75 + lz * .35], [x - dx * .75 + lx * .35, H * .55, z - dz * .75 + lz * .35], [x + lx, H, z + lz]]; for (const i of [0, 1, 2, 0, 2, 3, 3, 2, 4]) { P.push(...p[i]); N.push(0, 1, 0); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), tc = { value: C(tip) };

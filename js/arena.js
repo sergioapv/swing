@@ -1,9 +1,9 @@
 // The duelling terrace above the clouds, shared by Saber Duel and Saber Versus: five places with their own light, sky and props.
 //   const arena = await makeArena(scene, { z: -1, both: false });  arena.set(2);  arena.update(dt, t);  arena.pulse(1)
-import { THREE, rand, quality, renderer, AC, master, getNoise } from './core.js?v=37';
-import { loadModel, part, instances } from './assets.js?v=37';
-import { sky, reflections, motes } from './look.js?v=37';
-import { surface, pic } from './surface.js?v=37';
+import { THREE, rand, quality, renderer, AC, master, getNoise } from './core.js?v=38';
+import { loadModel, part, instances } from './assets.js?v=38';
+import { sky, reflections, motes } from './look.js?v=38';
+import { surface, pic } from './surface.js?v=38';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 
 const C = c => new THREE.Color(c);
@@ -33,7 +33,7 @@ export function cloudSea(scene) {
     vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
     fragmentShader: `varying vec3 w; uniform float t; uniform vec3 a, b, s, sd; float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-      float fb(vec2 p){ float k = .5, v = 0.; for (int i = 0; i < 4; i++) { v += k * n(p); p = p * 2.1 + 9.; k *= .5; } return v; }
+      float fb(vec2 p){ float k = .5, v = 0.; for (int i = 0; i < ${quality.lite ? 2 : 4}; i++) { v += k * n(p); p = p * 2.1 + 9.; k *= .5; } return v; }
       void main(){ vec2 p = w.xz * .07 + vec2(t * .02, t * .008); float d = fb(p + fb(p * 1.7) * .8), l = fb(p + fb(p * 1.7) * .8 + sd.xz * .16), r = length(w.xz);
         vec3 c = mix(b, a, smoothstep(.25, .75, d)); c += s * max(d - l, 0.) * 2.2; float far = smoothstep(30., 150., r); c = mix(c, a, far); gl_FragColor = vec4(c, mix(smoothstep(.12, .42, d) * .95, 1., far) * smoothstep(170., 120., r) );
         #include <tonemapping_fragment>
@@ -43,8 +43,8 @@ export function cloudSea(scene) {
 }
 export async function makeArena(scene, { z = 0, both = false } = {}) {
   const kit = await loadModel('duel/arena.glb'), HQ = quality.high, floorLight = { value: null };
-  const skies = [], loadSky = i => skies[i] = skies[i] || Promise.all([pic(`sky/${i}.webp`, { srgb: true, repeat: false }), pic(`sky/${i}_floor.webp`, { repeat: false }), new RGBELoader().loadAsync(new URL(`../assets/sky/${i}.hdr?v=37`, import.meta.url).href)]).then(([map, floor, h]) => { map.generateMipmaps = false; map.minFilter = THREE.LinearFilter; h.mapping = THREE.EquirectangularReflectionMapping; const g = new THREE.PMREMGenerator(renderer), env = g.fromEquirectangular(h).texture; g.dispose(); return { map, floor, env }; }).catch(() => (skies[i] = null));
-  const first = await loadSky(0); if (first) floorLight.value = first.floor;
+  const skies = [], loadSky = i => skies[i] = skies[i] || Promise.all([pic(`sky/${i}.webp`, { srgb: true, repeat: false }), pic(`sky/${i}_floor.webp`, { repeat: false }), new RGBELoader().loadAsync(new URL(`../assets/sky/${i}.hdr?v=38`, import.meta.url).href)]).then(([map, floor, h]) => { map.generateMipmaps = false; map.minFilter = THREE.LinearFilter; h.mapping = THREE.EquirectangularReflectionMapping; const g = new THREE.PMREMGenerator(renderer), env = g.fromEquirectangular(h).texture; g.dispose(); return { map, floor, env }; }).catch(() => (skies[i] = null));
+  const first = quality.lite ? null : await loadSky(0); if (first) floorLight.value = first.floor;
   // scanned stone, metal, wood and cloth over the plain model colours
   const LOOK = { stone: ['stone', { s: .42, bump: .9, bake: floorLight }], stoned: ['rock', { s: .4, bump: .8, bake: floorLight }], gold: ['metal', { s: .9, bump: .5, k: .6 }], brass: ['brass', { s: .7, bump: .6, k: .7 }], wood: ['wood', { s: .7, bump: 1 }], cloth: ['cloth', { s: 2.6, bump: .8, k: .6 }], ground: ['moss', { s: .35, bump: 1 }], leaf: ['moss', { s: .5, bump: 1.4, k: .8 }], petal: ['cloth', { s: 2, bump: .5, k: .4 }] };
   const dress = m => { const q = LOOK[m.name.replace(/[._]\d+$/, '')]; if (!q || !HQ || !first) return Promise.resolve(m); if (m.name.startsWith('stone')) m.color.lerp(_w.set(m.name === 'stone' ? 0xa8a096 : 0x6c6864), .75); return surface(m, ...q); };
