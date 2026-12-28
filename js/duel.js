@@ -2,17 +2,19 @@
 // put your blade across that path to block, then slash their body while they stagger. Meet a strike with a swing for a perfect parry.
 // Five rivals, each on their own terrace above the clouds.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, pop, toScreen, Particles, pointer, fx, padSound,
-  store, clamp, lerp, rand, pick, AC, master, audio, tone, noise, quality } from './core.js?v=35';
-import { makeSaber, segSeg, Hum, Trail } from './saber.js?v=35';
-import { makeArena, FightMusic } from './arena.js?v=35';
-import { glow, Rings, dot } from './look.js?v=35';
-import { loadModel } from './assets.js?v=35';
-import { Actor, warm, ease, damp } from './fighter.js?v=35';
-import { Bar, hurt, plate, big, pill, roster, over, drawRoster, verdict } from './fightui.js?v=35';
+  store, clamp, lerp, rand, pick, AC, master, audio, tone, noise, quality } from './core.js?v=36';
+import { makeSaber, segSeg, Hum, Trail } from './saber.js?v=36';
+import { makeArena, FightMusic } from './arena.js?v=36';
+import { glow, Rings, dot } from './look.js?v=36';
+import { loadModel } from './assets.js?v=36';
+import { surface } from './surface.js?v=36';
+import { Actor, warm, ease, damp } from './fighter.js?v=36';
+import { Bar, hurt, plate, big, pill, roster, over, drawRoster, verdict } from './fightui.js?v=36';
 
 const BLUE = 0x3fb4ff, RED = 0xff2a2a;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const HAND0 = V(.06, 1.1, -.05);
+const WHITE = new THREE.Color(0xffffff);
 const BL = 1.22;                       // blade length
 const ENEMY_Z = -1.85;
 // wind: seconds of warning · strike: seconds the blow takes · chain: most strikes in one go · feint: chance to switch side · two: both hands on the hilt
@@ -74,7 +76,7 @@ export const answerFor = (key, out) => out.copy(ANSWERS[key]);
 
 // ---------- rivals ----------
 const actors = {}, busy = {}, SPR = { rusty: [], mira: [['tail0', 'tail1', 'tail2', 'tail3']], brumble: [], saffron: [['plume0', 'plume1', 'plume2', 'plume3']], regent: [['cape0', 'cape1', 'cape2', 'cape3', 'cape4']] };
-function make(id, m) { const a = actors[id] = new Actor(m, { springs: SPR[id] }); a.g.visible = false; scene.add(a.g); return a; }
+function make(id, m) { const a = actors[id] = new Actor(m, { springs: SPR[id] }); a.g.visible = false; scene.add(a.g); if (quality.high && id === 'rusty') { const b = a.meshes[0].geometry; b.computeBoundingBox(); const k = 1.72 / b.boundingBox.max.y; surface(a.mat('metal'), 'metal', { s: 1.6, bump: .5, k: .75, size: k }); surface(a.mat('gloss'), 'metal', { s: 1.2, bump: .35, k: .5, size: k }); surface(a.mat('matte'), 'brass', { s: 2, bump: .5, k: .6, size: k }); } return a; }
 function actor(id) { if (actors[id]) return actors[id]; if (id === 'rusty') return make(id, first); if (!busy[id]) busy[id] = loadModel('duel/' + id + '.glb').then(m => { const a = make(id, m); a.g.visible = true; warm(scene, camera); a.g.visible = false; }).catch(() => { busy[id] = null; }); return null; }
 class Spring { constructor(k, c) { this.k = k; this.c = c; this.x = this.v = 0; } kick(v) { this.v += v; } step(dt) { const h = dt / 2; for (let i = 0; i < 2; i++) { this.v += (-this.k * this.x - this.c * this.v) * h; this.x += this.v * h; } } }
 const S = { x: new Spring(120, 10), y: new Spring(120, 10), z: new Spring(60, 9), hx: new Spring(150, 11), hy: new Spring(150, 11) };
@@ -109,7 +111,7 @@ export const Duel = {
   },
   unlocked() { let n = 0; while (n < FOES.length - 1 && store.get('duel-' + FOES[n].id)) n++; return n; },
   list() { const u = this.unlocked(); return roster(FOES.map((f, i) => ({ name: f.name, sub: f.sub, col: f.col, locked: i > u, done: store.get('duel-' + f.id) }))); },
-  show(i) { this.sel = i; const f = FOES[i]; arena.set(i); for (const q of FOES) { const a = actor(q.id); if (a) { a.g.visible = q === f; a.fresh = true; } } eSaber.userData.color(f.blade); eTrail.color(f.blade); foeL.color.set(f.blade); this.hop = 0; },
+  show(i) { this.sel = i; const f = FOES[i]; arena.set(i); for (const q of FOES) { const a = actor(q.id); if (a) { a.g.visible = q === f; a.fresh = true; } } eSaber.userData.color(f.blade); eTrail.color(f.blade); foeL.color.set(f.blade).lerp(WHITE, .3); this.hop = 0; },
   start(i) {
     this.foe = i; const F = this.F = FOES[i]; if (!actor(F.id)) return; this.show(i); this.A = actor(F.id);
     Object.assign(this, { state: 'intro', t: 0, hp: 5, ehp: F.hp, max: F.hp, att: null, chain: 0, stagger: 0, open: 0, flash: 0, cool: 1, fall: 0, blocks: 0, perfects: 0, hitsTaken: 0, combo: 0, bestCombo: 0, cuts: 0, parryT: 0, phase: 1, extend: 0, clock: 0, lessons: i ? 0 : 3, hitT: 0 });
@@ -139,7 +141,7 @@ export const Duel = {
   // ---- the rival's body: hands follow the blade, the rest of the body follows the hands ----
   poseFoe(dt, t, a = this.A, F = this.F) {
     if (!a) return; const g = a.g, st = this.stagger > 0 && this.state === 'fight', ko = this.fall; g.updateMatrixWorld();
-    eSaber.position.copy(this.eH); dirToQuat(this.eD, eSaber.quaternion); eSaber.userData.extend(this.extend); foeL.position.copy(this.eD).multiplyScalar(.6).add(this.eH); foeL.intensity = 4 * this.extend + this.parryT * 6;
+    eSaber.position.copy(this.eH); dirToQuat(this.eD, eSaber.quaternion); eSaber.userData.extend(this.extend); foeL.position.copy(this.eD).multiplyScalar(.6).add(this.eH); foeL.intensity = 1.7 * this.extend + this.parryT * 6;
     const A = this.att, wind = A && A.phase === 'windup' ? clamp(A.t / A.wind, 0, 1) : 0, hit = A && A.phase === 'strike';
     const bob = Math.sin(t * (F.dance ? 5.2 : 2.2)), tx = clamp(this.eH.x - g.position.x, -.6, .6);
     a.world('armL', _w); const need = _c.subVectors(this.eH, _w), L = need.length(), ex = Math.max(0, L - .5) / Math.max(L, .001); _off.x = damp(_off.x, clamp(_off.x + need.x * ex, -.3, .3), 14, dt); _off.z = damp(_off.z, clamp(_off.z + need.z * ex, -.2, .34), 14, dt); _off.x *= Math.exp(-dt * 2); _off.z *= Math.exp(-dt * 2);
@@ -147,7 +149,7 @@ export const Duel = {
     const s = st ? 1 : 0, wob = s * Math.sin(t * 13) * .05;
     a.L.spine.set(.06 + S.y.x * .12 + (hit ? .22 : -wind * .12) + s * .28 + ko * .5, tx * .35 + S.x.x * .1, wob - tx * .1); a.L.chest.set(S.y.x * .1 + ko * .1, tx * .75 + S.x.x * .18, wob); a.L.head.set(S.hx.x * .2 - s * .1 + ko * .25 - (hit ? .2 : 0), -tx * .7 + S.hy.x * .25, wob * 2 + Math.sin(t * 1.3) * .03);
     // main hand on the hilt; the wrist sits a little behind the grip
-    _a.copy(this.eH); a.toLocal(_a, _h); _l.copy(this.eD).applyQuaternion(_qa.copy(g.quaternion).invert()); _b.copy(_h).sub(a.P.foreL).normalize(); a.hand('L', _h.addScaledVector(_b, -.06), _p1, _l);
+    _a.copy(this.eH); a.toLocal(_a, _h); _l.copy(this.eD).applyQuaternion(_qa.copy(g.quaternion).invert()); _b.copy(_h).sub(a.P.foreL).normalize(); const real = F.id !== 'rusty'; if (real) _h.addScaledVector(_e.crossVectors(_l, _b), .022); a.hand('L', _h.addScaledVector(_b, real ? -.092 : -.06), _p1, _l);
     if (F.two && ko < .1) { _b.copy(_h).addScaledVector(_l, -.13); _b.x -= .03; a.hand('R', _b, _p2, _l); } else { const k = F.id === 'mira' ? .28 : .16; this.off2 = this.off2 || V(-.35, 1.1, .1); this.off2.lerp(_b.set(-.3 - k * wind, ko ? .75 : a.sh - .32 + wind * .3 + bob * .02, ko ? .3 : -.05 - wind * .16), 1 - Math.exp(-dt * 9)); a.hand('R', this.off2, _p2, null); }
     a.look = camera.position; const m = a.mood; m.brow = st ? -.6 : hit || wind ? .9 : .35; m.lift = st ? .8 : .1; m.mouth = st ? .8 : hit ? .6 : .05; m.lid = st ? -.1 : .12; a.stance.w = 1.5; a.stance.d = .2; a.stand(dt); a.update(dt, t);
   },
@@ -242,4 +244,4 @@ export const Duel = {
     if (s === 'over') verdict(this.won ? this.foe === FOES.length - 1 ? 'Champion!' : 'Victory' : 'Defeated', this.won ? this.stars : null, [['Score', this.score], ['Blocks', this.blocks], ['Perfect parries', this.perfects], ['Longest flow', this.bestCombo]], this.isBest, this.won ? F.col : '#8fb0d6', this.t, this.won ? this.foe < FOES.length - 1 ? 'A · next rival      B · back' : 'A · continue      B · back' : 'A · try again      B · back');
   }
 };
-glow(Duel, { strength: .42, radius: .55, threshold: .9, vignette: .4, sat: 1.12, contrast: 1.05 });
+glow(Duel, { strength: .32, radius: .5, threshold: .96, vignette: .4, sat: 1.12, contrast: 1.05 });

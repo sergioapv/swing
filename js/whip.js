@@ -1,9 +1,9 @@
 // Whip: aim with the circle, flick to crack. One minute in Rattle Gulch, then you chase the runaway pie train and stop it.
 // The whip is a rope of 36 weights: your wrist sends a loop down it and the tip snaps over at the end.
-import { THREE, view, ctx, inp, quality, sfx, buzz, go, games, text, rrect, hudBox, plate, fit, results, toScreen, pop, Particles, store, clamp, lerp, rand, pick, tone, noise, fx, AC, padSound, D2R } from './core.js?v=35';
-import { glow, reflections, sky, Rings, motes, dot } from './look.js?v=35';
-import { loadModel, part, instances } from './assets.js?v=35';
-import { V, C, TAU, ss, damp, rng, fbm, noise2, air, setWind, blow, land, terrain, meadow, rocks, birds, Ambience } from './outdoor.js?v=35';
+import { THREE, view, ctx, inp, quality, sfx, buzz, go, games, text, rrect, hudBox, plate, fit, results, toScreen, pop, Particles, store, clamp, lerp, rand, pick, tone, noise, fx, AC, padSound, D2R } from './core.js?v=36';
+import { glow, reflections, sky, Rings, motes, dot } from './look.js?v=36';
+import { loadModel, part, instances } from './assets.js?v=36';
+import { V, C, TAU, ss, damp, rng, fbm, noise2, air, setWind, blow, land, terrain, meadow, rocks, birds, Ambience } from './outdoor.js?v=36';
 
 const [SM, ST, TR] = await Promise.all(['small', 'street', 'train'].map(n => loadModel('whip/' + n + '.glb')));
 const cp = (root, n, x = 0, y = 0, z = 0, s = 1, ry = 0) => { const o = part(root, n).clone(); o.position.set(x, y, z); o.rotation.set(0, ry, 0); o.scale.setScalar(s); return o; };

@@ -1,10 +1,10 @@
 // Sniper: a paint-pellet game over a toy town, for 1 to 4 people at the same time.
 // Hold A to look through your own scope (a magnified, steadier view), let go to fire. B while aiming lowers it.
 // Robot Hunt, Find the Spy, and Colour the Town (nothing can go wrong: every pellet brings colour back). The town lives in sniper-world.js.
-import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, noise, PCOLORS, countdown, keycap, plate, fit } from './core.js?v=35';
+import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, noise, PCOLORS, countdown, keycap, plate, fit } from './core.js?v=36';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { glow, Rings } from './look.js?v=35';
-import { buildTown, makeLight, Crew, look, same, describe, lensMat, U, ROBOTS, HATS } from './sniper-world.js?v=35';
+import { glow, Rings } from './look.js?v=36';
+import { buildTown, makeLight, Crew, look, same, describe, lensMat, U, ROBOTS, HATS } from './sniper-world.js?v=36';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, ease = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }, INK = '#0b0e24';
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, view.W / view.H, .3, 420), HOME = V(0, 11, 27), LOOK = V(0, 4.6, -30); camera.position.copy(HOME); camera.updateMatrixWorld();

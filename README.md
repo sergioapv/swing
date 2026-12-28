@@ -113,3 +113,6 @@ Open the main page on a phone and tap **Play on this phone**. `js/touch.js` reus
 - 3D models are made in Blender by `tools/models/*.py` (helpers in `tools/bl.py`) and saved in `assets/models/`.
 - `tools/qa.py` is the test rig (simulated phones, fast clock) and `tools/BRIEF.md` the guide for adding a game.
 - Unfinished work (orchestra and band sounds, musicians, concert hall, fighters, printer models) is on the `wip` branch.
+
+## Asset credits
+Saber arena and fighters use public-domain (CC0) material: stone, metal, wood and cloth textures and the skies from [ambientCG](https://ambientcg.com), and bodies, skins, hair and clothes from the [MakeHuman community](https://static.makehumancommunity.org/assets/assetpacks.html). Conversion scripts: `tools/models/surfaces.py`, `tools/models/humans.py`.

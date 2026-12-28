@@ -3,14 +3,14 @@
 // blades that meet clash and bounce. 5 hits wins a round, best of 3 rounds, each on another terrace above the clouds.
 // The match (states, timers, hit tests) is separate from the show (this.mode 'cine' | 'split', wipes, poses), so the online messages never carry any of the show.
 import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, pop, fx, padSound, quality, Particles, results,
-  store, clamp, lerp, rand, D2R, AC, master, audio, renderer, tone, noise, PCOLORS, roomCode, tvHost, tvJoin, tvSend, setTvHandler, tvInfo, pointer } from './core.js?v=35';
-import { makeSaber, segSeg, Hum, Trail, Cuts } from './saber.js?v=35';
-import { makeArena, FightMusic, THEMES } from './arena.js?v=35';
-import { Rings, dot } from './look.js?v=35';
-import { loadModel } from './assets.js?v=35';
-import { Actor, ease, damp } from './fighter.js?v=35';
-import { Bar, hurt, big, pill, plate } from './fightui.js?v=35';
-import { fit } from './ui.js?v=35';
+  store, clamp, lerp, rand, D2R, AC, master, audio, renderer, tone, noise, PCOLORS, roomCode, tvHost, tvJoin, tvSend, setTvHandler, tvInfo, pointer } from './core.js?v=36';
+import { makeSaber, segSeg, Hum, Trail, Cuts } from './saber.js?v=36';
+import { makeArena, FightMusic, THEMES } from './arena.js?v=36';
+import { Rings, dot } from './look.js?v=36';
+import { loadModel } from './assets.js?v=36';
+import { Actor, ease, damp } from './fighter.js?v=36';
+import { Bar, hurt, big, pill, plate } from './fightui.js?v=36';
+import { fit } from './ui.js?v=36';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { Pass } from 'three/addons/postprocessing/Pass.js';
