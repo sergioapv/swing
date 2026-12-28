@@ -1,8 +1,8 @@
 // Core: renderer, HUD overlay, audio, phone/mouse input, networking, swing detection, main loop.
 import * as THREE from 'three';
-import { installToon } from './toon.js?v=38';
+import { installToon } from './toon.js?v=39';
 export { THREE };
-import { hudBox, countdown, results, resultsUp, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=38';
+import { hudBox, countdown, results, resultsUp, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=39';
 export { hudBox, countdown, results, pointer, pop, toast, keycap, plate, fit };      // the shared screens live in ui.js
 
 export const PREFIX = 'swing-tv-v1-';
@@ -49,10 +49,12 @@ let cur = null;           // current game/scene object
 export const games = {};  // filled by main.js
 function fitCamera(g) { if (g && g.camera) { g.camera.aspect = view.W / view.H; g.camera.updateProjectionMatrix(); } }
 const glDPR = () => (quality.min ? 1 : Math.min(window.devicePixelRatio || 1, quality.high ? 1.75 : 1)) * quality.scale;
+// light mode: the games that are slow just from filling the screen draw the 3D at a lower resolution (the words stay sharp)
+const LITE_RES = { chef: .65, archery: .8, bend: .75, racer: .85, fishing: .85, wood: .75, keeper: .9, paper: .8, spark: .8 };
 function resize() {
   view.DPR = glDPR(); view.HD = quality.min ? .85 : Math.min(window.devicePixelRatio || 1, quality.high ? 1.75 : 1.25);   // HD: the words stay sharp when the 3D picture drops resolution
   [view.W, view.H] = view.fixed || [innerWidth, innerHeight];      // `fixed` is set when playing on the phone itself
-  if (quality.lite) { const cap = Math.sqrt(921600 / Math.max(1, view.W * view.H)); view.DPR = Math.min(1, cap) * quality.scale; view.HD = Math.min(window.devicePixelRatio || 1, cap); }   // never more than 1280x720 worth of pixels
+  if (quality.lite) { const cap = Math.sqrt(921600 / Math.max(1, view.W * view.H)); view.DPR = Math.min(1, cap) * quality.scale * (LITE_RES[cur && cur.id] || 1); view.HD = Math.min(window.devicePixelRatio || 1, cap); }   // never more than 1280x720 worth of pixels
   renderer.setPixelRatio(view.DPR);
   renderer.setSize(view.W, view.H, false);
   hud.width = view.W * view.HD; hud.height = view.H * view.HD;
@@ -70,6 +72,7 @@ export function go(g, ...args) {
   if (cur && cur.exit) cur.exit();
   fx.reset(); fadeIn = held ? 0 : 1; introK = g.howto ? 1 : 0; sw.on = false; rest = 0; Q.wait = 6; Q.n = 0; Q.skip = 10;
   cur = g; clearPops();
+  if (quality.lite) resize();
   fitCamera(g);
   if (quality.min) lighten(g.scene);
   if (g.resize) g.resize();

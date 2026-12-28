@@ -1,7 +1,7 @@
 // Ghost Lens, the phone's half: a live window into the haunted house. It runs on the phone page (pad.html), draws at the phone's own frame rate from
 // the phone's own sensor, and only hears from the TV about eight times a second where the ghosts are. No imports from core.js here.
 import * as THREE from 'three';
-import { ROOMS, GH, EYE, loadKit, buildRoom, makeGhost, poseGhost, lensMat, uni, calibrate, regrip, viewOf, toThree, wispSprites, wispAt, dotTex, damp } from './ghost-world.js?v=38';
+import { ROOMS, GH, EYE, loadKit, buildRoom, makeGhost, poseGhost, lensMat, uni, calibrate, regrip, viewOf, toThree, wispSprites, wispAt, dotTex, damp } from './ghost-world.js?v=39';
 
 export default function start({ canvas, send, quat, buttons }) {
   let dead = false, raf = 0, room = null, ri = -1, order = null, kit = null, ghosts = [], wisps = [], full = null, scale = 1, W = 0, H = 0, off = null, angle = 0, hum = null, ac = null, touch = 0, goo = 0, lost = false, party = 0, prog = 0, drawn = 0;

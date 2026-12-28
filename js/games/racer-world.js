@@ -1,8 +1,8 @@
 // Coast Rally: the two circuits. buildTrack() turns a list of points into sampled road data; coast() and city() dress it.
-import { THREE, clamp, lerp, D2R, canvasTex, quality } from '../core.js?v=38';
-import { sky, rippleNormals, dot } from '../look.js?v=38';
-import { loadModel, part } from '../assets.js?v=38';
-import { ss, vn, fbm, rng, grain, noiseTex, meld, M4 } from './wheels-kit.js?v=38';
+import { THREE, clamp, lerp, D2R, canvasTex, quality } from '../core.js?v=39';
+import { sky, rippleNormals, dot } from '../look.js?v=39';
+import { loadModel, part } from '../assets.js?v=39';
+import { ss, vn, fbm, rng, grain, noiseTex, meld, M4 } from './wheels-kit.js?v=39';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), TAU = Math.PI * 2;
 export const W = 8.5, WALL = W + 1.9;                 // half road width; how far out the walls stand
@@ -66,7 +66,7 @@ export function melt(root, name) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); return g;
 }
 function inst(parent, g, mat, M, { shadow = true, tint, cells = false, far = 0 } = {}) {
-  if (!M.length) return null; if (cells) { const by = new Map(); M.forEach(q => { const k = Math.floor(q.elements[12] / 230) + '_' + Math.floor(q.elements[14] / 230); by.has(k) || by.set(k, []); by.get(k).push(q); }); for (const L of by.values()) inst(parent, g, mat, L, { shadow, tint, far }); return null; }   // in blocks, so what's out of sight isn't drawn
+  if (!M.length) return null; if (quality.lite && cells && far !== 1e9) { M = M.filter((_, i) => i % 3 !== 2); cells = false; const L = M; const g2 = new Map(); L.forEach(q => { const k = Math.floor(q.elements[12] / 230) + '_' + Math.floor(q.elements[14] / 230); g2.has(k) || g2.set(k, []); g2.get(k).push(q); }); for (const l of g2.values()) inst(parent, g, mat, l, { shadow, tint, far }); return; } if (cells) { const by = new Map(); M.forEach(q => { const k = Math.floor(q.elements[12] / 230) + '_' + Math.floor(q.elements[14] / 230); by.has(k) || by.set(k, []); by.get(k).push(q); }); for (const L of by.values()) inst(parent, g, mat, L, { shadow, tint, far }); return null; }   // in blocks, so what's out of sight isn't drawn
   const m = new THREE.InstancedMesh(g, mat, M.length); M.forEach((q, i) => m.setMatrixAt(i, q)); if (tint) M.forEach((q, i) => m.setColorAt(i, tint(i))); m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.far = far; parent.add(m); return m; }
 // people by the road; they bounce on the GPU
 function fans(parent, M, seed = 1) {
@@ -209,7 +209,7 @@ export async function city(scene, low) {
   const G = new THREE.Group(), r = rng(23), N = T.N; T.group = G; T.ground = () => -.15; const plane = T.mirror = { value: 0 }, up = i => T.y[i] > 1.2, v = V(0, 0, 0);
   // wet look: things that shine are drawn again upside down, only where a surface already lies in front of them (depth test "greater"), broken up by puddles
   const MIR = `uniform float M; uniform sampler2D gN; uniform float T; float wet(vec3 w, out vec3 q){ float t = (cameraPosition.y - M) / max(cameraPosition.y - w.y, .01); q = mix(cameraPosition, w, t); float n = texture2D(gN, q.xz * .03).g * .65 + texture2D(gN, q.xz * .16).r * .35; return smoothstep(.3, .62, n) * .85 + .22; }`;
-  const mirrored = (vs, fs, uni, extra = {}) => new THREE.ShaderMaterial({ uniforms: { M: plane, gN: { value: noiseTex() }, T: timeU, ...uni }, vertexShader: vs, fragmentShader: MIR + fs, blending: THREE.AdditiveBlending, depthWrite: false, depthFunc: THREE.GreaterDepth, side: THREE.DoubleSide, ...extra });
+  const mirrored = (vs, fs, uni, extra = {}) => new THREE.ShaderMaterial({ uniforms: { M: plane, gN: { value: noiseTex() }, T: timeU, ...uni }, vertexShader: vs, fragmentShader: MIR + fs, blending: THREE.AdditiveBlending, depthWrite: false, depthFunc: THREE.GreaterDepth, side: THREE.DoubleSide, ...extra, visible: !quality.lite });      // light mode: no wet-road reflections
   const gm = new THREE.MeshStandardMaterial({ color: 0x14161f, roughness: .42, metalness: .2 }); grain(gm, { s1: .12, s2: .03, k: .6 }); const gp = new THREE.Mesh(new THREE.PlaneGeometry(1700, 1700), gm); gp.rotation.x = -Math.PI / 2; gp.position.y = -.2; gp.renderOrder = -6; gp.receiveShadow = true; G.add(gp);
   const rm = new THREE.MeshStandardMaterial({ map: roadTexture({ base: '#2b2d38', patch: '10,10,16', line: 'rgba(200,225,255,.9)' }), roughness: .38, metalness: .15 }), sm = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .5 }), nm = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), CH = 12, kerb = i => Math.abs(T.k[i]) > .009; const PINK = C(0xff2d9a).multiplyScalar(2.2), CYAN = C(0x18d8ff).multiplyScalar(2.0), AMB = C(0xff9a2a).multiplyScalar(2.2), mirN = mirrored('attribute vec3 color; varying vec3 c, w; uniform float M; void main(){ c = color; vec4 q = modelMatrix * vec4(position, 1.); q.y = 2. * M - q.y; w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }', 'varying vec3 c, w; void main(){ vec3 q; gl_FragColor = vec4(c * wet(w, q) * .5 * exp(-length(w - cameraPosition) * .006), 1.); }', {});
   for (let q = 0; q < CH; q++) { const a = Math.round(q * N / CH), b = Math.round((q + 1) * N / CH), rd = roadMesh(T, a, b, rm); rd.renderOrder = -5; G.add(rd); const s = new Strips(T, a, b), n = new Strips(T, a, b);

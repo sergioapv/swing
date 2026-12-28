@@ -5,6 +5,7 @@ Needs gltf-transform (npm i -g @gltf-transform/cli). Keeps node names, skins, an
 --old-duel: take duel/{mira,brumble,saffron,regent}.glb from DIR (the older cartoon versions, same skeleton) instead."""
 import json, os, pathlib, shutil, struct, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]; SRC = ROOT/'assets/models'; OUT = ROOT/'assets/lite/models'
+HARD = {'racer/props.glb': (.15, .1)}      # (ratio, error): scenery seen far away or in great numbers
 OLD = {'mira', 'brumble', 'saffron', 'regent'}
 def gltf(p):
     b = p.read_bytes(); n = struct.unpack('<I', b[12:16])[0]; return json.loads(b[20:20+n])
@@ -24,13 +25,14 @@ def main():
         if old and rel.parent.name == 'duel' and rel.stem in OLD: use = old/rel.name
         dst = OUT/rel; dst.parent.mkdir(parents=True, exist_ok=True); t = tris(use)
         ratio = 1 if t < 1500 else .8 if t < 4000 else .55 if t < 10000 else .4 if t < 30000 else .3
+        ratio, err = HARD.get(str(rel), (ratio, .02 if ratio > .35 else .04))
         with tempfile.TemporaryDirectory() as d:
             d = pathlib.Path(d); cur = d/'0.glb'; shutil.copy(use, cur); k = 0
             def step(*a):
                 nonlocal cur, k
                 k += 1; nxt = d/f'{k}.glb'; run(a[0], cur, nxt, *a[1:]); cur = nxt
             try:
-                if ratio < 1: step('weld'); step('simplify', '--ratio', ratio, '--error', .02 if ratio > .35 else .04)
+                if ratio < 1: step('weld'); step('simplify', '--ratio', ratio, '--error', err)
                 if gltf(cur).get('images'): step('resize', '--width', 256, '--height', 256)
                 step('prune', '--keep-leaves', 'true', '--keep-attributes', 'true', '--keep-solid-textures', 'true')
                 shutil.copy(cur, dst)

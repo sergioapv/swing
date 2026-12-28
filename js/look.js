@@ -1,5 +1,5 @@
 // Shared look: sky with clouds, reflections, glow + grading, crowds, grass, light beams, faces.
-import { THREE, view, renderer, quality, rand } from './core.js?v=38';
+import { THREE, view, renderer, quality, rand } from './core.js?v=39';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -57,14 +57,17 @@ export function reflections(scene, { top, mid, ground, lamp = 0xffffff, lampPowe
 }
 
 // ---------- sky ----------
+// light mode: noise read from a small random picture instead of worked out with sin() per pixel
+let _nz = null;
+const noiseTex = () => { if (!_nz) { const d = new Uint8Array(128 * 128 * 4); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 256 | 0; _nz = new THREE.DataTexture(d, 128, 128); _nz.wrapS = _nz.wrapT = THREE.RepeatWrapping; _nz.magFilter = _nz.minFilter = THREE.LinearFilter; _nz.needsUpdate = true; } return _nz; };
 export function sky(scene, { top, mid, low, sun = 0xfff2d0, sunDir = [-.4, .35, -.8], clouds = .5, cloudCol = 0xffffff, sunSize = 1, stars = 0 }) {
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { t: { value: 0 }, top: { value: C(top) }, mid: { value: C(mid) }, low: { value: C(low) }, sun: { value: C(sun) }, sd: { value: new THREE.Vector3(...sunDir).normalize() }, cl: { value: clouds }, cc: { value: C(cloudCol) }, ss: { value: sunSize } },
     vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.); gl_Position = p.xyww; }',
     fragmentShader: `varying vec3 d; uniform float t, cl, ss; uniform vec3 top, mid, low, sun, sd, cc;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+      ${quality.lite ? 'uniform sampler2D nz; float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return texture2D(nz, (i + f + .5) / 128.).r; }' : `float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }`}
       float fb(vec2 p){ float a = .5, s = 0.; for(int i=0;i<${quality.lite ? 2 : 4};i++){ s += a*n(p); p = p*2.03+17.; a *= .5; } return s; }
       void main(){ vec3 v = normalize(d); float y = max(v.y, 0.);
         vec3 c = mix(low, mid, smoothstep(0., .16, y)); c = mix(c, top, smoothstep(.12, .7, y));
@@ -79,6 +82,7 @@ export function sky(scene, { top, mid, low, sun = 0xfff2d0, sunDir = [-.4, .35, 
       }`
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, quality.lite ? 16 : 32, quality.lite ? 10 : 20), m); mesh.frustumCulled = false; mesh.renderOrder = -10;
+  if (quality.lite) { m.uniforms.nz = { value: noiseTex() }; mesh.renderOrder = 1000; }       // after the solid things, so only the sky that shows is painted
   mesh.onBeforeRender = () => { m.uniforms.t.value = performance.now() / 1000; };
   scene.background = null; scene.add(mesh); return mesh;
 }

@@ -1,6 +1,6 @@
 // Nature kit shared by the outdoor games (archery, golf, fishing, whip): terrain with splat colours, grass and leafy trees that
 // bend in one common wind, rocks, mountain rings, clear water with reflections and ripples, birds, steady aiming, and small generative music.
-import { THREE, renderer, quality, clamp, lerp, AC, master, getNoise, view, D2R } from './core.js?v=38';
+import { THREE, renderer, quality, clamp, lerp, AC, master, getNoise, view, D2R } from './core.js?v=39';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), TAU = Math.PI * 2;
@@ -136,7 +136,17 @@ export class Lake {
     this.rip = Array.from({ length: 14 }, () => new THREE.Vector4(0, 0, -99, 0)); this.ri = 0; this.mirror = reflect ? new THREE.WebGLRenderTarget(reflect, Math.round(reflect * 9 / 16), { type: THREE.HalfFloatType, samples: 0 }) : null; this.tm = new THREE.Matrix4(); this.cam = new THREE.PerspectiveCamera();
     const U = this.u = { uT: air.t, uW: air.w, uD: air.d, deep: { value: C(deep) }, shal: { value: C(shallow) }, sT: { value: C(skyTop) }, sL: { value: C(skyLow) }, sd: { value: V(...sunDir).normalize() }, sc: { value: C(sun) }, mir: { value: this.mirror && this.mirror.texture }, mK: { value: 0 }, tm: { value: this.tm }, clr: { value: clear }, chop: { value: chop }, foam: { value: foam }, rain: { value: 0 }, flow: { value: new THREE.Vector2(...flow) }, rip: { value: this.rip }, fogC: { value: C(0) }, fogN: { value: 50 }, fogF: { value: 500 }, glint: { value: 1 } }; air.d.value = detail();
     this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U, vertexShader: `attribute float aD; varying float vD; varying vec3 wp; varying vec4 mp; uniform mat4 tm; void main(){ vD = aD; vec4 w = modelMatrix * vec4(position, 1.); wp = w.xyz; mp = tm * w; gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `varying float vD; varying vec3 wp; varying vec4 mp; uniform float uT, mK, clr, chop, foam, rain, fogN, fogF, glint; uniform vec2 uW, flow; uniform sampler2D uD, mir; uniform vec3 deep, shal, sT, sL, sd, sc, fogC; uniform vec4 rip[14];
+      fragmentShader: quality.lite ? `varying float vD; varying vec3 wp; uniform float uT, clr, foam, fogN, fogF; uniform sampler2D uD; uniform vec3 deep, shal, sT, sL, sd, sc, fogC; uniform vec4 rip[14];
+        void main(){ vec3 v = cameraPosition - wp; float dist = length(v); v /= dist; vec4 t = texture2D(uD, wp.xz * .06 + uT * .02); vec2 n = (t.xy - .5) * .5;
+          for (int i = 0; i < 14; i++) { float a = uT - rip[i].z; if (a > 0. && a < 3.) { vec2 d = wp.xz - rip[i].xy; float r = length(d); n += d / max(r, .05) * max(0., 1. - abs(r - a * 1.5) * 2.) * (1. - a / 3.) * rip[i].w * .5; } }
+          vec3 N = normalize(vec3(n.x, 1., n.y)); float f1 = 1. - max(dot(N, v), 0.), F = .05 + .9 * f1 * f1 * f1; vec3 R = reflect(-v, N);
+          vec3 refl = mix(sL, sT, clamp(abs(R.y) * 1.8, 0., 1.)), body = mix(shal, deep, clamp(vD * clr * .9, 0., 1.)) * (.9 + n.x * .5);
+          float al = clamp(max(clamp(vD * clr * 1.6, 0., 1.), F), 0., 1.); vec3 c = mix(body, refl, F) + sc * step(.985, dot(R, sd)) * .6;
+          float fo = foam * smoothstep(.3, .02, vD + (t.b - .5) * .45) * smoothstep(-.35, 0., vD); c = mix(c, vec3(.92), fo); al = max(al, fo);
+          float fg = smoothstep(fogN, fogF, dist); gl_FragColor = vec4(mix(c, fogC, fg), mix(al, 1., fg));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` : `varying float vD; varying vec3 wp; varying vec4 mp; uniform float uT, mK, clr, chop, foam, rain, fogN, fogF, glint; uniform vec2 uW, flow; uniform sampler2D uD, mir; uniform vec3 deep, shal, sT, sL, sd, sc, fogC; uniform vec4 rip[14];
         void main(){ vec3 v = normalize(cameraPosition - wp); float dist = length(cameraPosition - wp), far = 1. / (1. + dist * .012); vec2 p = wp.xz - flow * uT, w = uW * .25 + .12;
           vec2 n = (texture2D(uD, p * .021 + w * uT * .03).xy - .5) * 1.2 + (texture2D(uD, p * .057 - w.yx * uT * .06).xy - .5) * .9 + (texture2D(uD, p * .19 + w * uT * .12).xy - .5) * .55 * far + (texture2D(uD, p.yx * .63 + uT * .05).xy - .5) * .3 * far * far; n *= chop * (.22 + .1 * length(uW));
           for (int i = 0; i < 14; i++) { float a = uT - rip[i].z; if (a > 0. && a < 4.) { vec2 d = wp.xz - rip[i].xy; float r = length(d), e = exp(-abs(r - a * 1.5) * 3.2) * exp(-a * 1.1) * rip[i].w; n += d / max(r, .05) * sin((r - a * 1.5) * 13.) * e * .7; } }

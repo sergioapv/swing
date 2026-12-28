@@ -1,6 +1,6 @@
 // Shared by the stage and pub games (conductor, drums, darts, dice): sample banks, posable instanced people, a lively crowd.
-import { THREE, AC, master, clamp, lerp, rand, quality } from './core.js?v=38';
-import { loadModel } from './assets.js?v=38';
+import { THREE, AC, master, clamp, lerp, rand, quality } from './core.js?v=39';
+import { loadModel } from './assets.js?v=39';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ---------- instruments made in a worker (stage-dsp.js), played with next to no delay ----------
@@ -12,8 +12,8 @@ export class Bank {
     const fs = AC ? AC.sampleRate : 48000, add = ({ name, midi, rate, loop, ch, left }) => {
       let b; try { b = new AudioBuffer({ numberOfChannels: ch.length, length: ch[0].length, sampleRate: rate }); } catch (_) { return; } ch.forEach((c, i) => b.copyToChannel(c, i)); if (!this.s.has(name)) this.s.set(name, []); this.s.get(name).push({ midi, b, loop }); this.left = left; if (!left) { this.done = true; this.w && this.w.terminate(); }
     };
-    const plain = async () => { const { SETS } = await import('./stage-dsp.js?v=38'), J = SETS[this.set](fs); for (let i = 0; i < J.length; i++) { const [name, midi, rate, loop, f] = J[i]; add({ name, midi, rate, loop, ch: f(), left: J.length - 1 - i }); await new Promise(r => setTimeout(r, 4)); } };
-    try { this.w = new Worker(new URL('./stage-dsp.js?v=38', import.meta.url), { type: 'module' }); this.w.onmessage = e => add(e.data); this.w.onerror = () => { if (!this.s.size) { this.w = null; plain(); } }; this.w.postMessage({ set: this.set, fs }); } catch (_) { plain(); }
+    const plain = async () => { const { SETS } = await import('./stage-dsp.js?v=39'), J = SETS[this.set](fs); for (let i = 0; i < J.length; i++) { const [name, midi, rate, loop, f] = J[i]; add({ name, midi, rate, loop, ch: f(), left: J.length - 1 - i }); await new Promise(r => setTimeout(r, 4)); } };
+    try { this.w = new Worker(new URL('./stage-dsp.js?v=39', import.meta.url), { type: 'module' }); this.w.onmessage = e => add(e.data); this.w.onerror = () => { if (!this.s.size) { this.w = null; plain(); } }; this.w.postMessage({ set: this.set, fs }); } catch (_) { plain(); }
   }
   has(n) { return this.s.has(n); }
   pick(name, midi) { const L = this.s.get(name); if (!L) return null; let b = L[0], d = 1e9; for (const q of L) { const k = Math.abs(q.midi - midi); if (k < d) { d = k; b = q; } } return b; }
@@ -86,9 +86,9 @@ export const SKINS = [0xf2c6a0, 0xe0a478, 0xc98a5c, 0xa8683e, 0x7a4a2c, 0xf6d4b4
 // ---------- a crowd that bounces, claps, waves and stands up, animated on the graphics card ----------
 // spots: [[x,y,z,ry]]. set({ energy 0..1, stand 0..1, arms 0..1, clap 0..1 })
 export function audience(scene, spots, { palette = [0x2a2436, 0x3a2a3a, 0x24303e, 0x4a2c2c, 0x5a4a3a], bright = 1, seated = true, beat = null } = {}) {
-  const N = spots.length, merge = a => mergeGeometries(a.map(g => { const h = g.index ? g.toNonIndexed() : g; h.deleteAttribute('uv'); return h; })), sph = (r, x, y, z, sx = 1, sy = 1, sz = 1, a = 8, b = 6) => { const g = new THREE.SphereGeometry(r, a, b); g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
-  const lathe = new THREE.LatheGeometry([[.13, 0], [.15, .05], [.135, .14], [.165, .28], [.19, .38], [.15, .45], [.05, .49]].map(q => new THREE.Vector2(...q)), 10); lathe.scale(1.02, 1, .68); const body = merge([lathe]), head = merge([sph(.108, 0, .62, .01, .92, 1.08, 1, 10, 8), sph(.05, 0, .5, 0), sph(.02, 0, .6, .115)]), hair = merge([sph(.118, 0, .655, -.018, .96, .92, 1, 10, 6)]);
-  const seg = (a, b, r) => { const d = V(...b).sub(V(...a)), g = new THREE.CylinderGeometry(r * .8, r, d.length(), 6, 1); g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()))); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); return g; };
+  const N = spots.length, merge = a => mergeGeometries(a.map(g => { const h = g.index ? g.toNonIndexed() : g; h.deleteAttribute('uv'); return h; })), sph = (r, x, y, z, sx = 1, sy = 1, sz = 1, a = 8, b = 6) => { const g = new THREE.SphereGeometry(r, quality.lite ? Math.max(5, a * .6 | 0) : a, quality.lite ? Math.max(3, b * .6 | 0) : b); g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
+  const lathe = new THREE.LatheGeometry([[.13, 0], [.15, .05], [.135, .14], [.165, .28], [.19, .38], [.15, .45], [.05, .49]].map(q => new THREE.Vector2(...q)), quality.lite ? 6 : 10); lathe.scale(1.02, 1, .68); const body = merge([lathe]), head = merge([sph(.108, 0, .62, .01, .92, 1.08, 1, 10, 8), sph(.05, 0, .5, 0), sph(.02, 0, .6, .115)]), hair = merge([sph(.118, 0, .655, -.018, .96, .92, 1, 10, 6)]);
+  const seg = (a, b, r) => { const d = V(...b).sub(V(...a)), g = new THREE.CylinderGeometry(r * .8, r, d.length(), quality.lite ? 4 : 6, 1); g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()))); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); return g; };
   const arm = s => { const g = merge([seg([s * .18, .4, 0], [s * .22, .2, .08], .042), seg([s * .22, .2, .08], [s * .1, .24, .28], .036)]), h = merge([sph(.04, s * .06, .26, .31, .8, 1, 1.1, 6, 5)]); return [g, h]; }, [la, lh] = arm(-1), [ra, rh] = arm(1), side = (g, v) => { g.setAttribute('sd', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(v), 1)); return g; };
   const sleeves = mergeGeometries([side(la, -1), side(ra, 1)]), hands = mergeGeometries([side(lh, -1), side(rh, 1)]); for (const g of [body, head, hair]) side(g, 0);
   const U = { t: { value: 0 }, en: { value: 0 }, st: { value: 0 }, ar: { value: 0 }, cl: { value: 0 }, bt: { value: 0 }, sway: { value: 0 } }, ph = new Float32Array(N * 2); for (let i = 0; i < N * 2; i++) ph[i] = Math.random();
@@ -115,7 +115,7 @@ export function melt(src, { shadow = true, cast = shadow, own = false, cheap = f
 }
 
 // ---------- start screens: a row of big pictures to point at ----------
-import { ctx, view, text, rrect, fit, keycap, pointer, inp } from './core.js?v=38';
+import { ctx, view, text, rrect, fit, keycap, pointer, inp } from './core.js?v=39';
 export function cardBoxes(n, { y = .3, h = .44, max = .29 } = {}) { const { W, H } = view, g = W * .022, w = Math.min(W * max, (W * .9 - g * (n - 1)) / n), x0 = (W - w * n - g * (n - 1)) / 2; return Array.from({ length: n }, (_, i) => ({ x: x0 + i * (w + g), y: H * y, w, h: H * h })); }
 export const overBox = B => B.findIndex(c => inp.x > c.x && inp.x < c.x + c.w && inp.y > c.y && inp.y < c.y + c.h);
 const lift = [];

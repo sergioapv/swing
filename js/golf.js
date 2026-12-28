@@ -1,12 +1,12 @@
 // Golf: the phone is the club. Point it at the floor, hold still for a moment (that is your address), swing back and through.
 // How fast you swing = how far it goes, how the face is twisted = how it curves. 1 to 4 golfers take turns on nine holes.
-import { THREE, view, ctx, inp, players, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, fx, audio, padSound, PCOLORS } from './core.js?v=38';
-import { plate, keycap, fit } from './ui.js?v=38';
-import { glow, Rings, dot } from './look.js?v=38';
-import { loadModel, part } from './assets.js?v=38';
-import { V, C, ss, damp, air, setWind, blow, Ambience, dispose } from './outdoor.js?v=38';
-import { HOLES, THEMES, buildHole, makeFlag } from './golf-world.js?v=38';
-import { CLUBS, PUTT, SURF, DONE, ball as newBall, launch, step, run } from './golf-sim.js?v=38';
+import { THREE, view, ctx, inp, players, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, fx, audio, padSound, PCOLORS } from './core.js?v=39';
+import { plate, keycap, fit } from './ui.js?v=39';
+import { glow, Rings, dot } from './look.js?v=39';
+import { loadModel, part } from './assets.js?v=39';
+import { V, C, ss, damp, air, setWind, blow, Ambience, dispose } from './outdoor.js?v=39';
+import { HOLES, THEMES, buildHole, makeFlag } from './golf-world.js?v=39';
+import { CLUBS, PUTT, SURF, DONE, ball as newBall, launch, step, run } from './golf-sim.js?v=39';
 
 const [folkM, clubM] = await Promise.all([loadModel('golf/golfers.glb'), loadModel('golf/clubs.glb')]);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, view.W / view.H, .12, 3600); scene.fog = new THREE.Fog(0xffffff, 90, 420);
