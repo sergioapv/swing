@@ -1,5 +1,6 @@
 // Music: original synthesized tracks + beat-synced block maps, and beat detection for your own audio files.
-import { AC, master, audio, getNoise } from './core.js?v=39';
+import { AC, master, audio, getNoise, quality } from './core.js?v=40';
+import { load } from './baked.js?v=40';
 
 export function rng(seed) {
   return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -228,9 +229,13 @@ export class SynthSong extends Playback {
     this.duration = b * bar + 1.5;
     this.notes = flowNotes(cand.filter(t => t > 2.5), L, tr.seed, spb);
     this.speed = tr.speed;
+    this.key = !opts.noDrums && quality.lite && tr.id ? 'track-' + tr.id : null; if (this.key) load(this.key);
   }
+  // light graphics: the same score pre-rendered, started at the song clock's position
+  playBaked(e) { const t = this.time(), s = this.src = AC.createBufferSource(), g = AC.createGain(); s.buffer = e.buf; g.gain.value = e.g; s.connect(g).connect(this.bus); const off = e.ls + Math.max(0, t); if (off < e.buf.duration) s.start(AC.currentTime + Math.max(0, -t), off); this.t0 = AC.currentTime - t; }
+  stopBaked() { const s = this.src; this.src = null; if (s) try { s.stop(AC.currentTime + .1); } catch (_) {} }
   attach() {
-    this.makeBus();
+    this.makeBus(); this.src = null; const e = this.key && load(this.key); if (e && e.buf) { this.baked = e; this.playBaked(e); return; } this.baked = null;
     const d = AC.createDelay(1), fb = AC.createGain(), wet = AC.createGain(), duck = this.duck = AC.createGain(); duck.connect(this.bus);
     d.delayTime.value = this.spb * .75; fb.gain.value = .32; wet.gain.value = .35;
     d.connect(fb).connect(d); d.connect(wet).connect(duck);
@@ -245,8 +250,9 @@ export class SynthSong extends Playback {
     for (let i = 0; i < 16; i++) L[i] *= Math.exp(-dt * (i < 3 ? 7 : 5)); const t = this.time(); if (this.lt == null || t < this.lt - .1) { this.li = 0; } this.lt = t; const hit = (i, v) => { for (let d = -1; d < 2; d++) if (i + d >= 0 && i + d < 16) L[i + d] = Math.max(L[i + d], v * (d ? .6 : 1)); };
     while ((this.li || 0) < this.events.length && this.events[this.li || 0].t <= t) { const e = this.events[this.li = this.li || 0]; this.li++; if (e.t < t - .2) continue; const k = e.k; if (k === 'kick') hit(0, 1); else if (k === 'bass' || k === 'sub') hit(2, .8); else if (k === 'snare' || k === 'clap') hit(8, .9 * (e.v || 1)); else if (k === 'hat') hit(14, .6); else if (k === 'crash' || k === 'impact') for (let i = 0; i < 16; i++) L[i] = 1; else if (e.m) hit(Math.max(3, Math.min(13, Math.round((e.m - this.tr.root + 12) / 3.2) + 2)), k === 'arp' ? .5 : .95); else if (e.ms) { hit(4, .5); hit(6, .5); hit(10, .4); } }
   }
-  detach() { this.dropBus(); }
+  detach() { this.stopBaked(); this.dropBus(); }
   pump() {
+    if (this.baked) { if (Math.abs(AC.currentTime - this.t0 - this.time()) > .06) { this.stopBaked(); this.playBaked(this.baked); } return; }
     const t = this.time(), until = t + .3;
     while (this.i < this.events.length && this.events[this.i].t < until) {
       const e = this.events[this.i++];

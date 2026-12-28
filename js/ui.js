@@ -1,6 +1,6 @@
 // The shared screens and words: how-to screen, results, score boxes, countdown, messages, pointer. core.js re-exports what games use.
-import { ctx, view, inp, text, rrect, clamp, current, players, D2R, playHelp, quality } from './core.js?v=39';
-import { renderPose } from './pose.js?v=39';
+import { ctx, view, inp, text, rrect, clamp, current, players, D2R, playHelp, quality, cursorDot } from './core.js?v=40';
+import { renderPose } from './pose.js?v=40';
 
 const out = k => 1 - Math.pow(1 - clamp(k, 0, 1), 3), back = k => { k = clamp(k, 0, 1) - 1; return 1 + 2.7 * k * k * k + 1.7 * k * k; }, now = () => performance.now() / 1000;
 export const INK = '#0b0e24';
@@ -52,7 +52,8 @@ export function fit(s, x, y, size, max, col = '#fff', weight = 800, align = 'cen
 
 // ---------- pointer, score popups, messages ----------
 export function pointer(color = '#fff', p = inp) {
-  const r = Math.max(13, view.H * .021), g = ctx.createRadialGradient(p.x, p.y, r * .3, p.x, p.y, r * 2); g.addColorStop(0, 'rgba(8,10,28,.5)'); g.addColorStop(1, 'rgba(8,10,28,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r * 2, 0, 7); ctx.fill();
+  const r = Math.max(13, view.H * .021); if (cursorDot(p, color, r)) return;
+  const g = ctx.createRadialGradient(p.x, p.y, r * .3, p.x, p.y, r * 2); g.addColorStop(0, 'rgba(8,10,28,.5)'); g.addColorStop(1, 'rgba(8,10,28,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r * 2, 0, 7); ctx.fill();
   ctx.lineWidth = r * .26; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7); ctx.stroke(); ctx.fillStyle = color; ctx.beginPath(); ctx.arc(p.x, p.y, r * .52, 0, 7); ctx.fill();
 }
 const pops = [];

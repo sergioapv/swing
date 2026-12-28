@@ -1,10 +1,11 @@
 // The duelling terrace above the clouds, shared by Saber Duel and Saber Versus: five places with their own light, sky and props.
 //   const arena = await makeArena(scene, { z: -1, both: false });  arena.set(2);  arena.update(dt, t);  arena.pulse(1)
-import { THREE, rand, quality, renderer, AC, master, getNoise } from './core.js?v=39';
-import { loadModel, part, instances } from './assets.js?v=39';
-import { sky, reflections, motes } from './look.js?v=39';
-import { surface, pic } from './surface.js?v=39';
+import { THREE, rand, quality, renderer, AC, master, getNoise } from './core.js?v=40';
+import { loadModel, part, instances } from './assets.js?v=40';
+import { sky, reflections, motes } from './look.js?v=40';
+import { surface, pic } from './surface.js?v=40';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { load, loop, end } from './baked.js?v=40';
 
 const C = c => new THREE.Color(c);
 export const THEMES = [
@@ -43,7 +44,7 @@ export function cloudSea(scene) {
 }
 export async function makeArena(scene, { z = 0, both = false } = {}) {
   const kit = await loadModel('duel/arena.glb'), HQ = quality.high, floorLight = { value: null };
-  const skies = [], loadSky = i => skies[i] = skies[i] || Promise.all([pic(`sky/${i}.webp`, { srgb: true, repeat: false }), pic(`sky/${i}_floor.webp`, { repeat: false }), new RGBELoader().loadAsync(new URL(`../assets/sky/${i}.hdr?v=39`, import.meta.url).href)]).then(([map, floor, h]) => { map.generateMipmaps = false; map.minFilter = THREE.LinearFilter; h.mapping = THREE.EquirectangularReflectionMapping; const g = new THREE.PMREMGenerator(renderer), env = g.fromEquirectangular(h).texture; g.dispose(); return { map, floor, env }; }).catch(() => (skies[i] = null));
+  const skies = [], loadSky = i => skies[i] = skies[i] || Promise.all([pic(`sky/${i}.webp`, { srgb: true, repeat: false }), pic(`sky/${i}_floor.webp`, { repeat: false }), new RGBELoader().loadAsync(new URL(`../assets/sky/${i}.hdr?v=40`, import.meta.url).href)]).then(([map, floor, h]) => { map.generateMipmaps = false; map.minFilter = THREE.LinearFilter; h.mapping = THREE.EquirectangularReflectionMapping; const g = new THREE.PMREMGenerator(renderer), env = g.fromEquirectangular(h).texture; g.dispose(); return { map, floor, env }; }).catch(() => (skies[i] = null));
   const first = quality.lite ? null : await loadSky(0); if (first) floorLight.value = first.floor;
   // scanned stone, metal, wood and cloth over the plain model colours
   const LOOK = { stone: ['stone', { s: .42, bump: .9, bake: floorLight }], stoned: ['rock', { s: .4, bump: .8, bake: floorLight }], gold: ['metal', { s: .9, bump: .5, k: .6 }], brass: ['brass', { s: .7, bump: .6, k: .7 }], wood: ['wood', { s: .7, bump: 1 }], cloth: ['cloth', { s: 2.6, bump: .8, k: .6 }], ground: ['moss', { s: .35, bump: 1 }], leaf: ['moss', { s: .5, bump: 1.4, k: .8 }], petal: ['cloth', { s: 2, bump: .5, k: .4 }] };
@@ -89,11 +90,11 @@ const _red = C(0xff2a2a), _w = C(0);
 // ---------- fight music: drums, a low string and a plucked line, louder as it gets tense ----------
 const SCALE = [0, 1, 5, 7, 8, 12, 13, 17];
 export class FightMusic {
-  constructor(root = 38, bpm = 96) { const a = AC; this.g = a.createGain(); this.g.gain.value = 0; this.g.connect(master); this.root = root; this.q = 60 / bpm / 4; this.n = 0; this.at = a.currentTime + .1; this.k = .3; this.g.gain.setTargetAtTime(.5, a.currentTime, .6); }
+  constructor(root = 38, bpm = 96) { const a = AC; this.g = a.createGain(); this.g.gain.value = 0; this.g.connect(master); this.root = root; this.q = 60 / bpm / 4; this.n = 0; this.at = a.currentTime + .1; this.k = .3; this.g.gain.setTargetAtTime(.5, a.currentTime, .6); this.key = `fight-${root}-${bpm}`; this.p = null; this.dead = false; this.upd = 0; if (quality.lite) load(this.key); }
   _osc(type, f, at, d, v, f2, lp) { const a = AC, o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f, at); if (f2) o.frequency.exponentialRampToValueAtTime(f2, at + d * .7); g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(v, at + .008); g.gain.exponentialRampToValueAtTime(.0001, at + d); let e = o; if (lp) { const l = a.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = lp; o.connect(l); e = l; } e.connect(g).connect(this.g); o.start(at); o.stop(at + d + .02); }
   _hit(at, v, f) { const a = AC, s = a.createBufferSource(), b = a.createBiquadFilter(), g = a.createGain(); s.buffer = getNoise(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = .8; g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(.0001, at + .09); s.connect(b).connect(g).connect(this.g); s.start(at, Math.random()); s.stop(at + .1); }
   update(k) {                                 // k 0..1 = how tense it is
-    if (AC.state !== 'running') return; this.k += (k - this.k) * .02; const now = AC.currentTime; if (this.at < now - .3) this.at = now + .05; const f = m => 440 * Math.pow(2, (m - 69) / 12);
+    if (this.dead || AC.state !== 'running') return; if (quality.lite) return this.updateBaked(k); this.k += (k - this.k) * .02; const now = AC.currentTime; if (this.at < now - .3) this.at = now + .05; const f = m => 440 * Math.pow(2, (m - 69) / 12);
     while (this.at < now + .2) {
       const i = this.n++, s = i % 16, bar = (i >> 4) % 8, t = this.at, r = this.root + [0, 0, 5, 0, 8, 7, 1, 0][bar], K = this.k; this.at += this.q;
       if (s === 0 || s === 6 || (s === 10 && bar % 2) || (K > .5 && s === 12)) this._osc('sine', 118, t, .42, s ? .5 : .8, 44); if (s % 4 === 2 && K > .25) this._hit(t, .1 + K * .12, 2400); if ((s === 4 || s === 12) && K > .15) this._hit(t, .3, 900); if (K > .6 && s % 2) this._hit(t, .05, 6000);
@@ -101,5 +102,6 @@ export class FightMusic {
       if ([0, 3, 6, 8, 11, 14].includes(s) && (bar % 4 !== 3 || s < 8) && (K > .2 || bar % 2)) { const m = this.root + 24 + SCALE[(s * 5 + bar * 3) % 7]; this._osc('triangle', f(m), t, .38, .11, 0); this._osc('square', f(m), t, .12, .022, 0, 1800); }
     }
   }
-  stop() { try { this.g.gain.setTargetAtTime(0, AC.currentTime, .15); const g = this.g; setTimeout(() => g.disconnect(), 900); } catch (_) {} }
+  updateBaked(k) { const ms = performance.now(); if (ms < this.upd) return; this.upd = ms + 100; const e = load(this.key); if (!e.buf) return; if (!this.p) this.p = loop(e, 0, this.g); if (Number.isFinite(k)) this.p.g.gain.setTargetAtTime(e.g * (.6 + .4 * Math.min(1, Math.max(0, k))), AC.currentTime, .4); }
+  stop() { this.dead = true; if (this.p) end(this.p, .4); try { this.g.gain.setTargetAtTime(0, AC.currentTime, .15); const g = this.g; setTimeout(() => g.disconnect(), 900); } catch (_) {} }
 }

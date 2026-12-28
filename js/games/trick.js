@@ -1,13 +1,13 @@
 // Trick Shot: skill archery. Eighteen little contraptions in three places, a few arrows each: bounce, cut, thread, light, bend.
 // Point to aim (1:1, tremor ironed out), hold A to draw, let go to shoot, twist the phone while aiming to bend the arrow.
 // The rules live in trick-sim.js (no graphics there): the dotted line, the arrow camera and the solver all use the same flight.
-import { THREE, view, ctx, inp, players, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, plate, keycap, fit, Particles, canvasTex, store, clamp, lerp, rand, pick, fx, audio, tone, noise, PCOLORS, D2R } from '../core.js?v=39';
-import { glow, reflections, sky, Rings, dot, motes, beam } from '../look.js?v=39';
-import { loadModel, part, instances } from '../assets.js?v=39';
-import { V, C, TAU, ss, damp, air, setWind, blow, mountains, birds, Aim, Ambience } from '../outdoor.js?v=39';
+import { THREE, view, ctx, inp, players, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, plate, keycap, fit, Particles, canvasTex, store, clamp, lerp, rand, pick, fx, audio, tone, noise, PCOLORS, D2R } from '../core.js?v=40';
+import { glow, reflections, sky, Rings, dot, motes, beam } from '../look.js?v=40';
+import { loadModel, part, instances } from '../assets.js?v=40';
+import { V, C, TAU, ss, damp, air, setWind, blow, mountains, birds, Aim, Ambience } from '../outdoor.js?v=40';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { EYE, SPEED, DT, ROOMS, make, clone, step, shoot, trace, pos, size, solved, moving, normal, windOn, aimDir, nrm, mirrorN } from './trick-sim.js?v=39';
+import { EYE, SPEED, DT, ROOMS, make, clone, step, shoot, trace, pos, size, solved, moving, normal, windOn, aimDir, nrm, mirrorN } from './trick-sim.js?v=40';
 
 const [propsM, shopM, ruinM, towerM, bowM, arrowM, targetM] = await Promise.all([...['props', 'workshop', 'ruins', 'tower'].map(n => loadModel('trick/' + n + '.glb')), ...['bow', 'arrow', 'target'].map(n => loadModel('archery/' + n + '.glb'))]);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(48, view.W / view.H, .05, 900); scene.fog = new THREE.Fog(0xffffff, 20, 90); scene.add(camera);

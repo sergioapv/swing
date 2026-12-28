@@ -2,14 +2,14 @@
 // ripostes, circles and steps in and out. Any swing that gets past their blade counts, also in the middle of their own attack.
 // Five rivals, each on their own terrace above the clouds.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, pop, toScreen, Particles, pointer, fx, padSound,
-  store, clamp, lerp, rand, pick, AC, master, audio, tone, noise, quality } from './core.js?v=39';
-import { makeSaber, segSeg, Hum, Trail } from './saber.js?v=39';
-import { makeArena, FightMusic } from './arena.js?v=39';
-import { glow, Rings, dot } from './look.js?v=39';
-import { loadModel } from './assets.js?v=39';
-import { surface } from './surface.js?v=39';
-import { Actor, warm, ease, damp } from './fighter.js?v=39';
-import { Bar, hurt, plate, big, pill, roster, over, drawRoster, verdict } from './fightui.js?v=39';
+  store, clamp, lerp, rand, pick, AC, master, audio, tone, noise, quality } from './core.js?v=40';
+import { makeSaber, segSeg, Hum, Trail } from './saber.js?v=40';
+import { makeArena, FightMusic } from './arena.js?v=40';
+import { glow, Rings, dot } from './look.js?v=40';
+import { loadModel } from './assets.js?v=40';
+import { surface } from './surface.js?v=40';
+import { Actor, warm, ease, damp } from './fighter.js?v=40';
+import { Bar, hurt, plate, big, pill, roster, over, drawRoster, verdict } from './fightui.js?v=40';
 
 const BLUE = 0x3fb4ff, RED = 0xff2a2a;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -297,7 +297,7 @@ export const Duel = {
     const F = this.F; hurt(this.flash * .9); if (s === 'intro') { const k = this.t; plate(F.name, F.sub + '  ·  ' + arena.theme.name, F.col, k / .4, (k - 2.4) / .4, .64); if (k > .7 && k < 2.6) pill('“' + F.word + '”', .9, '#ffffff', .036); return; }
     if (s !== 'over') { this.barMe.draw(W * .04, H * .085, W * .3, H * .032, 'You', '#4ab8ff', false, { pips: HP }); this.barFoe.draw(W * .66, H * .085, W * .3, H * .032, F.name, F.col, true, { pips: this.max }); if (this.combo > 1) { text('×' + this.combo, W / 2, H * .075, H * .06, '#ffd84a', 'center', 800, H * .012); text('flow', W / 2, H * .125, H * .026, '#ffe9b0', 'center', 700, H * .006); } }
     if (s === 'fight') {
-      if (this.t < .9) big('Fight!', this.t, '#ffd84a', .4, .16); if (this.bigS && (this.bigT += 1 / 60) < 1.6) big(this.bigS, this.bigT, '#ff8a8a', .4, .16); else this.bigS = '';
+      if (this.t < .9) big('Fight!', this.t, '#ffd84a', .4, .16); if (this.bigS && (this.bigT += Math.min(.1, Math.max(0, t - (this.bigAt || t))), this.bigAt = t, this.bigT) < 1.6) big(this.bigS, this.bigT, '#ff8a8a', .4, .16); else this.bigS = '';
       const { W: w_, H: h_ } = view, x = w_ * .66, y = h_ * .118; { const m = clamp(1 - this.mine, 0, 1); ctx.fillStyle = 'rgba(10,12,30,.6)'; rrect(w_ * .04, y, w_ * .3, h_ * .012, h_ * .006); ctx.fill(); ctx.fillStyle = m < .35 ? '#ff7a6a' : '#dfe8ff'; if (m > .02) { rrect(w_ * .04, y, w_ * .3 * m, h_ * .012, h_ * .006); ctx.fill(); } } ctx.fillStyle = 'rgba(10,12,30,.6)'; rrect(x, y, w_ * .3, h_ * .012, h_ * .006); ctx.fill(); ctx.fillStyle = this.stagger > 0 ? '#ffd84a' : '#dfe8ff'; const gk = this.stagger > 0 ? 1 : clamp(1 - this.tired, 0, 1); if (gk > .02) { rrect(x + w_ * .3 * (1 - gk), y, w_ * .3 * gk, h_ * .012, h_ * .006); ctx.fill(); }       // their guard
       if (this.stagger > 0) pill('Wide open!', .9, '#ffd84a', .046); else if (this.att && this.att.phase === 'windup' && this.lessons > 0) pill('Put your blade here: ' + this.att.a.name, .9, '#ffc0b8', .042); else if (this.foe === 0 && this.clock > 2 && !this.cuts && !this.att) pill('Swing at them! You don’t have to wait', .9, '#ffd84a', .04);
     }

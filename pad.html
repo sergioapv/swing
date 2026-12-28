@@ -51,6 +51,8 @@ body.known #manual{display:none}body:not(.known) #other{display:none}#other{back
 /* start page and result page, the same for every game */
 #scene{z-index:3;text-align:center;justify-content:center;gap:16px;background:radial-gradient(120% 80% at 50% 0,color-mix(in srgb,var(--sc,#ffd84a) 46%,#141a44),var(--ink) 78%)}#scene h2{margin:0;font-size:clamp(34px,11vmin,54px);line-height:1;font-weight:800;text-wrap:balance}#scene p{font-size:clamp(17px,4.8vmin,22px);line-height:1.3;color:#e6ecff;text-wrap:balance}
 #sA{flex:1;max-height:46%;min-height:110px;font-size:clamp(34px,11vmin,52px);border-radius:44px;--k:var(--sc,#ffd84a)}#sB{padding:16px;font-size:20px}#scene.wait #sA{display:none}
+#rep{padding:5px 10px;font-size:13px;border-radius:99px}
+#report{z-index:8;background:var(--ink)}#report pre{flex:1;min-height:0;margin:0;overflow:auto;touch-action:pan-y;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 monospace;-webkit-user-select:text;user-select:text}#report .rb{display:flex;gap:10px}#report .rb button{flex:1;padding:12px 4px;font-size:17px}
 #lost{z-index:9;align-items:center;justify-content:center;text-align:center;background:rgba(7,9,26,.9);gap:12px}#lost b{font-size:28px;line-height:1.1}#lost i{width:44px;height:44px;border-width:5px;margin:0 0 8px}#lost button{padding:14px 30px;margin-top:10px}
 @media (orientation:landscape){
   #setup{max-width:640px;gap:9px}#setup h1{font-size:42px}#setup .opt{display:none}#go{padding:13px}#code{font-size:34px;padding:8px 0 5px}
@@ -73,10 +75,10 @@ body.known #manual{display:none}body:not(.known) #other{display:none}#other{back
     <button id="other">Use a different code</button>
     <small id="diag"></small>
     <p class="opt">No TV or laptop around? <a href="./?phone">Play on this phone only</a></p>
-    <small class="opt">v39</small>
+    <small class="opt">v40</small>
   </div>
   <div id="pad" class="page">
-    <div id="top"><span id="you">Player</span><span id="net"></span></div>
+    <div id="top"><span id="you">Player</span><span id="net"></span><button id="rep" class="soft">TV report</button></div>
     <div id="hint"></div>
     <button id="A" class="key">A</button>
     <div class="mid">
@@ -88,11 +90,12 @@ body.known #manual{display:none}body:not(.known) #other{display:none}#other{back
   <div id="yoke" class="page"><button id="yA" class="key"><span>Power</span></button><div id="ymid"><button id="yV" class="soft"><span>View</span></button><button id="yR" class="soft"><span>Level</span></button><button id="yB" class="soft"><span>Menu</span></button></div><button id="yC" class="key"><span>Slow</span></button></div>
   <div id="pui" class="page" style="background:var(--ink)"></div>
   <div id="scene" class="page"><h2></h2><p></p><button id="sA" class="key"><span>Start</span></button><button id="sB" class="soft"><span>Menu</span></button></div>
+  <div id="report" class="page"><pre></pre><div class="rb"><button id="rcopy" class="key">Copy</button><button id="rfps" class="soft">FPS on TV</button><button id="rclose" class="soft">Close</button></div></div>
   <div id="lost" class="page"><i></i><b>Reconnecting…</b><p>Keep this page open. You’ll be back in the game in a moment.</p><button id="lostgo" class="soft">Start over</button></div>
 </div>
 <script>
 // Self-update: an open tab or a cached page keeps running old code, so check for a newer version and reload.
-window.SWING_V = 39;
+window.SWING_V = 40;
 window.__errs = [];
 addEventListener('error', e => window.__errs.push(String(e.message || e.error || 'error').slice(0, 160)));
 addEventListener('unhandledrejection', e => { const m = String(e.reason && e.reason.message || e.reason); if (!/gesture|resume|play\(|AudioContext|NotAllowed/i.test(m)) window.__errs.push(m.slice(0, 160)); });
@@ -108,6 +111,6 @@ swingCheckUpdate();
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="pad.js?v=39"></script>
+<script src="pad.js?v=40"></script>
 </body>
 </html>

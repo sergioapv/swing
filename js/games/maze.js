@@ -1,9 +1,9 @@
 // Marble Maze: the wooden tilting labyrinth. The board leans exactly as your phone does; a real rolling ball does the rest.
 // The ball is a sphere against planes, box edges, hole rims, planks and arms at 240 steps a second (see Board.step), in board space.
-import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, pop, toScreen, pointer, Particles, canvasTex, store, clamp, lerp, rand, fx, audio, tone, noise, PCOLORS, setRecenterHook, AC, master, getNoise, quality, renderer } from '../core.js?v=39';
-import { glow, reflections, motes, Rings, dot } from '../look.js?v=39';
-import { loadModel, part } from '../assets.js?v=39';
-import { tilt, level as setLevel } from '../tilt.js?v=39';
+import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, pop, toScreen, pointer, Particles, canvasTex, store, clamp, lerp, rand, fx, audio, tone, noise, PCOLORS, setRecenterHook, AC, master, getNoise, quality, renderer } from '../core.js?v=40';
+import { glow, reflections, motes, Rings, dot } from '../look.js?v=40';
+import { loadModel, part } from '../assets.js?v=40';
+import { tilt, level as setLevel } from '../tilt.js?v=40';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 

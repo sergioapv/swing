@@ -1,10 +1,10 @@
 // Kart Party: eight karts, three worlds, silly items. The phone, held sideways, is the steering wheel. One to four players on a split screen.
-import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, store, clamp, lerp, rand, D2R, tone, noise, fx, audio, PCOLORS, padSound, padDraw } from '../core.js?v=39';
-import { glow, reflections } from '../look.js?v=39';
-import { tilt, level } from '../tilt.js?v=39';
-import { loadModel } from '../assets.js?v=39';
-import { ss, Puffs, Streaks, Song, Motor } from './wheels-kit.js?v=39';
-import { bedroom, volcano, garden, setTime, W, WALL, PROPS, melt, toy } from './kart-world.js?v=39';
+import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, store, clamp, lerp, rand, D2R, tone, noise, fx, audio, PCOLORS, padSound, padDraw } from '../core.js?v=40';
+import { glow, reflections } from '../look.js?v=40';
+import { tilt, level } from '../tilt.js?v=40';
+import { loadModel } from '../assets.js?v=40';
+import { ss, Puffs, Streaks, Song, Motor } from './wheels-kit.js?v=40';
+import { bedroom, volcano, garden, setTime, W, WALL, PROPS, melt, toy } from './kart-world.js?v=40';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)), PI = Math.PI, TAU = PI * 2, hex = c => '#' + c.toString(16).padStart(6, '0');
 const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0xffffff, 100, 600); const NC = 8, LAPS = 3, VM = 33, ALL = 31;

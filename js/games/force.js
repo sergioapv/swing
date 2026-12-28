@@ -1,10 +1,10 @@
 // Heavy Thoughts: you're a psychic hero on a neon plaza at night. Point at anything, hold A to lift it with your mind, flick to fling it at the robots.
 // Everything that moves is a "thing": one Rapier body + one instance in a single BatchedMesh, so the whole fight is one draw call. Robots fall apart into things you can throw.
 import RAPIER from 'rapier';
-import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, plate, keycap, canvasTex, store, clamp, lerp, rand, pick, fx, tone, noise, PCOLORS, PXDEG, padSound } from '../core.js?v=39';
-import { glow, reflections, sky, Rings } from '../look.js?v=39';
-import { loadModel } from '../assets.js?v=39';
-import { Puffs, Song, Motor } from './wheels-kit.js?v=39';
+import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, plate, keycap, canvasTex, store, clamp, lerp, rand, pick, fx, tone, noise, PCOLORS, PXDEG, padSound } from '../core.js?v=40';
+import { glow, reflections, sky, Rings } from '../look.js?v=40';
+import { loadModel } from '../assets.js?v=40';
+import { Puffs, Song, Motor } from './wheels-kit.js?v=40';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), INK = '#0d0a26', { PI, sin, cos, abs, min, max, hypot } = Math, ease = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }, back = k => { k = clamp(k, 0, 1) - 1; return 1 + 2.7 * k * k * k + 1.7 * k * k; };
 const [, PROPS, BOTS, BOSS, HERO] = await Promise.all([RAPIER.init(), ...['props', 'bots', 'boss', 'hero'].map(n => loadModel(`force/${n}.glb`))]);
@@ -339,7 +339,7 @@ makeWorld(); glow(Game, { strength: .26, radius: .55, threshold: 1, vignette: .3
     if (hi) { mCam.fov = camera.fov; mCam.aspect = camera.aspect; mCam.near = camera.near; mCam.far = camera.far; mCam.position.copy(camera.position); mCam.position.y *= -1; camera.getWorldDirection(_z); _z.y *= -1; mCam.lookAt(_z.add(mCam.position)); mCam.updateProjectionMatrix(); mCam.updateMatrixWorld(); texM.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(mCam.projectionMatrix).multiply(mCam.matrixWorldInverse); const au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; ground.visible = false; renderer.setRenderTarget(mirrorRT); renderer.clear(); renderer.render(scene, mCam); renderer.setRenderTarget(null); ground.visible = true; renderer.shadowMap.autoUpdate = au; }
     base.call(this); const U = warp.m.uniforms, S = warp.S; let n = 0; for (const s of S) s.z = 0; const asp = view.W / view.H, f = 1 / Math.tan(camera.fov * PI / 360) / 2, put2 = (p, r, k) => { if (n > 5) return; _z.copy(p).project(camera); if (_z.z > 1) return; S[n++].set(_z.x * .5 + .5, _z.y * .5 + .5, r, k); };
     if (this.H) for (const h of this.H) if (h.hold && h.vis > .05) put2(h.hold.p, clamp((h.hold.r + .6) * f / camera.position.distanceTo(h.hold.p) * 1.55, .05, .5), h.vis * (h.hold.hot ? 1.5 : 1)); for (const s of warp.sh) put2(s.p, s.r * (1 - (1 - s.t) ** 3) * 1.3 + .01, -s.k * (1 - s.t));
-    if (!n && warp.ink < .01 && !(this.hurt > .02)) return; renderer.getDrawingBufferSize(_z2); const key = _z2.x + 'x' + _z2.y; if (key !== warp.k) { warp.k = key; if (warp.tex) warp.tex.dispose(); warp.tex = new THREE.FramebufferTexture(_z2.x, _z2.y); warp.tex.minFilter = warp.tex.magFilter = THREE.LinearFilter; } renderer.copyFramebufferToTexture(warp.tex); U.T.value = warp.tex; U.asp.value = asp; U.ink.value = min(1, warp.ink); U.hurt.value = this.hurt || 0; U.px.value.set(_z2.x, _z2.y, 0); const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(warp.scene, warp.cam); renderer.autoClear = ac;
+    if (quality.lite || !n && warp.ink < .01 && !(this.hurt > .02)) return; renderer.getDrawingBufferSize(_z2); const key = _z2.x + 'x' + _z2.y; if (key !== warp.k) { warp.k = key; if (warp.tex) warp.tex.dispose(); warp.tex = new THREE.FramebufferTexture(_z2.x, _z2.y); warp.tex.minFilter = warp.tex.magFilter = THREE.LinearFilter; } renderer.copyFramebufferToTexture(warp.tex); U.T.value = warp.tex; U.asp.value = asp; U.ink.value = min(1, warp.ink); U.hurt.value = this.hurt || 0; U.px.value.set(_z2.x, _z2.y, 0); const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(warp.scene, warp.cam); renderer.autoClear = ac;
   };
 }
 const _z2 = new THREE.Vector2();

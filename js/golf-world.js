@@ -1,9 +1,9 @@
 // The nine golf holes: shape, height, grass, sand, water, scenery and light. buildHole(i) is a generator, so a hole is put together
 // a slice at a time behind the scorecard. Everything the ball needs to know comes from here: at(x,z), normal, surf(x,z), trees.
-import { THREE, clamp, lerp, quality, D2R } from './core.js?v=39';
-import { reflections, sky, dot } from './look.js?v=39';
-import { loadModel, part } from './assets.js?v=39';
-import { V, C, TAU, ss, rng, fbm, noise2, air, land, terrain, mountains, meadow, forest, rocks, Lake, birds } from './outdoor.js?v=39';
+import { THREE, clamp, lerp, quality, D2R } from './core.js?v=40';
+import { reflections, sky, dot } from './look.js?v=40';
+import { loadModel, part } from './assets.js?v=40';
+import { V, C, TAU, ss, rng, fbm, noise2, air, land, terrain, mountains, meadow, forest, rocks, Lake, birds } from './outdoor.js?v=40';
 export const props = await loadModel('golf/props.glb');
 
 // ---------- the light of each place ----------

@@ -1,8 +1,10 @@
 // Core: renderer, HUD overlay, audio, phone/mouse input, networking, swing detection, main loop.
 import * as THREE from 'three';
-import { installToon } from './toon.js?v=39';
+import { installToon } from './toon.js?v=40';
+import { LEVELS, pacer, deco, cursors, textCache } from './perf.js?v=40';
+import * as report from './report.js?v=40';
 export { THREE };
-import { hudBox, countdown, results, resultsUp, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=39';
+import { hudBox, countdown, results, resultsUp, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=40';
 export { hudBox, countdown, results, pointer, pop, toast, keycap, plate, fit };      // the shared screens live in ui.js
 
 export const PREFIX = 'swing-tv-v1-';
@@ -37,7 +39,9 @@ export function nextLook() {                    // Auto → Light → Full → A
   try { localStorage.setItem('swing-look', v); } catch (_) {}
   const u = new URL(location.href); if (u.searchParams.has('look')) { u.searchParams.delete('look'); location.replace(u.href); } else location.reload();
 }
-export const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: !quality.lite, powerPreference: 'high-performance' });
+// light mode asks for an opaque, plain context itself (three.js always asks for an alpha channel, which the TV then has to blend)
+const liteGL = quality.lite ? glCanvas.getContext('webgl2', { alpha: false, antialias: false, stencil: false, depth: true, powerPreference: 'high-performance' }) : null;
+export const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: !quality.lite, powerPreference: 'high-performance', ...(liteGL ? { context: liteGL } : {}) });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
@@ -46,6 +50,13 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 if (quality.lite) { renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.autoUpdate = false; installToon(renderer); }
 
 let cur = null;           // current game/scene object
+let level = LEVELS[1];
+const pace = quality.lite ? pacer(l => { level = l; quality.scale = l.res; resize(); deco(cur && cur.scene, cur && cur.id, l.deco); }) : null;
+const dots = quality.lite ? cursors() : null, words = quality.lite ? textCache(ctx) : null;
+if (quality.lite) { document.body.classList.add('lite'); try { Object.defineProperty(ctx, 'shadowBlur', { get: () => 0, set: () => {} }); } catch (_) {} }      // canvas blur is far too slow on a TV
+// games that draw their own sight in the HUD: it has to follow the hand, so their HUD is redrawn every frame
+const AIMS = /^(sniper|archery|darts|whip|wizard|solder)$/;
+let hudAt = 0, hudDt = 0, hudKey = '';
 export const games = {};  // filled by main.js
 function fitCamera(g) { if (g && g.camera) { g.camera.aspect = view.W / view.H; g.camera.updateProjectionMatrix(); } }
 const glDPR = () => (quality.min ? 1 : Math.min(window.devicePixelRatio || 1, quality.high ? 1.75 : 1)) * quality.scale;
@@ -54,7 +65,10 @@ const LITE_RES = { chef: .65, archery: .8, bend: .75, racer: .85, fishing: .85, 
 function resize() {
   view.DPR = glDPR(); view.HD = quality.min ? .85 : Math.min(window.devicePixelRatio || 1, quality.high ? 1.75 : 1.25);   // HD: the words stay sharp when the 3D picture drops resolution
   [view.W, view.H] = view.fixed || [innerWidth, innerHeight];      // `fixed` is set when playing on the phone itself
-  if (quality.lite) { const cap = Math.sqrt(921600 / Math.max(1, view.W * view.H)); view.DPR = Math.min(1, cap) * quality.scale * (LITE_RES[cur && cur.id] || 1); view.HD = Math.min(window.devicePixelRatio || 1, cap); }   // never more than 1280x720 worth of pixels
+  if (quality.lite) {          // 3D: 960x540 worth of pixels × the pacing level (640x360 … 1280x720) · HUD: never more than 960x540
+    const area = Math.max(1, view.W * view.H), c5 = Math.sqrt(518400 / area), c7 = Math.sqrt(921600 / area);
+    view.DPR = Math.min(1, c5 * quality.scale, c7 * (LITE_RES[cur && cur.id] || 1)); view.HD = Math.min(window.devicePixelRatio || 1, c5);
+  }
   renderer.setPixelRatio(view.DPR);
   renderer.setSize(view.W, view.H, false);
   hud.width = view.W * view.HD; hud.height = view.H * view.HD;
@@ -71,8 +85,8 @@ export const inIntro = () => !!intro;
 export function go(g, ...args) {
   if (cur && cur.exit) cur.exit();
   fx.reset(); fadeIn = held ? 0 : 1; introK = g.howto ? 1 : 0; sw.on = false; rest = 0; Q.wait = 6; Q.n = 0; Q.skip = 10;
-  cur = g; clearPops();
-  if (quality.lite) resize();
+  cur = g; clearPops(); report.game(g.id); hudAt = 0;
+  if (pace) { level = pace.start(g.id); quality.scale = level.res; deco(null); resize(); }
   fitCamera(g);
   if (quality.min) lighten(g.scene);
   if (g.resize) g.resize();
@@ -98,7 +112,7 @@ function startFromIntro() {
 }
 // ---- opening a game behind the loading picture (see open() in registry.js) ----
 // While held, the game isn't updated or drawn. prepare() compiles its shaders, uploads its textures and draws it once, so nothing hitches when it appears.
-let held = false; export function hold(v) { held = v; Q.skip = 10; }
+let held = false; export function hold(v) { held = v; Q.skip = 10; if (pace) pace.pause(); if (!v && pace && cur) deco(cur.scene, cur.id, level.deco); }
 const wait = ms => new Promise(r => setTimeout(r, ms)), rtHalf = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
 const texturesOf = root => { const T = new Set(), add = v => { if (v && v.isTexture && !v.isRenderTargetTexture) T.add(v); }; root.traverse(o => { if (o.material) for (const m of [].concat(o.material)) { for (const k in m) add(m[k]); if (m.uniforms) for (const k in m.uniforms) add(m.uniforms[k] && m.uniforms[k].value); } }); return T; };
 async function compile(g) {
@@ -143,6 +157,7 @@ export function text(s, x, y, size, color = '#fff', align = 'center', weight = 8
   if (inp.touch) s = touchWords(String(s));
   ctx.font = `${weight} ${size}px 'Baloo 2', system-ui, sans-serif`;
   ctx.textAlign = align; ctx.textBaseline = 'middle';
+  if (stroke && words && words(s, x, y, size, color, align, weight, stroke, strokeColor, view.HD)) return;
   if (stroke) { ctx.lineWidth = stroke; ctx.strokeStyle = strokeColor; ctx.lineJoin = 'round'; ctx.strokeText(s, x, y); }
   ctx.fillStyle = color; ctx.fillText(s, x, y);
 }
@@ -220,16 +235,35 @@ export let AC = null;
 export let master = null;
 export function audio() {
   if (!AC) {
-    try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) { return null; }
+    const C = window.AudioContext || window.webkitAudioContext;
+    try { AC = quality.lite ? new C({ latencyHint: .06 }) : new C(); } catch (_) { try { AC = new C(); } catch (e) { return null; } }   // lite: a bigger buffer, fewer drop-outs
     const comp = AC.createDynamicsCompressor();
     comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = .003; comp.release.value = .15;
     master = AC.createGain(); master.gain.value = .9;
     master.connect(comp).connect(AC.destination);
   }
-  if (AC.state === 'suspended') AC.resume();
+  if (AC.state === 'suspended' || AC.state === 'interrupted') wake();
   return AC;
 }
 addEventListener('pointerdown', audio); addEventListener('keydown', audio);
+function wake() { try { const p = AC.resume(); if (p) p.catch(() => {}); } catch (_) {} }
+// watchdog: some TVs stop the audio clock, or interrupt the context, and never say
+let lastClock = -1, stuck = 0;
+setInterval(() => {
+  if (!AC || document.hidden) return;
+  if (AC.state === 'running' && AC.currentTime !== lastClock) { stuck = 0; lastClock = AC.currentTime; return; }
+  if (++stuck < 2) return;
+  wake(); if (stuck === 6) console.warn('audio is stuck: ' + AC.state + ' at ' + AC.currentTime);
+}, 1000);
+const num = (x, d) => Number.isFinite(x) && x > 0 ? x : d;   // one NaN in an AudioParam can silence the compressor for good
+// lite: at most 10 one-shot sounds at once; the quietest, oldest one makes room
+let shots = [];
+function room(src, vol, until) {
+  if (!quality.lite) return;
+  shots = shots.filter(q => q.until > AC.currentTime);
+  if (shots.length >= 10) { let k = 0; for (let i = 1; i < shots.length; i++) if (shots[i].vol < shots[k].vol) k = i; try { shots[k].src.stop(); } catch (_) {} shots.splice(k, 1); }
+  shots.push({ src, vol, until });
+}
 let noiseBuf = null;
 export function getNoise() {
   if (!noiseBuf && AC) {
@@ -240,20 +274,20 @@ export function getNoise() {
 }
 export function noise(dur, o = {}) {
   const a = AC; if (!a || a.state !== 'running') return;
-  const t = o.at || a.currentTime, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
-  s.buffer = getNoise(); f.type = o.type || 'bandpass'; f.Q.value = o.q || 1;
-  f.frequency.setValueAtTime(o.f || 1000, t);
-  if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t + dur);
-  g.gain.setValueAtTime(o.vol || .4, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
-  s.connect(f).connect(g).connect(o.out || master); s.start(t, Math.random() * .5); s.stop(t + dur);
+  dur = num(dur, .1); const t = num(o.at, a.currentTime), vol = num(o.vol, .4), s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  s.buffer = getNoise(); f.type = o.type || 'bandpass'; f.Q.value = num(o.q, 1);
+  f.frequency.setValueAtTime(num(o.f, 1000), t);
+  if (num(o.f2, 0)) f.frequency.exponentialRampToValueAtTime(o.f2, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  s.connect(f).connect(g).connect(o.out || master); s.start(t, Math.random() * .5); s.stop(t + dur); room(s, vol, t + dur);
 }
 export function tone(freq, dur, o = {}) {
   const a = AC; if (!a || a.state !== 'running') return;
-  const t = (o.at || a.currentTime) + (o.delay || 0), s = a.createOscillator(), g = a.createGain();
-  s.type = o.type || 'sine'; s.frequency.setValueAtTime(freq, t);
-  if (o.f2) s.frequency.exponentialRampToValueAtTime(o.f2, t + dur);
-  g.gain.setValueAtTime(o.vol || .3, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
-  s.connect(g).connect(o.out || master); s.start(t); s.stop(t + dur);
+  dur = num(dur, .1); const t = num(o.at, a.currentTime) + num(o.delay, 0), vol = num(o.vol, .3), s = a.createOscillator(), g = a.createGain();
+  s.type = o.type || 'sine'; s.frequency.setValueAtTime(num(freq, 440), t);
+  if (num(o.f2, 0)) s.frequency.exponentialRampToValueAtTime(o.f2, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  s.connect(g).connect(o.out || master); s.start(t); s.stop(t + dur); room(s, vol, t + dur);
 }
 export const sfx = {
   swoosh() { noise(.22, { f: 500, f2: 2600, q: 1.5, vol: .3 }); },
@@ -369,11 +403,14 @@ class Player {
     let i = B.length - 1;
     while (i > 0 && B[i].ts > rt) i--;
     const a = B[i], b = B[i + 1];
-    if (b) { const t = (rt - a.ts) / (b.ts - a.ts); out.slerpQuaternions(a.q, b.q, clamp(t, 0, 1)); return lerp(a.s, b.s, clamp(t, 0, 1)); }
+    let peak = 0;            // at 30 or 20 frames a second a short flick can fall between two frames: keep its speed
+    if (pace && level.fps < 60 && sb.prevRt != null) for (let j = i; j >= 0 && B[j].ts > sb.prevRt; j--) peak = Math.max(peak, B[j].s);
+    sb.prevRt = rt;
+    if (b) { const t = (rt - a.ts) / (b.ts - a.ts); out.slerpQuaternions(a.q, b.q, clamp(t, 0, 1)); return Math.max(peak, lerp(a.s, b.s, clamp(t, 0, 1))); }
     const p = B[i - 1];
     if (p && rt > a.ts) { const t = 1 + Math.min(rt - a.ts, 40) / Math.max(4, a.ts - p.ts); out.slerpQuaternions(p.q, a.q, Math.min(t, 1.6)); }
     else out.copy(a.q);
-    return a.s;
+    return Math.max(peak, a.s);
   }
   setBtn(k, v) {
     if (this[k] === v) return;
@@ -389,6 +426,11 @@ class Player {
     if (!v && cur.release) cur.release(k);
   }
   onMsg(m) {
+    if (m.t === 'report?') { report.runBench(() => this.send({ t: 'report', text: report.text() })); return; }
+    if (m.t === 'fps') { report.showFps(!!m.on); return; }
+    const t0 = performance.now(); this.handle(m); report.T.m += performance.now() - t0; if (m.t === 's') report.T.msgs++;
+  }
+  handle(m) {
     if (m.t === 's') {
       this.last = performance.now(); const late = m.ts != null && m.ts < this.btnTs - .05;      // a reading that was overtaken by a button message
       if (m.q && m.ts != null) this.pushSample(m);
@@ -697,6 +739,8 @@ export function playHere() { audio(); inp.mode = 'mouse'; showLobby(false); onCo
 document.getElementById('mouse').addEventListener('click', playHere);
 { const b = document.getElementById('gfx'); if (b) { b.textContent = lookLabel(); b.addEventListener('click', nextLook); } }
 export const resizeView = () => resize();
+let acRate = null, acAt = 0, acT = 0;
+export const cursorDot = (p, color, r) => { if (!dots || inp.touch) return false; dots.add(p, color, r); return true; };
 let touchHelp = null; export function setTouchHelp(f) { touchHelp = f; } export const playHelp = id => touchHelp && touchHelp(id);
 
 // ---------- reel: circling the thumbstick on the phone ----------
@@ -772,7 +816,7 @@ function lighten(scene) {          // for slow devices: no reflections, no shado
 }
 // Steps down early and one small step at a time (resolution first, then the glow, then shadows). Goes back up only after a calm stretch, and
 // stops trying when that didn't hold, so it never see-saws. If stepping down doesn't help (a 30 Hz TV, a busy processor), it returns to full quality.
-const LV = quality.lite ? [[1, 0, 1], [.87, 0, 1], [.75, 0, 1]] : [[1, 1], [.84, 1], [.7, 1], [.85, 0], [.65, 0], [.7, 0, 1]], Q = { lvl: 0, n: 0, buf: new Float32Array(36), base: 16.7, wait: 6, calm: 0, need: 14, skip: 30, before: 0, from: 0, up: 0, stuck: 0 };
+const LV = [[1, 1], [.84, 1], [.7, 1], [.85, 0], [.65, 0], [.7, 0, 1]], Q = { lvl: 0, n: 0, buf: new Float32Array(36), base: 16.7, wait: 6, calm: 0, need: 14, skip: 30, before: 0, from: 0, up: 0, stuck: 0 };
 function setLevel(l) {
   if (!quality.lite && quality.look === 'auto' && l === LV.length - 1 && !Q.offered) { Q.offered = true; toast('Running slowly? Pick Graphics: Light in the game menu'); }
   const [sc, hi, mn] = LV[l], swap = !!hi !== quality.high, apply = () => { Q.lvl = l; quality.scale = sc; quality.high = !!hi; if (mn && !quality.min) { quality.min = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.enabled = false; if (cur) lighten(cur.scene); } Q.busy = false; Q.n = 0; Q.skip = 12; resize(); };
@@ -820,20 +864,44 @@ let fadeIn = 1, introK = 0;
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);          // first, so one bad frame never freezes the game
-  trackQuality(now - last);
-  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (pace && !pace.due(now, last)) return;        // an even 30 (or 20): this display frame is skipped altogether
+  const ms = now - last, t0 = performance.now();
+  if (pace) { if (ms < 200) quality.avg = lerp(quality.avg, ms, .03); if (!held && !lobbyShown && !document.hidden) pace.sample(ms, lastWork); else pace.pause(); }
+  else trackQuality(ms);
+  const dt = Math.min(pace ? .055 : .05, ms / 1000); last = now;      // 20 frames a second still runs in real time
+  report.frame(held || lobbyShown || document.hidden ? 1e9 : ms, pace ? Math.round(glCanvas.width) + 'x' + glCanvas.height + '@' + level.fps + (level.deco ? ' no-deco' : '') : 'q' + Q.lvl + ' ' + glCanvas.width + 'x' + glCanvas.height, renderer.info, linkName());
+  renderer.info.autoReset = false; renderer.info.reset();
   updateInput(dt);
-  if (held || lostGL) { ctx.clearRect(0, 0, view.W, view.H); return; }
+  if (held || lostGL) { ctx.clearRect(0, 0, view.W, view.H); if (dots) dots.hide(); return; }
   if (cur) {
     if (rest > 0 && !lobbyShown) { rest -= dt; if (cur.idle) cur.idle(dt, now / 1000); }
-    else if (!lobbyShown && !intro) { swingUpdate(now); cur.update(fx.scale(dt), now / 1000); }
+    else if (!lobbyShown && !intro) { swingUpdate(now); const u = performance.now(); cur.update(fx.scale(dt), now / 1000); report.T.u += performance.now() - u; }
     else if (cur.idle) cur.idle(dt, now / 1000);
     reelTrack();
     updatePops(dt);
-    renderWithKick(cur, dt, now); if (!lobbyShown) tellScene(); introK = clamp(introK + (intro && !lobbyShown ? dt * 5 : -dt * 4), 0, 1); if (introK > 0 && cur.howto && quality.pose !== false) introGL(cur, intro ? intro.t : 9 - introK, intro ? 1 : introK * introK, !intro);
+    const rs = performance.now(); renderWithKick(cur, dt, now); report.T.r += performance.now() - rs; if (!lobbyShown) tellScene(); introK = clamp(introK + (intro && !lobbyShown ? dt * 5 : -dt * 4), 0, 1); if (introK > 0 && cur.howto && quality.pose !== false) introGL(cur, intro ? intro.t : 9 - introK, intro ? 1 : introK * introK, !intro);
+    const jv = cur.id === 'menu' && !lobbyShown && players.some(p => !p.active);
+    if (jv !== joinShown) { joinShown = jv; joinEl.style.display = jv ? 'flex' : 'none'; }
+    if (!lobbyShown && intro) intro.t += dt;
+    hud2d(now, dt);
+    if (dots) dots.move();
+  }
+  lastWork = performance.now() - t0;
+}
+let lastWork = 0;
+const linkName = () => inp.mode !== 'phone' ? inp.mode || '-' : inp.viaRelay ? 'relay' : 'direct';
+// The HUD is a second full-screen picture: redrawing it costs the TV dearly, so light mode does it about 20 times a second (30 in the menu).
+function hud2d(now, dt) {
+  hudDt += dt;
+  if (pace) {
+    const key = (lobbyShown ? 'l' : intro ? 'i' : resultsUp() ? 'o' : 'p') + view.W + 'x' + view.H;
+    if (key === hudKey && !AIMS.test(cur.id) && !(fadeIn > 0) && now - hudAt < (cur.id === 'menu' ? 33 : 50) - 5) return;
+    hudKey = key; hudAt = now; dots.begin();
+  }
+  const d = hudDt, h0 = performance.now(); hudDt = 0;
     ctx.clearRect(0, 0, view.W, view.H);
-    if (fadeIn > 0) { ctx.fillStyle = `rgba(8,10,26,${fadeIn})`; ctx.fillRect(0, 0, view.W, view.H); fadeIn -= dt * 3; }
-    if (!lobbyShown && intro) { intro.t += dt; drawIntro(cur, intro.t); }
+    if (fadeIn > 0) { ctx.fillStyle = `rgba(8,10,26,${fadeIn})`; ctx.fillRect(0, 0, view.W, view.H); fadeIn -= d * 3; }
+    if (!lobbyShown && intro) drawIntro(cur, intro.t);
     else if (!lobbyShown) {
       cur.draw2d(now / 1000); drawPops();
       if ((!AC || AC.state !== 'running') && cur.id !== 'menu') {
@@ -842,14 +910,12 @@ function frame(now) {
         text('Sound is off: click this TV screen or press any key on it once', view.W / 2, y + h / 2, h * .48, '#10243f', 'center', 800);
       }
     }
-    const jv = cur.id === 'menu' && !lobbyShown && players.some(p => !p.active);
-    if (jv !== joinShown) { joinShown = jv; joinEl.style.display = jv ? 'flex' : 'none'; }
-    if (!lobbyShown && rest > 0) countdown(rest > .2 ? (rest - .2) * 1.5 : 0); if (!lobbyShown && !intro) drawRoster(cur.id === 'menu', dt);
+    if (!lobbyShown && rest > 0) countdown(rest > .2 ? (rest - .2) * 1.5 : 0); if (!lobbyShown && !intro) drawRoster(cur.id === 'menu', d);
     if (cur.id === 'menu' && !lobbyShown) text('v' + (window.SWING_V || '?'), view.W - 14, view.H - 14, 13, 'rgba(255,255,255,.45)', 'right', 600);
     const errs = window.__errs || [];
     if (errs.length) errs.slice(-3).forEach((m, i) => text('Error: ' + m, 14, view.H - 16 - i * 20, 14, '#ff8c8c', 'left', 600, 4));
-    drawToast(dt);
-  }
+    drawToast(d);
+  report.T.h += performance.now() - h0;
 }
 setInterval(() => { if ((lobbyShown || (cur && cur.id === 'menu')) && window.swingCheckUpdate) window.swingCheckUpdate(); }, 60000);
 export function start(first) {
@@ -857,5 +923,8 @@ export function start(first) {
   showLobby(true);
   host();
   go(first);
+  report.init({ renderer, view, quality, audio: () => AC, audioRate: () => acRate });
+  setTimeout(() => { if (lobbyShown) report.runBench(); }, 1500);
+  setInterval(() => { if (AC) { const t = performance.now(); if (acAt) acRate = (AC.currentTime - acT) / ((t - acAt) / 1000); acAt = t; acT = AC.currentTime; } }, 2000);
   requestAnimationFrame(frame);
 }

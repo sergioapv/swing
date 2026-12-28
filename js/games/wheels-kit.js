@@ -1,6 +1,7 @@
 // Shared parts for the three speed games (racer, drone, snow): GPU particles, ground ribbons, speed streaks, a small music
 // sequencer, an engine voice, terrain noise, and split screen through one ArrayCamera (so bloom and grading still work).
-import { THREE, view, renderer, quality, clamp, lerp, AC, master, getNoise } from '../core.js?v=39';
+import { THREE, view, renderer, quality, clamp, lerp, AC, master, getNoise } from '../core.js?v=40';
+import { DEFS, songKey, load, loop, end, engineBuf, noiseBandBuf, REF } from '../baked.js?v=40';
 
 // ---------- noise ----------
 export const ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -103,18 +104,21 @@ export class Split {
 // song: { bpm, bars, bass: ['..'], chords: [[midi…] per bar], lead: [midi or 0 per step] , drums: { k: 'x...', s:'', h:'' } }
 const HZ = m => 440 * Math.pow(2, (m - 69) / 12);
 export class Song {
-  constructor(s) { this.s = s; this.on = false; this.vol = s.vol || .5; this.rate = 1; this.up = 0; this.level = 1; }
-  start() { if (this.on || !AC || AC.state !== 'running') return; this.on = true; this.out = AC.createGain(); this.out.gain.value = this.vol; this.lp = AC.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 16000; this.out.connect(this.lp).connect(master); this.d = AC.createDelay(1); this.d.delayTime.value = 60 / this.s.bpm * .75; const fb = AC.createGain(); fb.gain.value = .32; this.dg = AC.createGain(); this.dg.gain.value = .3; this.dg.connect(this.d); this.d.connect(fb).connect(this.d); this.d.connect(this.out); this.step = 0; this.next = AC.currentTime + .06; }
-  stop(fade = .4) { if (!this.on) return; this.on = false; const o = this.out, d = this.d; try { o.gain.setTargetAtTime(0, AC.currentTime, fade / 3); setTimeout(() => { o.disconnect(); d.disconnect(); }, fade * 1000 + 600); } catch (_) {} }
-  duck(hz, k = .1) { if (this.on) this.lp.frequency.setTargetAtTime(hz, AC.currentTime, k); }
-  volume(v) { if (this.on) this.out.gain.setTargetAtTime(v * this.vol, AC.currentTime, .1); }
+  constructor(s) { this.s = s; this.on = false; this.vol = s.vol || .5; this.rate = 1; this.up = 0; this.level = 1; this.v = 1; this.want = false; this.p = null; this.key = songKey(s); DEFS.set(this.key, s); if (quality.lite) load(this.key); }
+  start() { this.want = true; if (this.on || !AC || AC.state !== 'running') return; if (quality.lite) return this.startBaked(); this.on = true; this.out = AC.createGain(); this.out.gain.value = this.vol * this.v; this.lp = AC.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 16000; this.out.connect(this.lp).connect(master); this.d = AC.createDelay(1); this.d.delayTime.value = 60 / this.s.bpm * .75; const fb = AC.createGain(); fb.gain.value = .32; this.dg = AC.createGain(); this.dg.gain.value = .3; this.dg.connect(this.d); this.d.connect(fb).connect(this.d); this.d.connect(this.out); this.step = 0; this.next = AC.currentTime + .06; }
+  // light graphics: the baked loop, one source and one gain
+  startBaked() { const e = load(this.key); if (e.failed) this.want = false; if (!e.buf) return; this.on = true; this.e = e; this.p = loop(e, 0, master); this.upd = 0; this.sync(); }
+  sync() { const now = performance.now(); if (now < this.upd) return; this.upd = now + 100; const t = AC.currentTime, r = Math.max(this.rate, Math.pow(2, this.up / 12)) || 1; this.p.src.playbackRate.setTargetAtTime(Math.min(2, Math.max(.5, r)), t, .05); const g = this.e.g * this.v * (.55 + .45 * this.level) * (this.dk ? .75 : 1); if (Number.isFinite(g)) this.p.g.gain.setTargetAtTime(g, t, .1); }
+  stop(fade = .4) { this.want = false; this.v = 1; this.dk = false; if (!this.on) return; this.on = false; if (this.p) { end(this.p, fade); this.p = null; return; } const o = this.out, d = this.d; try { o.gain.setTargetAtTime(0, AC.currentTime, fade / 3); setTimeout(() => { o.disconnect(); d.disconnect(); }, fade * 1000 + 600); } catch (_) {} }
+  duck(hz, k = .1) { this.dk = hz < 8000; if (this.on && !this.p) this.lp.frequency.setTargetAtTime(hz, AC.currentTime, k); }
+  volume(v) { this.v = v; if (this.on && !this.p) this.out.gain.setTargetAtTime(v * this.vol, AC.currentTime, .1); }
   note(f, t, d, type, v, { echo = 0, a = .005, cut = 0, det = 0 } = {}) { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.value = f; o.detune.value = det; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.setTargetAtTime(0, t + d * .55, d * .22); let n = o; if (cut) { const l = AC.createBiquadFilter(); l.type = 'lowpass'; l.Q.value = 5; l.frequency.setValueAtTime(cut * 2.2, t); l.frequency.exponentialRampToValueAtTime(cut * .5, t + d); n = o.connect(l); } n.connect(g); g.connect(this.out); if (echo) g.connect(this.dg); o.start(t); o.stop(t + d * 1.6 + .05); }
   hit(t, k) {
     if (k === 'k') { const o = AC.createOscillator(), g = AC.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + .11); g.gain.setValueAtTime(.8, t); g.gain.exponentialRampToValueAtTime(.001, t + .2); o.connect(g).connect(this.out); o.start(t); o.stop(t + .22); return; }
     const b = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), L = k === 's' ? .16 : k === 'o' ? .22 : .045; b.buffer = getNoise(); f.type = k === 's' ? 'bandpass' : 'highpass'; f.frequency.value = k === 's' ? 1900 : 8200; f.Q.value = .7; g.gain.setValueAtTime(k === 's' ? .42 : .13, t); g.gain.exponentialRampToValueAtTime(.001, t + L); b.connect(f).connect(g).connect(this.out); b.start(t, Math.random() * .5); b.stop(t + L + .02); if (k === 's') this.note(190, t, .07, 'triangle', .22);
   }
   tick() {
-    if (!this.on || !AC) return; const s = this.s, n16 = 60 / (s.bpm * this.rate) / 4; if (this.next < AC.currentTime - .3) this.next = AC.currentTime + .03;
+    if (!this.on && this.want) this.start(); if (!this.on || !AC) return; if (this.p) return this.sync(); const s = this.s, n16 = 60 / (s.bpm * this.rate) / 4; if (this.next < AC.currentTime - .3) this.next = AC.currentTime + .03;
     while (this.next < AC.currentTime + .14) {
       const t = this.next, k = this.step, b = Math.floor(k / 16), i = k % 16, ch = s.chords[b % s.chords.length], u = this.up, D = s.drums, L = this.level, sec = Math.floor(b / 4);
       for (const q in D) { const p = D[q], c = p[(k) % p.length]; if (c === 'x' && (L > .5 || q === 'h')) this.hit(t, q); } if (L > .8 && b % 4 === 3 && i > 11) this.hit(t, i & 1 ? 'h' : 's');
@@ -129,11 +133,19 @@ export class Song {
 
 // ---------- motor voice: car engine or drone rotors ----------
 export class Motor {
-  constructor({ waves = [['sawtooth', 1], ['sawtooth', 1.007], ['square', .5]], q = 1.2 } = {}) { this.w = waves; this.q = q; this.on = false; }
-  start(pan = 0) { if (this.on || !AC || AC.state !== 'running') return; this.on = true; const g = this.gn = AC.createGain(), f = this.f = AC.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = this.q; g.gain.value = 0; this.os = this.w.map(([t, k, v = 1]) => { const o = AC.createOscillator(), a = AC.createGain(); o.type = t; o.k = k; a.gain.value = v; o.connect(a).connect(f); o.start(); return o; }); const p = AC.createStereoPanner ? AC.createStereoPanner() : null; if (p) { p.pan.value = pan; f.connect(g).connect(p).connect(master); } else f.connect(g).connect(master);
+  constructor({ waves = [['sawtooth', 1], ['sawtooth', 1.007], ['square', .5]], q = 1.2 } = {}) { this.w = waves; this.q = q; this.on = false; this.want = false; this.pan = 0; this.lt = null; }
+  start(pan = 0) { this.want = true; this.pan = pan; if (this.on || !AC || AC.state !== 'running') return; if (quality.lite) return this.startLite(); this.on = true; const g = this.gn = AC.createGain(), f = this.f = AC.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = this.q; g.gain.value = 0; this.os = this.w.map(([t, k, v = 1]) => { const o = AC.createOscillator(), a = AC.createGain(); o.type = t; o.k = k; a.gain.value = v; o.connect(a).connect(f); o.start(); return o; }); const p = AC.createStereoPanner ? AC.createStereoPanner() : null; if (p) { p.pan.value = pan; f.connect(g).connect(p).connect(master); } else f.connect(g).connect(master);
     const nz = (type, fr, Q) => { const b = AC.createBufferSource(), l = AC.createBiquadFilter(), v = AC.createGain(); b.buffer = getNoise(); b.loop = true; l.type = type; l.frequency.value = fr; l.Q.value = Q; v.gain.value = 0; b.connect(l).connect(v).connect(master); b.start(); return { b, l, v }; }; this.wind = nz('bandpass', 700, .5); this.sq = nz('bandpass', 1500, 7); }
-  set({ f = 80, cut = 600, vol = .08, wind = 0, windF = 700, squeal = 0, squealF = 1400 }) { if (!this.on) return; const t = AC.currentTime; for (const o of this.os) o.frequency.setTargetAtTime(f * o.k, t, .03); this.f.frequency.setTargetAtTime(cut, t, .05); this.gn.gain.setTargetAtTime(vol, t, .05); this.wind.v.gain.setTargetAtTime(wind, t, .1); this.wind.l.frequency.setTargetAtTime(windF, t, .1); this.sq.v.gain.setTargetAtTime(squeal, t, .04); this.sq.l.frequency.setTargetAtTime(squealF, t, .05); }
-  stop() { if (!this.on) return; this.on = false; const o = this; try { const t = AC.currentTime; for (const g of [o.gn, o.wind.v, o.sq.v]) g.gain.setTargetAtTime(0, t, .08); const os = o.os, b = [o.wind.b, o.sq.b]; setTimeout(() => { os.forEach(x => x.stop()); b.forEach(x => x.stop()); }, 500); } catch (_) {} }
+  // light graphics: an engine loop plus at most one noise loop (wind or squeal, whichever is louder)
+  startLite() { this.on = true; this.lt = { e: loop({ buf: engineBuf(this.w) }, 0, master), n: null, kind: '' }; this.upd = 0; }
+  setLite(f, vol, wind, squeal) { const now = performance.now(); if (now < this.upd) return; this.upd = now + 100; const t = AC.currentTime, L = this.lt; L.e.src.playbackRate.setTargetAtTime(Math.min(8, Math.max(.1, f / REF)), t, .08); L.e.g.gain.setTargetAtTime(vol, t, .08);
+    const kind = squeal > wind * .7 && squeal > .002 ? 'sq' : wind > .002 ? 'wind' : L.kind, v = kind === 'sq' ? squeal : wind;
+    if (kind !== L.kind) { if (L.n) end(L.n, .15); L.n = loop({ buf: kind === 'sq' ? noiseBandBuf(1500, 7) : noiseBandBuf(700, .5) }, 0, master); L.kind = kind; }
+    if (L.n) L.n.g.gain.setTargetAtTime(v, t, .1); }
+  set({ f = 80, cut = 600, vol = .08, wind = 0, windF = 700, squeal = 0, squealF = 1400 }) { if (!this.on && this.want) this.start(this.pan); if (!this.on) return;
+    const fin = (x, d, hi) => Number.isFinite(x) ? Math.min(hi, Math.max(0, x)) : d; f = fin(f, 80, 8000); cut = fin(cut, 600, 20000); vol = fin(vol, 0, 2); wind = fin(wind, 0, 2); windF = fin(windF, 700, 20000); squeal = fin(squeal, 0, 2); squealF = fin(squealF, 1400, 20000);
+    if (this.lt) return this.setLite(f, vol, wind, squeal); const t = AC.currentTime; for (const o of this.os) o.frequency.setTargetAtTime(f * o.k, t, .03); this.f.frequency.setTargetAtTime(cut, t, .05); this.gn.gain.setTargetAtTime(vol, t, .05); this.wind.v.gain.setTargetAtTime(wind, t, .1); this.wind.l.frequency.setTargetAtTime(windF, t, .1); this.sq.v.gain.setTargetAtTime(squeal, t, .04); this.sq.l.frequency.setTargetAtTime(squealF, t, .05); }
+  stop() { this.want = false; if (!this.on) return; this.on = false; if (this.lt) { end(this.lt.e, .3); if (this.lt.n) end(this.lt.n, .3); this.lt = null; return; } const o = this; try { const t = AC.currentTime; for (const g of [o.gn, o.wind.v, o.sq.v]) g.gain.setTargetAtTime(0, t, .08); const os = o.os, b = [o.wind.b, o.sq.b]; setTimeout(() => { os.forEach(x => x.stop()); b.forEach(x => x.stop()); }, 500); } catch (_) {} }
 }
 // merge plain geometries [{g, m?: Matrix4, c: colour}] into one with vertex colours
 export function meld(list) {
