@@ -1,6 +1,6 @@
 // Shared by the stage and pub games (conductor, drums, darts, dice): sample banks, posable instanced people, a lively crowd.
-import { THREE, AC, master, clamp, lerp, rand, quality } from './core.js?v=34';
-import { loadModel } from './assets.js?v=34';
+import { THREE, AC, master, clamp, lerp, rand, quality } from './core.js?v=35';
+import { loadModel } from './assets.js?v=35';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ---------- instruments made in a worker (stage-dsp.js), played with next to no delay ----------
@@ -12,8 +12,8 @@ export class Bank {
     const fs = AC ? AC.sampleRate : 48000, add = ({ name, midi, rate, loop, ch, left }) => {
       let b; try { b = new AudioBuffer({ numberOfChannels: ch.length, length: ch[0].length, sampleRate: rate }); } catch (_) { return; } ch.forEach((c, i) => b.copyToChannel(c, i)); if (!this.s.has(name)) this.s.set(name, []); this.s.get(name).push({ midi, b, loop }); this.left = left; if (!left) { this.done = true; this.w && this.w.terminate(); }
     };
-    const plain = async () => { const { SETS } = await import('./stage-dsp.js?v=34'), J = SETS[this.set](fs); for (let i = 0; i < J.length; i++) { const [name, midi, rate, loop, f] = J[i]; add({ name, midi, rate, loop, ch: f(), left: J.length - 1 - i }); await new Promise(r => setTimeout(r, 4)); } };
-    try { this.w = new Worker(new URL('./stage-dsp.js?v=34', import.meta.url), { type: 'module' }); this.w.onmessage = e => add(e.data); this.w.onerror = () => { if (!this.s.size) { this.w = null; plain(); } }; this.w.postMessage({ set: this.set, fs }); } catch (_) { plain(); }
+    const plain = async () => { const { SETS } = await import('./stage-dsp.js?v=35'), J = SETS[this.set](fs); for (let i = 0; i < J.length; i++) { const [name, midi, rate, loop, f] = J[i]; add({ name, midi, rate, loop, ch: f(), left: J.length - 1 - i }); await new Promise(r => setTimeout(r, 4)); } };
+    try { this.w = new Worker(new URL('./stage-dsp.js?v=35', import.meta.url), { type: 'module' }); this.w.onmessage = e => add(e.data); this.w.onerror = () => { if (!this.s.size) { this.w = null; plain(); } }; this.w.postMessage({ set: this.set, fs }); } catch (_) { plain(); }
   }
   has(n) { return this.s.has(n); }
   pick(name, midi) { const L = this.s.get(name); if (!L) return null; let b = L[0], d = 1e9; for (const q of L) { const k = Math.abs(q.midi - midi); if (k < d) { d = k; b = q; } } return b; }
@@ -115,7 +115,7 @@ export function melt(src, { shadow = true, cast = shadow, own = false, cheap = f
 }
 
 // ---------- start screens: a row of big pictures to point at ----------
-import { ctx, view, text, rrect, fit, keycap, pointer, inp } from './core.js?v=34';
+import { ctx, view, text, rrect, fit, keycap, pointer, inp } from './core.js?v=35';
 export function cardBoxes(n, { y = .3, h = .44, max = .29 } = {}) { const { W, H } = view, g = W * .022, w = Math.min(W * max, (W * .9 - g * (n - 1)) / n), x0 = (W - w * n - g * (n - 1)) / 2; return Array.from({ length: n }, (_, i) => ({ x: x0 + i * (w + g), y: H * y, w, h: H * h })); }
 export const overBox = B => B.findIndex(c => inp.x > c.x && inp.x < c.x + c.w && inp.y > c.y && inp.y < c.y + c.h);
 const lift = [];

@@ -2,11 +2,11 @@
 // Strikes are detected on the phone itself (instant) and every sound is ready in memory, so a hit is heard at once.
 // Songs: rings shrink onto the drum to hit, on the beat, while a live band plays along (all of it synthesised, see stage-dsp.js). Free jam: no score.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, fit, plate, results, pop, toScreen, Particles, canvasTex,
-  store, clamp, lerp, rand, D2R, AC, master, audio, getNoise, fx, quality, onContextRestored } from './core.js?v=34';
-import { glow, reflections, beam, motes, Rings, sky, dot } from './look.js?v=34';
-import { SynthSong } from './music.js?v=34';
-import { loadModel, part } from './assets.js?v=34';
-import { melt, Crew, Bank, audience, lay, SKINS, HAIRS, cardBoxes, overBox, drawCards } from './stage.js?v=34';
+  store, clamp, lerp, rand, D2R, AC, master, audio, getNoise, fx, quality, onContextRestored } from './core.js?v=35';
+import { glow, reflections, beam, motes, Rings, sky, dot } from './look.js?v=35';
+import { SynthSong } from './music.js?v=35';
+import { loadModel, part } from './assets.js?v=35';
+import { melt, Crew, Bank, audience, lay, SKINS, HAIRS, cardBoxes, overBox, drawCards } from './stage.js?v=35';
 const [kitG, stageG, bandG] = await Promise.all([loadModel('drums/kit.glb'), loadModel('drums/stage.glb'), loadModel('drums/band.glb')]);
 const V = (x, y, z) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), TAU = Math.PI * 2, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 

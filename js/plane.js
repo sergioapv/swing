@@ -1,10 +1,10 @@
 // Sky Pilot: the phone, held sideways in both hands, is the yoke. Turn it like a wheel to bank, lean its top away to
 // push the nose down or towards you to pull up. Five flights: land, tour the island, race the rings, put out fires, beat the storm.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, Particles, store, clamp, lerp, rand, plate, keycap, fit, quality,
-  D2R, tone, noise, fx, setRecenterHook, AC, master, audio, getNoise } from './core.js?v=34';
-import { glow, dot, Rings } from './look.js?v=34';
-import { Ambience, air } from './outdoor.js?v=34';
-import { V, ss, RW, BRIDGE, ground, buildWorld, craftGL, pitGL } from './plane-world.js?v=34';
+  D2R, tone, noise, fx, setRecenterHook, AC, master, audio, getNoise } from './core.js?v=35';
+import { glow, dot, Rings } from './look.js?v=35';
+import { Ambience, air } from './outdoor.js?v=35';
+import { V, ss, RW, BRIDGE, ground, buildWorld, craftGL, pitGL } from './plane-world.js?v=35';
 
 const GS = 3.6 * D2R;                                       // glide path angle
 const glideY = z => RW.y + (z - RW.aim) * Math.tan(GS);

@@ -1,9 +1,9 @@
 // Goalkeeper: you're in goal and your gloves go where you point the phone. Two phones: a penalty shootout.
-import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, results, pop, toScreen, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, plate, keycap, fit, PCOLORS } from './core.js?v=34';
-import { glow, Rings } from './look.js?v=34';
-import { loadModel } from './assets.js?v=34';
-import { Flick } from './soccer.js?v=34';
-import { V, G, stadium, pitchTex, pitch, boards, Goal, makeBall, makePlayer, ambience, roar, chant, whistle, thump } from './stadium.js?v=34';
+import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, results, pop, toScreen, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, plate, keycap, fit, PCOLORS } from './core.js?v=35';
+import { glow, Rings } from './look.js?v=35';
+import { loadModel } from './assets.js?v=35';
+import { Flick } from './soccer.js?v=35';
+import { V, G, stadium, pitchTex, pitch, boards, Goal, makeBall, makePlayer, ambience, roar, chant, whistle, thump } from './stadium.js?v=35';
 
 const GW = 5.6, GH = 2.3, HZ = -.3, X0 = GW / 2 - .2;       // goal at z = 0, the pitch is towards -z
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, view.W / view.H, .05, 400);

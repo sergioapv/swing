@@ -1,8 +1,8 @@
 // Woodshop: a wood lathe. The phone is the chisel. The wood is a live profile (radius along its length) drawn by the graphics card,
 // so it really changes shape, and its rings and heartwood are solid: cut deeper and you see what was inside.
-import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, pop, toScreen, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, noise, canvasTex, padUI, AC, master, getNoise, D2R } from '../core.js?v=34';
-import { glow, reflections, motes, dot, Rings } from '../look.js?v=34';
-import { loadModel, part } from '../assets.js?v=34';
+import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, pop, toScreen, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, noise, canvasTex, padUI, AC, master, getNoise, D2R } from '../core.js?v=35';
+import { glow, reflections, motes, dot, Rings } from '../look.js?v=35';
+import { loadModel, part } from '../assets.js?v=35';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, N = 256, ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 const [LATHE, TOOLS, ROOM] = await Promise.all(['wood/lathe.glb', 'wood/tools.glb', 'wood/room.glb'].map(p => loadModel(p)));
@@ -151,9 +151,9 @@ export const Game = {
   id: 'wood', scene, camera, swingOn: 1e9, padUI: PADUI, PIECES, wood, curve,
   howto: {
     title: 'Woodshop', color: '#ffb25a', pose: 'remote', phone: 'Woodshop: your phone is the chisel. Hold Cut and push gently.',
-    lines: ['Your phone is the chisel. Point left or right to slide it along the wood.', 'Hold A and tilt up to push it into the wood. Gently does it!', 'Follow the glowing outline until it turns green.', 'C swaps between the wide and the pointed tool.', 'Then sand it, varnish it, and put it on your shelf.']
+    lines: ['Your phone is the chisel. Point left or right to slide it along the wood.', 'Hold A and tilt down to push it into the wood, up to pull it out. Gently!', 'Follow the glowing outline until it turns green.', 'C swaps between the wide and the pointed tool.', 'Then sand it, varnish it, and put it on your shelf.']
   },
-  touch: { drag: 'rel', b: [['a', 'Cut'], ['c', 'Tool'], ['v', 'Next']], lines: ['Drag a finger to move the chisel along the wood.', 'Hold Cut and drag up to push it into the wood, gently.', 'Follow the glowing outline until it turns green, then press Next.'] },
+  touch: { drag: 'rel', b: [['a', 'Cut'], ['c', 'Tool'], ['v', 'Next']], lines: ['Drag a finger to move the chisel along the wood.', 'Hold Cut and drag down to push it into the wood, gently.', 'Follow the glowing outline until it turns green, then press Next.'] },
   enter() { this.state = 'setup'; this.t = 0; this.hover = -1; this.last = this.last || 0; this.camK = 1; this.camA = this.camB = 'setup'; this.hint = null; this.seen = {}; fillShelf(); this.newBlank(PIECES[this.last]); this.spin = 0; this.spinV = 0; this.load = this.press_ = 0; curls.clear(); chips.clear(); dust.clear(); Object.values(TOOL).forEach(t => { t.visible = false; }); guide.visible = false; fillLight(0, 0); ttable.visible = true; wood.node.visible = true; this.place(0); snd.stop(); this.dress(null); this.cam(1); },
   begin() { audio(); }, exit() { snd.stop(); this.dress(null); },
   picking() { return this.state === 'setup' || this.state === 'over'; },
@@ -197,7 +197,7 @@ export const Game = {
     curls.update(dt); chips.update(dt, -5.3); dust.update(dt); rings.update(dt); if (this.hint && (this.hint.t -= dt) < 0) this.hint = null;
   },
   // where the player wants the tip: along the wood, and how far from its middle
-  want() { if (inp.mode === 'mouse') { ndc.set(inp.x / view.W * 2 - 1, 1 - inp.y / view.H * 2); ray.setFromCamera(ndc, camera); if (!ray.ray.intersectPlane(pl, _p)) return this.des; this.des = { x: _p.x - X0, r: _p.dot(DN) }; } else { const y = inp.sayaw, p = inp.sapitch - inp.pitch0; this.des = { x: this.q.len / 2 + clamp(y, -60, 60) * .085, r: this.q.R + .22 - clamp(p, -40, 40) * .062 }; } return this.des; },
+  want() { if (inp.mode === 'mouse') { ndc.set(inp.x / view.W * 2 - 1, 1 - inp.y / view.H * 2); ray.setFromCamera(ndc, camera); if (!ray.ray.intersectPlane(pl, _p)) return this.des; this.des = { x: _p.x - X0, r: _p.dot(DN) }; } else { const y = inp.sayaw, p = inp.sapitch - inp.pitch0; this.des = { x: this.q.len / 2 + clamp(y, -60, 60) * .085, r: this.q.R + .22 + clamp(p, -40, 40) * .062 }; } return this.des; },
   clear(foot) { const q = this.q; if (!q.target) return 1; const x = this.tip.x, c = x / q.len * (N - 1), w = Math.ceil(foot[0] / q.len * (N - 1)); let m = 1; for (let i = Math.max(0, Math.floor(c - w)); i <= Math.min(N - 1, c + w); i++) { const d = i / (N - 1) * q.len - x; if (Math.abs(d) < foot[0]) m = Math.min(m, this.tip.r + foot[1](d) - q.target[i]); } return m; },
   surf(x, w = .06) { return Math.max(wood.at(x), wood.at(x - w), wood.at(x + w)); },
   update(dt, t) {

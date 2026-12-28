@@ -1,6 +1,6 @@
 // Shared parts for the three speed games (racer, drone, snow): GPU particles, ground ribbons, speed streaks, a small music
 // sequencer, an engine voice, terrain noise, and split screen through one ArrayCamera (so bloom and grading still work).
-import { THREE, view, renderer, quality, clamp, lerp, AC, master, getNoise } from '../core.js?v=34';
+import { THREE, view, renderer, quality, clamp, lerp, AC, master, getNoise } from '../core.js?v=35';
 
 // ---------- noise ----------
 export const ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };

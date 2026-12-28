@@ -1,10 +1,10 @@
 // Heavy Thoughts: you're a psychic hero on a neon plaza at night. Point at anything, hold A to lift it with your mind, flick to fling it at the robots.
 // Everything that moves is a "thing": one Rapier body + one instance in a single BatchedMesh, so the whole fight is one draw call. Robots fall apart into things you can throw.
 import RAPIER from 'rapier';
-import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, plate, keycap, canvasTex, store, clamp, lerp, rand, pick, fx, tone, noise, PCOLORS, PXDEG, padSound } from '../core.js?v=34';
-import { glow, reflections, sky, Rings } from '../look.js?v=34';
-import { loadModel } from '../assets.js?v=34';
-import { Puffs, Song, Motor } from './wheels-kit.js?v=34';
+import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, plate, keycap, canvasTex, store, clamp, lerp, rand, pick, fx, tone, noise, PCOLORS, PXDEG, padSound } from '../core.js?v=35';
+import { glow, reflections, sky, Rings } from '../look.js?v=35';
+import { loadModel } from '../assets.js?v=35';
+import { Puffs, Song, Motor } from './wheels-kit.js?v=35';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), INK = '#0d0a26', { PI, sin, cos, abs, min, max, hypot } = Math, ease = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }, back = k => { k = clamp(k, 0, 1) - 1; return 1 + 2.7 * k * k * k + 1.7 * k * k; };
 const [, PROPS, BOTS, BOSS, HERO] = await Promise.all([RAPIER.init(), ...['props', 'bots', 'boss', 'hero'].map(n => loadModel(`force/${n}.glb`))]);

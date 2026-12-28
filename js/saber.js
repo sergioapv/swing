@@ -1,32 +1,31 @@
 // The light-blade the sword games share (model, swing trail, hum) and the blade-against-blade distance test.
-import { THREE } from './core.js?v=34';
+import { THREE } from './core.js?v=35';
 
 // ---------- glow: soft at the edges from every angle, also when you look along the blade ----------
 const glowMat = (color, o, p) => new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(color) }, o: { value: o }, p: { value: p }, len: { value: 1 } },
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(color) }, o: { value: o }, p: { value: p }, len: { value: 1 }, f: { value: .001 } },
   vertexShader: `varying vec3 n, e, a; varying float y; uniform float len; void main(){ y = -position.z / len; n = normalMatrix * normal; a = normalMatrix * vec3(0., 0., 1.); vec4 q = modelViewMatrix * vec4(position, 1.); e = -q.xyz; gl_Position = projectionMatrix * q; }`,
-  fragmentShader: `uniform vec3 c; uniform float o, p; varying vec3 n, e, a; varying float y;
+  fragmentShader: `uniform vec3 c; uniform float o, p, f; varying vec3 n, e, a; varying float y;
     void main(){ vec3 A = normalize(a), E = e - A * dot(e, A); float k = abs(dot(normalize(n), E / max(length(E), 1e-4)));
-      float ends = smoothstep(0., .03, y) * (1. - smoothstep(.93, 1., y)); gl_FragColor = vec4(c, o * pow(max(k, 1e-4), p) * ends); }`
+      float ends = smoothstep(0., .03, y) * (1. - smoothstep(1. - f, 1., y)); gl_FragColor = vec4(c, o * pow(max(k, 1e-4), p) * ends); }`
 });
-const hiltM = { dark: new THREE.MeshStandardMaterial({ color: 0x23202e, metalness: .3, roughness: .55 }), gold: new THREE.MeshStandardMaterial({ color: 0xe8b850, metalness: 1, roughness: .26 }), steel: new THREE.MeshStandardMaterial({ color: 0xc8ccd8, metalness: 1, roughness: .24 }) };
+const hiltM = { dark: new THREE.MeshStandardMaterial({ color: 0x23202e, metalness: .3, roughness: .55 }), steel: new THREE.MeshStandardMaterial({ color: 0xc8ccd8, metalness: 1, roughness: .24 }) };
 const lathe = (pts, m, seg = 24) => { const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), seg); g.rotateX(-Math.PI / 2); return new THREE.Mesh(g, m); };   // profile axis: + = towards the tip (−z)
 
 export function makeSaber(color, len = 1.22, { ghost = false } = {}) {
   const g = new THREE.Group(), hilt = new THREE.Group(), blade = new THREE.Group(); g.add(hilt, blade); blade.position.z = -.08;
   const gem = new THREE.MeshBasicMaterial({ color });
   if (!ghost) {
-    hilt.add(lathe([[0, -.19], [.024, -.186], [.03, -.17], [.024, -.155]], hiltM.gold), lathe([[.023, -.155], [.025, -.09], [.022, -.02], [.024, .03]], hiltM.dark), lathe([[.024, .03], [.034, .038], [.038, .052], [.03, .066], [.026, .07], [.03, .078], [.022, .092], [0, .092]], hiltM.steel));
-    for (let i = 0; i < 5; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(.0245, .0035, 6, 20), hiltM.gold); r.position.z = .135 - i * .03; hilt.add(r); }
-    for (const s of [-1, 1]) { const f = new THREE.Mesh(new THREE.ConeGeometry(.013, .085, 4), hiltM.gold); f.position.set(s * .058, 0, -.062); f.rotation.set(0, 0, -s * Math.PI / 2 + s * .0); f.rotation.y = s * .5; f.scale.z = .6; hilt.add(f); }
+    hilt.add(lathe([[0, -.19], [.024, -.186], [.03, -.17], [.024, -.155]], hiltM.steel), lathe([[.023, -.155], [.025, -.09], [.022, -.02], [.024, .03]], hiltM.dark), lathe([[.024, .03], [.034, .038], [.038, .052], [.03, .066], [.026, .07], [.03, .078], [.022, .092], [0, .092]], hiltM.steel));
+    for (let i = 0; i < 5; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(.0245, .0035, 6, 20), hiltM.steel); r.position.z = .135 - i * .03; hilt.add(r); }
     const j = new THREE.Mesh(new THREE.OctahedronGeometry(.014), gem); j.position.set(0, .034, -.05); hilt.add(j);
   }
-  // a tapered crystal: hexagonal, a little flat, pointed
-  const R = [[.017, 0], [.0155, len * .5], [.012, len * .9], [.0005, len]], cg = new THREE.LatheGeometry(R.map(p => new THREE.Vector2(...p)), 6); cg.rotateX(-Math.PI / 2); cg.scale(1, .72, 1);
-  const core = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ toneMapped: false, transparent: ghost, opacity: ghost ? .25 : 1 })); if (!ghost) blade.add(core);
-  const layers = (ghost ? [[.035, .4, 1.4]] : [[.034, .95, 1.5], [.1, .3, 2.6]]).map(([r, o, p]) => { const q = new THREE.CylinderGeometry(r, r, len * 1.03, 20, 1, true); q.rotateX(Math.PI / 2); q.translate(0, 0, -len * .505); const m = new THREE.Mesh(q, glowMat(color, o, p)); m.material.uniforms.len.value = len * 1.03; m.userData.o = o; blade.add(m); return m; });
+  // a straight tube of light with a round end: white-hot inside, colour all around it
+  const tube = (r, l) => { const p = [new THREE.Vector2(r, 0), new THREE.Vector2(r, l * .5)]; for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2; p.push(new THREE.Vector2(Math.max(1e-4, Math.cos(a) * r), l - r + Math.sin(a) * r)); } const q = new THREE.LatheGeometry(p, 20); q.rotateX(-Math.PI / 2); return q; };
+  const core = new THREE.Mesh(tube(.019, len), new THREE.MeshBasicMaterial({ toneMapped: false, transparent: ghost, opacity: ghost ? .25 : 1 })); if (!ghost) blade.add(core);
+  const layers = (ghost ? [[.035, .4, 1.4]] : [[.042, 1.25, 1.1], [.085, .62, 1.9], [.19, .3, 2.6]]).map(([r, o, p]) => { const l = len + (r - .019) * .8, m = new THREE.Mesh(tube(r, l), glowMat(color, o, p)); m.material.uniforms.len.value = l; if (r > .05) m.material.uniforms.f.value = r * 2.4 / l; m.userData.o = o; blade.add(m); return m; });
   const u = g.userData = { blade, len, core, layers,
-    color(c) { const k = new THREE.Color(c); core.material.color.copy(k).lerp(new THREE.Color(0xffffff), .5).multiplyScalar(1.9); gem.color.copy(k).multiplyScalar(1.6); layers.forEach(l => l.material.uniforms.c.value.copy(k)); },
+    color(c) { const k = new THREE.Color(c); core.material.color.copy(k).lerp(new THREE.Color(0xffffff), .82).multiplyScalar(2.1); gem.color.copy(k).multiplyScalar(1.6); layers.forEach(l => l.material.uniforms.c.value.copy(k)); },
     power(k) { layers.forEach(l => { l.material.uniforms.o.value = l.userData.o * k; }); },          // brighter for a moment after a clash
     extend(k) { blade.scale.set(1, 1, Math.max(.001, k)); blade.visible = k > .01; } };
   u.color(color); return g;
