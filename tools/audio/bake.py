@@ -9,7 +9,7 @@ JS = r"""async ([id, SR, PAD]) => {
   const make = len => { off = new OfflineAudioContext(1, Math.ceil(len * SR), SR); Object.defineProperty(off, 'state', { get: () => 'running' }); Object.defineProperty(off, 'currentTime', { get: () => now });
     off.createDynamicsCompressor = () => { const g = off.createGain(); for (const k of ['threshold', 'ratio', 'attack', 'release', 'knee']) g[k] = { value: 0 }; return g; }; window.AudioContext = function () { return off; }; };
   const C = await import('./js/core.js?v=25'), B = await import('./js/baked.js?v=25');
-  for (const g of ['racer', 'kart', 'drone', 'snow', 'force']) await import(`./js/games/${g}.js?v=25`);
+  for (const g of ['racer', 'kart', 'drone', 'snow', 'force', 'fire']) await import(`./js/games/${g}.js?v=25`);
   const M = await import('./js/music.js?v=25');
   if (!id) return [...B.DEFS.keys(), 'fight-38-92', 'fight-38-100', 'fight-40-84', ...M.TRACKS.map(t => 'track-' + t.id)];
   if (C.AC) throw new Error('context already made');

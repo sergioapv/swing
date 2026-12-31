@@ -1,9 +1,9 @@
 // Every game in one place. Games are loaded the first time they're opened, so the menu starts fast.
 //   file: module under js/ · exp: the export · phone: true = also fun on the phone alone (no second screen), so it's shown there
-import { games, go, toast, inp, hold, prepare, current } from './core.js?v=40';
-import { loader } from './loader.js?v=40';
-import { art } from './ui.js?v=40';
-const V = '?v=40';
+import { games, go, toast, inp, hold, prepare, current } from './core.js?v=41';
+import { loader } from './loader.js?v=41';
+import { art } from './ui.js?v=41';
+const V = '?v=41';
 export const GAMES = [
   { id: 'slash', file: 'slash.js', exp: 'Slash', cat: 'Swords', phone: true, name: 'Beat Slash', sub: 'Rhythm sword · co-op', c: '#ff2d78', c2: '#a8124a', how: 'Hold like a sword handle. Slash blocks to the music.' },
   { id: 'versus', file: 'versus.js', exp: 'Versus', cat: 'Swords', phone: false, name: 'Saber Versus', sub: '2 players', c: '#b8306a', c2: '#7a1a48', how: '2 phones. Split screen. Swing through the other player to score.' },
@@ -43,6 +43,7 @@ export const GAMES = [
   { id: 'maze', file: 'games/maze.js', exp: 'Game', cat: 'Party', phone: true, name: 'Marble Maze', sub: 'Tilt the board', c: '#a86a3a', c2: '#6a3e1c', how: 'Hold the phone flat. The board tilts with it.' },
   { id: 'ghost', file: 'games/ghost.js', exp: 'Game', cat: 'Magic', phone: false, name: 'Ghost Lens', sub: '1 to 4 · two screens', c: '#3a8a7a', c2: '#1a4e46', how: 'Your phone is a magic window. Look through it to find the ghosts.' },
   { id: 'force', file: 'games/force.js', exp: 'Game', cat: 'Magic', phone: false, name: 'Heavy Thoughts', sub: 'Psychic hero · 1 or 2', c: '#8a4af0', c2: '#4e2296', how: 'Point at anything to lift it, then flick to throw it at the robots.' },
+  { id: 'fire', file: 'games/fire.js', exp: 'Game', cat: 'Party', phone: true, name: 'Fire Crew', sub: 'Hoses out · 1 to 4 at once', c: '#e8402a', c2: '#8f1c10', how: 'The phone is your fire hose. Point, hold A to spray, twist for a wide spray.' },
   { id: 'bend', file: 'games/bend.js', exp: 'Game', cat: 'Magic', phone: false, name: 'Wellspring', sub: 'Command the water', c: '#2a9ae8', c2: '#125a90', how: 'Hold A and wave: the lake follows your hand. Bring a dry valley back to life.' }
 ];
 export const meta = id => GAMES.find(g => g.id === id);

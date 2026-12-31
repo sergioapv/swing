@@ -3,7 +3,7 @@
 //   const a = new Actor(await loadModel('boxing/lou.glb')); scene.add(a.g);
 //   a.L.chest.set(rx, ry, rz)  small turns relative to the parent, in the character's own axes (x its left, y up, z forward)
 //   a.hand('R', pos, pole, grip)  · a.stand(dt)  · a.update(dt, t)
-import { THREE, clamp, renderer, quality } from './core.js?v=40';
+import { THREE, clamp, renderer, quality } from './core.js?v=41';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();

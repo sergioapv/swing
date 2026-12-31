@@ -1,8 +1,8 @@
 // Drone Rush: the building site at dusk, the three courses, and everything you can bump into.
-import { THREE, renderer, view, quality, canvasTex, clamp, lerp } from '../core.js?v=40';
-import { reflections, sky } from '../look.js?v=40';
-import { loadModel, part, instances } from '../assets.js?v=40';
-import { grain, rng, noiseTex, ss } from './wheels-kit.js?v=40';
+import { THREE, renderer, view, quality, canvasTex, clamp, lerp } from '../core.js?v=41';
+import { reflections, sky } from '../look.js?v=41';
+import { loadModel, part, instances } from '../assets.js?v=41';
+import { grain, rng, noiseTex, ss } from './wheels-kit.js?v=41';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';

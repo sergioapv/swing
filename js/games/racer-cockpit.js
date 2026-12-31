@@ -1,8 +1,8 @@
 // Coast Rally, seen from inside: one Cabin per player (its own layer, so only that player's camera draws it).
 // Cabin axes are the car's: x + = left, y up, z forward. The driver sits on the left.
-import { THREE, clamp, lerp, canvasTex, quality, AC, master, getNoise, noise, tone } from '../core.js?v=40';
-import { noiseTex } from './wheels-kit.js?v=40';
-import { loadModel } from '../assets.js?v=40';
+import { THREE, clamp, lerp, canvasTex, quality, AC, master, getNoise, noise, tone } from '../core.js?v=41';
+import { noiseTex } from './wheels-kit.js?v=41';
+import { loadModel } from '../assets.js?v=41';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), PI = Math.PI, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 export const EYE = V(.36, 1.17, -.4), NOSE = V(0, 1.17, .72);

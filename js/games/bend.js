@@ -2,10 +2,10 @@
 //   Stream : the gameplay water on the CPU. A 24-node ribbon chasing the path of the hand, and loose blobs once you let go.
 //   Fluid  : what you see. 36,864 particles in float textures on the graphics card follow that ribbon, then are drawn as one liquid surface at under half resolution.
 //   Everything in play lives in "stage" space: x right, y up, z towards the camera. The stage turns round the lake from one mission to the next.
-import { THREE, padUI, view, ctx, inp, players, sfx, buzz, go, games, text, pop, pointer, plate, keycap, hudBox, fit, store, clamp, lerp, rand, fx, tone, noise, AC, master, getNoise, quality, renderer, results } from '../core.js?v=40';
-import { reflections, sky, motes, Rings } from '../look.js?v=40';
-import { loadModel, part, instances } from '../assets.js?v=40';
-import { air, setWind, blow, detail, land, terrain, mountains, meadow, forest, rocks, Lake, birds, Ambience, noise2, fbm, ss, damp, rng } from '../outdoor.js?v=40';
+import { THREE, padUI, view, ctx, inp, players, sfx, buzz, go, games, text, pop, pointer, plate, keycap, hudBox, fit, store, clamp, lerp, rand, fx, tone, noise, AC, master, getNoise, quality, renderer, results } from '../core.js?v=41';
+import { reflections, sky, motes, Rings } from '../look.js?v=41';
+import { loadModel, part, instances } from '../assets.js?v=41';
+import { air, setWind, blow, detail, land, terrain, mountains, meadow, forest, rocks, Lake, birds, Ambience, noise2, fbm, ss, damp, rng } from '../outdoor.js?v=41';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';

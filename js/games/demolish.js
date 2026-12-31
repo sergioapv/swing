@@ -1,11 +1,11 @@
 // Wrecking Ball: your phone is the crane's boom, the ball follows as a true pendulum. Buildings are hundreds of pieces glued by breakable bonds:
 // while they stand they cost nothing (static colliders), every crack re-routes the weight, overloaded bonds snap in waves, and what is cut loose becomes real rigid bodies.
 import RAPIER from 'rapier';
-import { THREE, view, ctx, inp, players, quality, sfx, buzz, go, games, text, rrect, plate, keycap, fit, pop, toScreen, Particles, canvasTex, store, clamp, lerp, rand, pick, fx, audio, tone, noise, AC, master, getNoise, PCOLORS, D2R } from '../core.js?v=40';
-import { glow, reflections, sky, Rings, trees } from '../look.js?v=40';
-import { loadModel, part, merge } from '../assets.js?v=40';
-import { aName } from '../ui.js?v=40';
-import { level, tilt } from '../tilt.js?v=40';
+import { THREE, view, ctx, inp, players, quality, sfx, buzz, go, games, text, rrect, plate, keycap, fit, pop, toScreen, Particles, canvasTex, store, clamp, lerp, rand, pick, fx, audio, tone, noise, AC, master, getNoise, PCOLORS, D2R } from '../core.js?v=41';
+import { glow, reflections, sky, Rings, trees } from '../look.js?v=41';
+import { loadModel, part, merge } from '../assets.js?v=41';
+import { aName } from '../ui.js?v=41';
+import { level, tilt } from '../tilt.js?v=41';
 const [, CRANE, BALLM, BITS] = await Promise.all([RAPIER.init(), loadModel('demolish/crane.glb'), loadModel('demolish/ball.glb'), loadModel('demolish/bits.glb')]);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), ss = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, view.W / view.H, .5, 700); scene.fog = new THREE.Fog(0xe8b98a, 26, 200);

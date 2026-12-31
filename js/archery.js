@@ -1,9 +1,9 @@
 // Archery: a journey through four places with one bow. The bow is in your hand (1:1). Hold A to draw, let go to shoot.
 // 1 to 4 people shoot at the same time. Windmill Vale → Lantern River → Penguin Glacier → the Sky Dragon.
-import { THREE, view, ctx, inp, players, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, fx, audio, padSound, PCOLORS } from './core.js?v=40';
-import { glow, reflections, sky, Rings, dot } from './look.js?v=40';
-import { loadModel, part, instances } from './assets.js?v=40';
-import { V, C, TAU, ss, damp, rng, fbm, noise2, air, setWind, blow, land, terrain, mountains, meadow, forest, rocks, Lake, birds, Aim, Ambience, panel } from './outdoor.js?v=40';
+import { THREE, view, ctx, inp, players, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, fx, audio, padSound, PCOLORS } from './core.js?v=41';
+import { glow, reflections, sky, Rings, dot } from './look.js?v=41';
+import { loadModel, part, instances } from './assets.js?v=41';
+import { V, C, TAU, ss, damp, rng, fbm, noise2, air, setWind, blow, land, terrain, mountains, meadow, forest, rocks, Lake, birds, Aim, Ambience, panel } from './outdoor.js?v=41';
 
 const [bowM, arrowM, targetM, millM, balloonM, penguinM, dragonM, propM] = await Promise.all(['bow', 'arrow', 'target', 'windmill', 'balloon', 'penguin', 'dragon', 'props'].map(n => loadModel('archery/' + n + '.glb')));
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(52, view.W / view.H, .05, 900); scene.fog = new THREE.Fog(0xffffff, 40, 300); scene.add(camera);
