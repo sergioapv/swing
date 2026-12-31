@@ -124,11 +124,11 @@
   function onData(d) {
     let m; try { m = JSON.parse(typeof d === 'string' ? d : d.toString()); } catch (_) { return; }
     if (m.to && m.to !== myId) return;                 // the relay is shared by every phone in the room
-    lastRx = performance.now(); if (m.t === 'ping') { pings = true; if (lostUp) back(); return; }
+    lastRx = performance.now(); if (lostUp) back(); if (m.t === 'ping') { pings = true; return; }
     if (m.t === 'buzz') vib(m.ms || 30); if (m.t === 'fast') openFast(); if (m.t === 'scene') setScene(m);
     if (m.t === 'you') { const y = $('you'); y.textContent = 'Player ' + m.n; document.documentElement.style.setProperty('--pc', m.color); }
     if (m.t === 'ui') buildUI(m.ui); if (m.t === 'draw') draw(m.ops); if (m.t === 'snd') sound(m.o); if (m.t === 'mod' && mod && mod.onMsg) mod.onMsg(m.data);
-    if (m.t === 'report') showReport(m.text);
+    if (m.t === 'report') showReport(m.text); if (m.t === 'look') showLook(m.v, m.lite);
     if (m.t === 'full') status('This TV already has 4 players.', 'err');
     if (m.t === 'hint') { $('hint').textContent = m.text || ''; if (m.pad != null) { yoke = m.pad === 'yoke'; $('yoke').style.display = yoke ? 'flex' : 'none'; $('pad').style.display = joined && !yoke ? 'flex' : 'none'; hold2(); } }
   }
@@ -191,11 +191,16 @@
   addEventListener('resize', hold2); addEventListener('orientationchange', () => setTimeout(hold2, 60));
   // ---- TV report: asked from the TV, shown here as plain text, copied by hand. Sent nowhere else. ----
   let fpsOn = false, repT = 0; const pre = () => document.querySelector('#report pre');
-  function showReport(t) { clearTimeout(repT); pre().textContent = String(t || '') + '\nPhone: ' + (via || '?') + ' link'; }
-  $('rep').addEventListener('click', () => { $('report').style.display = 'flex'; pre().textContent = 'Asking the TV… (it may pause for a second)'; send({ t: 'report?' }); clearTimeout(repT); repT = setTimeout(() => { pre().textContent = 'No answer from the TV. Reload the TV page and try again.'; }, 8000); });
+  function showReport(t) { clearTimeout(repT); repOn = true; $('rcopy').textContent = 'Copy'; pre().textContent = String(t || '') + '\nPhone: ' + (via || '?') + ' link'; }
+  // graphics: the TV saves the choice, reloads and comes back with the same code; this phone reconnects by itself
+  const looks = [...document.querySelectorAll('#looks button')], LOOK = { auto: 'Auto: the TV picks what suits it.', light: 'Light: simple cartoon look, the fastest.', full: 'Full: all the effects, for a fast screen.' }; let repOn = false;
+  function showLook(v, lite) { looks.forEach(b => b.classList.toggle('on', b.dataset.v === v)); $('lookmsg').textContent = LOOK[v] + (v === 'auto' ? ' Right now: ' + (lite ? 'light' : 'full') + '.' : ''); }
+  looks.forEach(b => b.addEventListener('click', () => { if (b.classList.contains('on')) return; const v = b.dataset.v; showLook(v, 0); $('lookmsg').textContent = 'Changing… the TV reloads and you reconnect by yourself.'; send({ t: 'look', v }); setTimeout(() => { $('report').style.display = 'none'; if (performance.now() - lastRx > 1200) lose(); }, 2600); }));
+  $('rep').addEventListener('click', () => { $('report').style.display = 'flex'; repOn = false; $('rcopy').textContent = 'TV report'; pre().textContent = ''; looks.forEach(b => b.classList.remove('on')); $('lookmsg').textContent = 'Changing it reloads the TV. You reconnect by yourself.'; send({ t: 'look?' }); });
+  function askReport() { pre().textContent = 'Asking the TV… (it may pause for a second)'; send({ t: 'report?' }); clearTimeout(repT); repT = setTimeout(() => { pre().textContent = 'No answer from the TV. Reload the TV page and try again.'; }, 8000); }
   $('rclose').addEventListener('click', () => { $('report').style.display = 'none'; clearTimeout(repT); });
   $('rfps').addEventListener('click', () => { fpsOn = !fpsOn; send({ t: 'fps', on: fpsOn ? 1 : 0 }); $('rfps').textContent = fpsOn ? 'Hide FPS' : 'FPS on TV'; });
-  $('rcopy').addEventListener('click', async () => { const b = $('rcopy'); try { await navigator.clipboard.writeText(pre().textContent); b.textContent = 'Copied'; } catch (_) { const r = document.createRange(); r.selectNodeContents(pre()); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); let ok = false; try { ok = document.execCommand('copy'); } catch (_) {} b.textContent = ok ? 'Copied' : 'Selected: copy it'; } setTimeout(() => { b.textContent = 'Copy'; }, 2500); });
+  $('rcopy').addEventListener('click', async () => { const b = $('rcopy'); if (!repOn) { askReport(); return; } try { await navigator.clipboard.writeText(pre().textContent); b.textContent = 'Copied'; } catch (_) { const r = document.createRange(); r.selectNodeContents(pre()); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); let ok = false; try { ok = document.execCommand('copy'); } catch (_) {} b.textContent = ok ? 'Copied' : 'Selected: copy it'; } setTimeout(() => { b.textContent = 'Copy'; }, 2500); });
   const recentre = () => { send({ t: 'recenter' }); vib(20); };
   addEventListener('resize', () => setTimeout(sizeCv, 120));
   function draw(ops) {

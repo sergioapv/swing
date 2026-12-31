@@ -1,10 +1,10 @@
 // Core: renderer, HUD overlay, audio, phone/mouse input, networking, swing detection, main loop.
 import * as THREE from 'three';
-import { installToon } from './toon.js?v=41';
-import { LEVELS, pacer, deco, cursors, textCache } from './perf.js?v=41';
-import * as report from './report.js?v=41';
+import { installToon } from './toon.js?v=42';
+import { LEVELS, pacer, deco, cursors, textCache } from './perf.js?v=42';
+import * as report from './report.js?v=42';
 export { THREE };
-import { hudBox, countdown, results, resultsUp, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=41';
+import { hudBox, countdown, results, resultsUp, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=42';
 export { hudBox, countdown, results, pointer, pop, toast, keycap, plate, fit };      // the shared screens live in ui.js
 
 export const PREFIX = 'swing-tv-v1-';
@@ -34,9 +34,16 @@ quality.look = asked || (saved === 'light' || saved === 'full' ? saved : 'auto')
 quality.lite = quality.look === 'auto' ? isTV : quality.look === 'light';
 if (quality.lite) { quality.high = false; quality.min = true; }
 export const lookLabel = () => 'Graphics: ' + { auto: 'Auto (' + (quality.lite ? 'light' : 'full') + ')', light: 'Light', full: 'Full' }[quality.look];
-export function nextLook() {                    // Auto → Light → Full → Auto, saved; the page reloads to apply it
-  const v = { auto: 'light', light: 'full', full: 'auto' }[quality.look];
+export const nextLook = () => setLook({ auto: 'light', light: 'full', full: 'auto' }[quality.look]);      // Auto → Light → Full → Auto
+// Saved, then the page reloads to apply it. The room code and the open game are kept, so the phones find their way back by themselves.
+let looking = false;
+export function setLook(v) {
+  if (looking || !/^(auto|light|full)$/.test(v)) return; looking = true;
   try { localStorage.setItem('swing-look', v); } catch (_) {}
+  try { if (code) sessionStorage.setItem('swing-back', JSON.stringify({ code, game: cur && cur.id, at: Date.now() })); } catch (_) {}
+  toast('Changing the graphics…'); setTimeout(() => { try { if (peer) peer.destroy(); } catch (_) {} setTimeout(reloadLook, 350); }, 250);      // let go of the code first, so it can be claimed again
+}
+function reloadLook() {
   const u = new URL(location.href); if (u.searchParams.has('look')) { u.searchParams.delete('look'); location.replace(u.href); } else location.reload();
 }
 // light mode asks for an opaque, plain context itself (three.js always asks for an alpha channel, which the TV then has to blend)
@@ -427,6 +434,8 @@ class Player {
   }
   onMsg(m) {
     if (m.t === 'report?') { report.runBench(() => this.send({ t: 'report', text: report.text() })); return; }
+    if (m.t === 'look?') { this.send({ t: 'look', v: quality.look, lite: quality.lite ? 1 : 0 }); return; }
+    if (m.t === 'look') { setLook(m.v); return; }
     if (m.t === 'fps') { report.showFps(!!m.on); return; }
     const t0 = performance.now(); this.handle(m); report.T.m += performance.now() - t0; if (m.t === 's') report.T.msgs++;
   }
@@ -696,8 +705,11 @@ function hostRelay() {
     });
   });
 }
+let back = null; try { back = JSON.parse(sessionStorage.getItem('swing-back') || 'null'); sessionStorage.removeItem('swing-back'); if (back && (!/^[A-Z]{4}$/.test(back.code) || Date.now() - back.at > 60000)) back = null; } catch (_) { back = null; }
+export function takeBack() { const g = back && back.game; if (back) back.game = null; return g; }                       // the game to return to, once
+let again = 0;
 function host() {
-  code = Array.from({ length: 4 }, () => pick(ALPHA.split(''))).join('');
+  code = back && again < 12 ? back.code : Array.from({ length: 4 }, () => pick(ALPHA.split(''))).join('');
   document.getElementById('code').textContent = code;
   const url = new URL('pad.html#' + code, location.href).href;
   document.getElementById('url').textContent = url.replace(/^https?:\/\//, '');
@@ -708,13 +720,16 @@ function host() {
   if (jq) { jq.innerHTML = ''; if (window.QRCode) new QRCode(jq, { text: url, width: 128, height: 128, correctLevel: QRCode.CorrectLevel.M }); }
   const jc = document.getElementById('joincode'); if (jc) jc.textContent = code;
   hostRelay();
+  pair();
+}
+function pair() {
   if (peer) { try { peer.destroy(); } catch (_) {} peer = null; }
   if (!window.Peer) { netDiag('direct', 'library failed to load'); return; }
   netDiag('direct', 'contacting pairing server…');
   peer = new Peer(PREFIX + code, window.PEER_OPTS || {});
   peer.on('open', () => netDiag('direct', 'ready'));
   peer.on('error', e => {
-    if (e.type === 'unavailable-id') { host(); return; }
+    if (e.type === 'unavailable-id') { if (back && code === back.code && ++again < 12) { setTimeout(pair, 1000); return; } if (players.some(p => p.active)) return; host(); return; }      // after a graphics change the old page may hold the code for a moment
     netDiag('direct', { network: 'pairing server unreachable', 'server-error': 'pairing server error', 'browser-incompatible': 'not supported in this browser' }[e.type] || e.type);
   });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (_) {} });

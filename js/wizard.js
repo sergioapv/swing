@@ -1,13 +1,13 @@
 // Wizard Duel: the phone is a wand. Hold A and draw a shape in the air, let go and the spell flies.
 // Solo: a ladder of five wizards. With a second phone: 1 v 1, seen from the side.
 import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, canvasTex, store, clamp, lerp, rand, pick,
-  tone, noise, fx, audio, AC, PCOLORS, quality, padSound } from './core.js?v=41';
-import { glow, reflections, sky, motes, dot, Rings } from './look.js?v=41';
-import { loadModel, part, instances } from './assets.js?v=41';
-import { Actor, warm, ease, damp } from './fighter.js?v=41';
-import { Bar, hurt, plate, big, pill } from './fightui.js?v=41';
-import { cloudSea, FightMusic } from './arena.js?v=41';
-import { fit } from './ui.js?v=41';
+  tone, noise, fx, audio, AC, PCOLORS, quality, padSound } from './core.js?v=42';
+import { glow, reflections, sky, motes, dot, Rings } from './look.js?v=42';
+import { loadModel, part, instances } from './assets.js?v=42';
+import { Actor, warm, ease, damp } from './fighter.js?v=42';
+import { Bar, hurt, plate, big, pill } from './fightui.js?v=42';
+import { cloudSea, FightMusic } from './arena.js?v=42';
+import { fit } from './ui.js?v=42';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c);
 export const SPELLS = {

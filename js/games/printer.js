@@ -1,8 +1,8 @@
 // Print Rush: you are the nozzle of a 3D printer. Trace the glowing outline of each layer; the plastic you lay is real tube geometry,
 // so wobbles, blobs and strings stay in the print. The printer repeats your outline a few times, fills it in, and the thing grows.
-import { THREE, view, ctx, inp, quality, sfx, buzz, go, games, text, rrect, pop, toScreen, Particles, store, clamp, lerp, rand, fx, audio, tone, noise, canvasTex, padUI, AC, master, getNoise, countdown, results, pointer, plate, keycap, fit } from '../core.js?v=41';
-import { glow, reflections, dot, Rings, motes } from '../look.js?v=41';
-import { loadModel, part } from '../assets.js?v=41';
+import { THREE, view, ctx, inp, quality, sfx, buzz, go, games, text, rrect, pop, toScreen, Particles, store, clamp, lerp, rand, fx, audio, tone, noise, canvasTex, padUI, AC, master, getNoise, countdown, results, pointer, plate, keycap, fit } from '../core.js?v=42';
+import { glow, reflections, dot, Rings, motes } from '../look.js?v=42';
+import { loadModel, part } from '../assets.js?v=42';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)), C = c => new THREE.Color(c);
 const [LAB, PRN] = await Promise.all(['printer/lab.glb', 'printer/printer.glb'].map(p => loadModel(p)));

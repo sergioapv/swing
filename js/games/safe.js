@@ -2,10 +2,10 @@
 //   LOCKS : five safes, each a cutaway of brass works with its own motion. step(dt, live) → 0..1.  Then the round vault.
 //   guard : footsteps, then his torch sweeps the room. Hold the phone still until he's gone.
 //   Two players: player 2 is the lookout, with the blueprint on their phone and a whistle.
-import { THREE, padUI, padDraw, padSound, view, ctx, inp, players, sfx, buzz, go, games, text, pop, plate, fit, store, clamp, lerp, rand, fx, tone, noise, AC, master, quality, results, rrect, canvasTex, Particles, D2R } from '../core.js?v=41';
-import { reflections, glow, motes, Rings, beam } from '../look.js?v=41';
-import { loadModel, part } from '../assets.js?v=41';
-import { clearPops } from '../ui.js?v=41';
+import { THREE, padUI, padDraw, padSound, view, ctx, inp, players, sfx, buzz, go, games, text, pop, plate, fit, store, clamp, lerp, rand, fx, tone, noise, AC, master, quality, results, rrect, canvasTex, Particles, D2R } from '../core.js?v=42';
+import { reflections, glow, motes, Rings, beam } from '../look.js?v=42';
+import { loadModel, part } from '../assets.js?v=42';
+import { clearPops } from '../ui.js?v=42';
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), TAU = Math.PI * 2, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)), ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, wrap = d => ((d % 360) + 540) % 360 - 180, back = k => { k = clamp(k, 0, 1) - 1; return 1 + 2.7 * k * k * k + 1.7 * k * k; };
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 16 / 9, .1, 90), GAP = 11.5, CY = 3.3, TIME = 240; scene.background = C(0x050508); scene.fog = new THREE.Fog(0x07070c, 13, 34);
 const model = await loadModel('safe/safe.glb'), M = n => { const g = new THREE.Group(), o = part(model, n).clone(); g.add(o); return g; }, own = o => { o.traverse(m => { if (m.isMesh) m.material = m.material.clone(); }); return o; }, put = (g, o, x = 0, y = 0, z = 0, s = 1) => { o.position.set(x, y, z); o.scale.setScalar(s); g.add(o); return o; };

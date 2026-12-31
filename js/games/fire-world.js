@@ -1,6 +1,6 @@
 // Fire Crew, the town: the Blender kit turned into vertex colours, and the six stages welded into one mesh each.
-import { THREE, quality, canvasTex, clamp } from '../core.js?v=41';
-import { loadModel, part } from '../assets.js?v=41';
+import { THREE, quality, canvasTex, clamp } from '../core.js?v=42';
+import { loadModel, part } from '../assets.js?v=42';
 
 const kit = await loadModel('fire/kit.glb', { shadow: false });
 kit.updateMatrixWorld(true);

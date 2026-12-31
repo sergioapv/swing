@@ -1,10 +1,10 @@
 // Darts for 1 to 4 people, one after another, in a cosy pub full of regulars. Point to aim, flick to throw. The circle breathes: throw when it's small.
-import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex, store, clamp, lerp, rand, fx, audio, tone, noise, PCOLORS } from './core.js?v=41';
-import { AC, master, plate, fit, keycap, onContextRestored } from './core.js?v=41';
-import { glow, reflections, motes, Rings, dot } from './look.js?v=41';
-import { Flick } from './soccer.js?v=41';
-import { loadModel, part } from './assets.js?v=41';
-import { melt, Crew, Bank, SKINS, HAIRS, cardBoxes, overBox, drawCards } from './stage.js?v=41';
+import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex, store, clamp, lerp, rand, fx, audio, tone, noise, PCOLORS } from './core.js?v=42';
+import { AC, master, plate, fit, keycap, onContextRestored } from './core.js?v=42';
+import { glow, reflections, motes, Rings, dot } from './look.js?v=42';
+import { Flick } from './soccer.js?v=42';
+import { loadModel, part } from './assets.js?v=42';
+import { melt, Crew, Bank, SKINS, HAIRS, cardBoxes, overBox, drawCards } from './stage.js?v=42';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const [pubG, bitsG, bandG] = await Promise.all([loadModel('darts/pub.glb'), loadModel('darts/bits.glb'), loadModel('drums/band.glb')]);
 
