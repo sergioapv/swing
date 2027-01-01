@@ -1,5 +1,5 @@
 // HUD pieces shared by the fighting games: health bars with a trailing "damage" part, name cards, hurt flash, results with a count-up.
-import { view, ctx, text, rrect, clamp, lerp, pointer, inp } from './core.js?v=42';
+import { view, ctx, text, rrect, clamp, lerp, pointer, inp } from './core.js?v=43';
 const e3 = k => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
 export class Bar {                                           // k: health 0..1. The pale part shows what was just lost.
   constructor() { this.v = 1; this.lag = 1; this.hold = 0; this.j = 0; }

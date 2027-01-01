@@ -81,7 +81,7 @@
     }
   }
   function onMotion(e) {
-    if (via) detectEvents(e);
+    if (via && !picking) detectEvents(e);
     const r = e.rotationRate, l = e.acceleration; if (l) acc = Math.hypot(l.x || 0, l.y || 0, l.z || 0);
     if (r) speed = Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0); // deg/s
   }
@@ -125,8 +125,9 @@
     let m; try { m = JSON.parse(typeof d === 'string' ? d : d.toString()); } catch (_) { return; }
     if (m.to && m.to !== myId) return;                 // the relay is shared by every phone in the room
     lastRx = performance.now(); if (lostUp) back(); if (m.t === 'ping') { pings = true; return; }
+    if (m.t === 'menu') showMenu(m);
     if (m.t === 'buzz') vib(m.ms || 30); if (m.t === 'fast') openFast(); if (m.t === 'scene') setScene(m);
-    if (m.t === 'you') { const y = $('you'); y.textContent = 'Player ' + m.n; document.documentElement.style.setProperty('--pc', m.color); }
+    if (m.t === 'you') { const y = $('you'); y.textContent = 'Player ' + m.n; $('pyou').textContent = 'P' + m.n; document.documentElement.style.setProperty('--pc', m.color); }
     if (m.t === 'ui') buildUI(m.ui); if (m.t === 'draw') draw(m.ops); if (m.t === 'snd') sound(m.o); if (m.t === 'mod' && mod && mod.onMsg) mod.onMsg(m.data);
     if (m.t === 'report') showReport(m.text); if (m.t === 'look') showLook(m.v, m.lite);
     if (m.t === 'full') status('This TV already has 4 players.', 'err');
@@ -138,6 +139,7 @@
     if (!via) return;
     const now = performance.now();
     if (!force && now - lastSend < 7) return;
+    if (picking && now - lastSend < 500) return;      // choosing from the list: just enough to show the TV we're still here
     const direct = conn && conn.open;
     if (!direct && !force && now - lastRelay < 28) return;   // ~35/s over the relay
     lastSend = now; if (!direct) lastRelay = now;
@@ -177,13 +179,14 @@
   }
   // ---- the big Start page and the result page (sent by the TV for every game) ----
   function setScene(m) {
-    const el = $('scene'), was = scene; scene = m.s; wide = m.hold === 'wide'; if (was !== scene) release(); const show = m.s === 'intro' || m.s === 'over', first = $('you').textContent.endsWith(' 1') || $('you').textContent === 'Player';
+    const el = $('scene'), was = scene; scene = m.s; if (m.s !== 'menu') { opened(); setPicking(false); } wide = m.hold === 'wide'; if (was !== scene) release(); const show = m.s === 'intro' || m.s === 'over', first = $('you').textContent.endsWith(' 1') || $('you').textContent === 'Player';
     el.style.display = show && joined ? 'flex' : 'none'; el.classList.toggle('wide', wide); el.classList.toggle('wait', !first); el.style.setProperty('--sc', m.color || '#ffd84a'); if (show) { const over = m.s === 'over'; el.querySelector('h2').textContent = over ? 'Nice!' : m.title; el.querySelector('p').textContent = over ? (first ? 'Look at the TV for your result.' : 'Player 1 chooses what’s next.') : first ? m.text.replace(new RegExp('^' + (m.title || '').replace(/[^\w ]/g, '.') + ':\\s*'), '').replace(/^./, c => c.toUpperCase()) : 'Hold your phone like on the TV. Player 1 starts the game.'; $('sA').firstChild.textContent = over ? 'Play again' : 'Start'; $('sB').style.display = first ? '' : 'none'; } hold2();
   }
   // a button that disappears under your finger never sends its "up", so everything is let go when the page changes
   function release() { for (const k of ['a', 'b', 'c', 'v']) if (btn[k]) { btn[k] = 0; send({ t: 'btn', k, d: 0 }); } document.querySelectorAll('.on').forEach(e => e.classList.remove('on')); if (stick.x || stick.y) { stick.x = stick.y = 0; document.querySelectorAll('.stick b').forEach(b => { b.style.transform = ''; }); } }
   // During play the page is fixed to the phone (turning your wrist doesn't flip it), except for games held sideways or with their own screen.
   function hold2() {
+    if (picking) { turned = 0; document.body.classList.remove('fix', 'r90', 'r270'); try { screen.orientation.unlock(); } catch (_) {} return; }      // the list can be used either way up
     const sideways = yoke || wide || uiSpec && uiSpec.layout === 'wide', fix = joined && scene === 'play' && !sideways && !(uiSpec && uiSpec.screen), a = ((screen.orientation && screen.orientation.angle != null ? screen.orientation.angle : window.orientation || 0) + 360) % 360, land = innerWidth > innerHeight; turned = fix && land ? (a === 270 ? 270 : 90) : 0;
     const c = document.body.classList; c.toggle('fix', fix); c.toggle('r90', turned === 90); c.toggle('r270', turned === 270);
     try { if (document.fullscreenElement && screen.orientation && screen.orientation.lock) screen.orientation.lock(sideways ? 'landscape' : 'portrait').catch(() => {}); } catch (_) {}
@@ -196,7 +199,8 @@
   const looks = [...document.querySelectorAll('#looks button')], LOOK = { auto: 'Auto: the TV picks what suits it.', light: 'Light: simple cartoon look, the fastest.', full: 'Full: all the effects, for a fast screen.' }; let repOn = false;
   function showLook(v, lite) { looks.forEach(b => b.classList.toggle('on', b.dataset.v === v)); $('lookmsg').textContent = LOOK[v] + (v === 'auto' ? ' Right now: ' + (lite ? 'light' : 'full') + '.' : ''); }
   looks.forEach(b => b.addEventListener('click', () => { if (b.classList.contains('on')) return; const v = b.dataset.v; showLook(v, 0); $('lookmsg').textContent = 'Changing… the TV reloads and you reconnect by yourself.'; send({ t: 'look', v }); setTimeout(() => { $('report').style.display = 'none'; if (performance.now() - lastRx > 1200) lose(); }, 2600); }));
-  $('rep').addEventListener('click', () => { $('report').style.display = 'flex'; repOn = false; $('rcopy').textContent = 'TV report'; pre().textContent = ''; looks.forEach(b => b.classList.remove('on')); $('lookmsg').textContent = 'Changing it reloads the TV. You reconnect by yourself.'; send({ t: 'look?' }); });
+  const openSettings = () => { $('report').style.display = 'flex'; repOn = false; $('rcopy').textContent = 'TV report'; pre().textContent = ''; looks.forEach(b => b.classList.remove('on')); $('lookmsg').textContent = 'Changing it reloads the TV. You reconnect by yourself.'; send({ t: 'look?' }); };
+  $('rep').addEventListener('click', openSettings); $('prep').addEventListener('click', openSettings);
   function askReport() { pre().textContent = 'Asking the TV… (it may pause for a second)'; send({ t: 'report?' }); clearTimeout(repT); repT = setTimeout(() => { pre().textContent = 'No answer from the TV. Reload the TV page and try again.'; }, 8000); }
   $('rclose').addEventListener('click', () => { $('report').style.display = 'none'; clearTimeout(repT); });
   $('rfps').addEventListener('click', () => { fpsOn = !fpsOn; send({ t: 'fps', on: fpsOn ? 1 : 0 }); $('rfps').textContent = fpsOn ? 'Hide FPS' : 'FPS on TV'; });
@@ -208,13 +212,56 @@
     for (const o of ops) { const [t, a, b, c, d, e, f] = o; if (t === 'clear') { cx.fillStyle = a; cx.fillRect(0, 0, 1000, cv.height / k); } else if (t === 'rect') { cx.fillStyle = e; cx.beginPath(); cx.roundRect ? cx.roundRect(a, b, c, d, f || 0) : cx.rect(a, b, c, d); cx.fill(); } else if (t === 'circle') { cx.beginPath(); cx.arc(a, b, c, 0, 7); if (e) { cx.strokeStyle = d; cx.lineWidth = e; cx.stroke(); } else { cx.fillStyle = d; cx.fill(); } } else if (t === 'line') { cx.strokeStyle = e; cx.lineWidth = f || 4; cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(a, b); cx.lineTo(c, d); cx.stroke(); } else if (t === 'text') { cx.fillStyle = e || '#fff'; cx.font = '700 ' + d + 'px system-ui'; cx.textAlign = f || 'center'; cx.textBaseline = 'middle'; cx.fillText(a, b, c); } else if (t === 'poly') { cx.beginPath(); for (let i = 0; i < a.length; i += 2) i ? cx.lineTo(a[i], a[i + 1]) : cx.moveTo(a[0], a[1]); if (c) { cx.strokeStyle = b; cx.lineWidth = c; cx.stroke(); } else { cx.closePath(); cx.fillStyle = b; cx.fill(); } } }
   }
 
+  // ---------- the game list, shown while the TV is in the menu ----------
+  let picking = false, list = null, listKey = '', cat = '', listAt = 0, openT = 0, pointMode = false;
+  try { pointMode = localStorage.getItem('swing-point') === '1'; } catch (_) {}
+  const plist = $('plist'), pchips = $('pchips'), SHORT = { 'Wheels & wings': 'Wheels' }, ORDER = ['Party', 'Wheels & wings', 'Workshop', 'Sports', 'Magic', 'Swords', 'Aim', 'Music'];
+  const node = (tag, parent, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; parent.appendChild(e); return e; };
+  function showMenu(m) {
+    if (!Array.isArray(m.games)) return; list = m; opened(); const key = JSON.stringify([m.games, m.recent]);
+    if (key !== listKey) { listKey = key; buildList(); }
+    $('tolist').hidden = false; setPicking(!pointMode);
+  }
+  function setPicking(v) {
+    const was = picking; picking = v && joined; $('pick').style.display = picking ? 'flex' : 'none';
+    if (picking) plist.scrollTop = listAt;
+    if (picking !== was) { if (picking) release(); send({ t: 'pick', on: picking ? 1 : 0 }); if (!picking) sample(true); hold2(); }
+    if (scene !== 'menu') $('tolist').hidden = true;
+  }
+  function buildList() {
+    const G = list.games, cats = ORDER.filter(c => G.some(g => g[3] === c)).concat([...new Set(G.map(g => g[3]))].filter(c => !ORDER.includes(c))); if (!cats.includes(cat)) cat = '';
+    const x = pchips.scrollLeft; pchips.textContent = '';
+    for (const c of ['', ...cats]) { const b = node('button', pchips, c ? SHORT[c] || c : 'All', c === cat ? 'sel' : ''); b.addEventListener('click', () => { if (cat === c) return; cat = c; listAt = 0; for (const o of pchips.children) o.classList.toggle('sel', o === b); fillList(); plist.scrollTop = 0; }); }
+    pchips.scrollLeft = x; fillList();
+  }
+  function fillList() {
+    plist.textContent = ''; const G = list.games;
+    const section = (title, games, surprise) => {
+      if (!games.length) return; node('h3', plist, title); const grid = node('div', plist, null, 'grid');
+      const addAny = () => { const b = node('button', grid, null, 'card'); node('i', b, '?', 'q'); node('b', b, 'Surprise me'); node('small', b, 'Let fate pick'); b.addEventListener('click', () => { const R = list.recent || [], P = G.filter(g => !R.includes(g[0])), g = (P.length ? P : G)[Math.random() * (P.length || G.length) | 0]; choose(g[0], g[1]); }); }; if (surprise) addAny();
+      for (const [id, name, sub, , color] of games) { const b = node('button', grid, null, 'card'), pic = node('i', b); pic.style.background = color; const im = node('img', pic); im.loading = 'lazy'; im.alt = ''; im.onerror = () => im.remove(); im.src = 'assets/cards/s/' + id + '.jpg?v=' + window.SWING_V; node('b', b, name); node('small', b, sub); b.addEventListener('click', () => choose(id, name)); }
+    };
+    if (cat) { section(cat, G.filter(g => g[3] === cat)); return; }
+    section('Recently played', (list.recent || []).map(id => G.find(g => g[0] === id)).filter(Boolean));
+    const cats = [...pchips.children].length ? ORDER.filter(c => G.some(g => g[3] === c)) : [];
+    cats.forEach((c, i) => section(c, G.filter(g => g[3] === c), i === 0));
+    section('More', G.filter(g => !ORDER.includes(g[3])));
+  }
+  function choose(id, name) {
+    if (openT) return; vib(25); $('popen').style.display = 'flex'; $('pname').textContent = 'Opening ' + name + '…'; send({ t: 'open', g: id }); openT = setTimeout(opened, 10000);
+  }
+  function opened() { clearTimeout(openT); openT = 0; $('popen').style.display = 'none'; }
+  plist.addEventListener('scroll', () => { if (picking) listAt = plist.scrollTop; }, { passive: true });
+  function setPoint(v) { pointMode = v; try { localStorage.setItem('swing-point', v ? '1' : '0'); } catch (_) {} setPicking(!v); }
+  $('topoint').addEventListener('click', () => setPoint(true)); $('tolist').addEventListener('click', () => { if (list) setPoint(false); });
+
   // ---------- link state ----------
   let lostUp = false, lostT = 0;
-  function showStatus() { const n = $('net'); if (!gotOri && joined && n.className === 'bad') return; n.textContent = 'TV ' + code + (via === 'relay' ? ' · relay' : ''); n.className = via === 'relay' ? 'relay' : ''; status('Connected', 'ok'); }
+  function showStatus() { const n = $('net'); if (!gotOri && joined && n.className === 'bad') return; n.textContent = 'TV ' + code + (via === 'relay' ? ' · relay' : ''); n.className = via === 'relay' ? 'relay' : ''; const pn = $('pnet'); pn.textContent = n.textContent; pn.className = n.className; status('Connected', 'ok'); }
   function back() { lostUp = false; tries = 0; $('lost').style.display = 'none'; showStatus(); }
   function linked(how) {
     if (via === 'direct' || via === how) return;
-    const first = !joined; via = how; lastRx = performance.now(); clearTimeout(waitTimer); $('setup').classList.remove('busy');
+    const first = !joined; via = how; if (picking) setTimeout(() => send({ t: 'pick', on: 1 }), 0); lastRx = performance.now(); clearTimeout(waitTimer); $('setup').classList.remove('busy');
     if (first) { joined = true; $('setup').style.display = 'none'; $('pad').style.display = 'flex'; startStream(); keepAwake(); }
     back(); send({ t: 'hello', ua: navigator.userAgent.slice(0, 80) }); vib(first ? [30, 60, 30] : 20);
   }
@@ -312,5 +359,9 @@
   thumb($('stick'), $('knob'), .33);
   $('lostgo').addEventListener('click', () => location.reload());
   for (const t of ['gesturestart', 'dblclick', 'contextmenu', 'selectstart', 'dragstart']) document.addEventListener(t, e => { if (e.target !== codeIn && !(e.target.closest && e.target.closest('#report'))) e.preventDefault(); });
-  document.addEventListener('touchmove', e => { if (e.target !== codeIn && !(e.target.closest && e.target.closest('#report pre'))) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', e => {
+    const t = e.target; if (t === codeIn || t.closest && t.closest('#report pre')) return;
+    const s = t.closest && t.closest('#plist, #pchips'); if (s && (s.id === 'plist' ? s.scrollHeight > s.clientHeight : s.scrollWidth > s.clientWidth)) return;      // only where there's something to scroll (no pull-to-refresh)
+    e.preventDefault();
+  }, { passive: false });
 })();

@@ -1,8 +1,8 @@
 // Shared by Football and Goalkeeper: the stadium and its crowd, goal with a live net, ball, the players and their moves, crowd noise.
-import { THREE, AC, master, getNoise, canvasTex, clamp, lerp, rand, tone, noise, quality } from './core.js?v=42';
-import { sky, reflections, dot } from './look.js?v=42';
-import { detail } from './outdoor.js?v=42';
-import { loadModel } from './assets.js?v=42';
+import { THREE, AC, master, getNoise, canvasTex, clamp, lerp, rand, tone, noise, quality } from './core.js?v=43';
+import { sky, reflections, dot } from './look.js?v=43';
+import { detail } from './outdoor.js?v=43';
+import { loadModel } from './assets.js?v=43';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);

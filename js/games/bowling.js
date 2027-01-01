@@ -2,9 +2,9 @@
 //   speed = how fast the arm swings · direction = the line you chose, bent a little by a crooked swing · hook = how much the wrist twists at the end
 // The ball rolls down the oil by its own small model (skid, then hook); from just before the pins everything is real rigid-body physics (Rapier).
 import RAPIER from 'rapier';
-import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex, store, clamp, lerp, rand, pick, fx, audio, tone, noise, getNoise, AC, master, PCOLORS, D2R } from '../core.js?v=42';
-import { glow, reflections, motes, Rings } from '../look.js?v=42';
-import { loadModel, part, merge } from '../assets.js?v=42';
+import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, Particles, canvasTex, store, clamp, lerp, rand, pick, fx, audio, tone, noise, getNoise, AC, master, PCOLORS, D2R } from '../core.js?v=43';
+import { glow, reflections, motes, Rings } from '../look.js?v=43';
+import { loadModel, part, merge } from '../assets.js?v=43';
 const [, hall0, pin0, machine] = await Promise.all([RAPIER.init(), loadModel('bowling/hall.glb'), loadModel('bowling/pin.glb'), loadModel('bowling/machine.glb')]);
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, ease = k => k * k * (3 - 2 * k), LW = 1.066, HL = LW / 2, BR = .1085, HEAD = -18.29, SP = .3048, PITCH = 1.96;

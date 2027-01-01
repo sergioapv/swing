@@ -1,9 +1,9 @@
 // Every game in one place. Games are loaded the first time they're opened, so the menu starts fast.
 //   file: module under js/ · exp: the export · phone: true = also fun on the phone alone (no second screen), so it's shown there
-import { games, go, toast, inp, hold, prepare, current } from './core.js?v=42';
-import { loader } from './loader.js?v=42';
-import { art } from './ui.js?v=42';
-const V = '?v=42';
+import { games, go, toast, inp, hold, prepare, current } from './core.js?v=43';
+import { loader } from './loader.js?v=43';
+import { art } from './ui.js?v=43';
+const V = '?v=43';
 export const GAMES = [
   { id: 'slash', file: 'slash.js', exp: 'Slash', cat: 'Swords', phone: true, name: 'Beat Slash', sub: 'Rhythm sword · co-op', c: '#ff2d78', c2: '#a8124a', how: 'Hold like a sword handle. Slash blocks to the music.' },
   { id: 'versus', file: 'versus.js', exp: 'Versus', cat: 'Swords', phone: false, name: 'Saber Versus', sub: '2 players', c: '#b8306a', c2: '#7a1a48', how: '2 phones. Split screen. Swing through the other player to score.' },

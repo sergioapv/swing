@@ -2,11 +2,11 @@
 //   fire   : a graph of burnable spots (fire-world.js) with heat, fuel and wetness. Flames are one instanced mesh of chunky cartoon shapes.
 //   water  : the landing point is found by marching the ballistic arc against the houses; what you see is what gets wet.
 //   people : wave from windows; once the fire round them is out they jump into the trampoline or climb onto the ladder. Nobody is ever hurt.
-import { THREE, view, ctx, inp, players, PCOLORS, quality, sfx, buzz, go, games, text, pop, store, clamp, lerp, rand, fx, audio, AC, master, canvasTex, Particles, rrect, toScreen } from '../core.js?v=42';
-import { plate, keycap, fit, pointer } from '../ui.js?v=42';
-import { glow, reflections } from '../look.js?v=42';
-import { Song } from './wheels-kit.js?v=42';
-import { STAGES, Builder, buildStage, partGeo, skyTex } from './fire-world.js?v=42';
+import { THREE, view, ctx, inp, players, PCOLORS, quality, sfx, buzz, go, games, text, pop, store, clamp, lerp, rand, fx, audio, AC, master, canvasTex, Particles, rrect, toScreen } from '../core.js?v=43';
+import { plate, keycap, fit, pointer } from '../ui.js?v=43';
+import { glow, reflections } from '../look.js?v=43';
+import { Song } from './wheels-kit.js?v=43';
+import { STAGES, Builder, buildStage, partGeo, skyTex } from './fire-world.js?v=43';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, D = Math.PI / 180, LITE = quality.lite, sst = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, view.W / view.H, .3, 80); camera.position.set(0, 4.2, 15); camera.lookAt(0, 3.9, 0);

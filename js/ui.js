@@ -1,6 +1,6 @@
 // The shared screens and words: how-to screen, results, score boxes, countdown, messages, pointer. core.js re-exports what games use.
-import { ctx, view, inp, text, rrect, clamp, current, players, D2R, playHelp, quality, cursorDot } from './core.js?v=42';
-import { renderPose } from './pose.js?v=42';
+import { ctx, view, inp, text, rrect, clamp, current, players, D2R, playHelp, quality, cursorDot } from './core.js?v=43';
+import { renderPose } from './pose.js?v=43';
 
 const out = k => 1 - Math.pow(1 - clamp(k, 0, 1), 3), back = k => { k = clamp(k, 0, 1) - 1; return 1 + 2.7 * k * k * k + 1.7 * k * k; }, now = () => performance.now() / 1000;
 export const INK = '#0b0e24';
@@ -63,6 +63,7 @@ export function updatePops(dt) { for (const p of pops) { p.y -= (30 + 110 * p.li
 export function drawPops() { for (const p of pops) { const k = (1 - p.life) / .16; ctx.save(); ctx.globalAlpha = clamp(p.life * 2.2, 0, 1); ctx.translate(p.x, p.y); const s = k < 1 ? .4 + .6 * back(k) : 1; ctx.scale(s, s); text(p.s, 0, 0, p.size, p.c, 'center', 800, Math.max(6, p.size * .17), INK); ctx.restore(); } }
 let msg = '', msgT = 9, msgCol = '#7ef0a4';
 export function toast(s, col = '#7ef0a4') { msg = s; msgT = 0; msgCol = col; }
+export const toastOn = () => msgT <= 2.6;
 export function drawToast(dt) {
   if (msgT > 2.6) return; msgT += dt; const { W, H } = view, s = Math.max(14, H * .032), k = msgT < .35 ? back(msgT / .35) : 1 - out((msgT - 2.2) / .35); ctx.save(); ctx.globalAlpha = clamp(k, 0, 1); ctx.font = `700 ${s}px 'Baloo 2', system-ui, sans-serif`; const w = Math.min(W * .94, ctx.measureText(inp.touch ? msg : msg).width + s * 3.1), y = H - s * 1.9 + (1 - k) * s * 3;
   plate(W / 2 - w / 2, y - s, w, s * 2, s, .88); ctx.fillStyle = msgCol; ctx.beginPath(); ctx.arc(W / 2 - w / 2 + s * 1.05, y, s * .26, 0, 7); ctx.fill(); fit(msg, W / 2 + s * .4, y + s * .05, s, w - s * 2.6, '#fff', 700); ctx.restore();

@@ -1,7 +1,7 @@
 // Shared parts for the three speed games (racer, drone, snow): GPU particles, ground ribbons, speed streaks, a small music
 // sequencer, an engine voice, terrain noise, and split screen through one ArrayCamera (so bloom and grading still work).
-import { THREE, view, renderer, quality, clamp, lerp, AC, master, getNoise } from '../core.js?v=42';
-import { DEFS, songKey, load, loop, end, engineBuf, noiseBandBuf, REF } from '../baked.js?v=42';
+import { THREE, view, renderer, quality, clamp, lerp, AC, master, getNoise } from '../core.js?v=43';
+import { DEFS, songKey, load, loop, end, engineBuf, noiseBandBuf, REF } from '../baked.js?v=43';
 
 // ---------- noise ----------
 export const ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };

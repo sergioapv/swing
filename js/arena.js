@@ -1,11 +1,11 @@
 // The duelling terrace above the clouds, shared by Saber Duel and Saber Versus: five places with their own light, sky and props.
 //   const arena = await makeArena(scene, { z: -1, both: false });  arena.set(2);  arena.update(dt, t);  arena.pulse(1)
-import { THREE, rand, quality, renderer, AC, master, getNoise } from './core.js?v=42';
-import { loadModel, part, instances } from './assets.js?v=42';
-import { sky, reflections, motes } from './look.js?v=42';
-import { surface, pic } from './surface.js?v=42';
+import { THREE, rand, quality, renderer, AC, master, getNoise } from './core.js?v=43';
+import { loadModel, part, instances } from './assets.js?v=43';
+import { sky, reflections, motes } from './look.js?v=43';
+import { surface, pic } from './surface.js?v=43';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { load, loop, end } from './baked.js?v=42';
+import { load, loop, end } from './baked.js?v=43';
 
 const C = c => new THREE.Color(c);
 export const THEMES = [
@@ -44,7 +44,7 @@ export function cloudSea(scene) {
 }
 export async function makeArena(scene, { z = 0, both = false } = {}) {
   const kit = await loadModel('duel/arena.glb'), HQ = quality.high, floorLight = { value: null };
-  const skies = [], loadSky = i => skies[i] = skies[i] || Promise.all([pic(`sky/${i}.webp`, { srgb: true, repeat: false }), pic(`sky/${i}_floor.webp`, { repeat: false }), new RGBELoader().loadAsync(new URL(`../assets/sky/${i}.hdr?v=42`, import.meta.url).href)]).then(([map, floor, h]) => { map.generateMipmaps = false; map.minFilter = THREE.LinearFilter; h.mapping = THREE.EquirectangularReflectionMapping; const g = new THREE.PMREMGenerator(renderer), env = g.fromEquirectangular(h).texture; g.dispose(); return { map, floor, env }; }).catch(() => (skies[i] = null));
+  const skies = [], loadSky = i => skies[i] = skies[i] || Promise.all([pic(`sky/${i}.webp`, { srgb: true, repeat: false }), pic(`sky/${i}_floor.webp`, { repeat: false }), new RGBELoader().loadAsync(new URL(`../assets/sky/${i}.hdr?v=43`, import.meta.url).href)]).then(([map, floor, h]) => { map.generateMipmaps = false; map.minFilter = THREE.LinearFilter; h.mapping = THREE.EquirectangularReflectionMapping; const g = new THREE.PMREMGenerator(renderer), env = g.fromEquirectangular(h).texture; g.dispose(); return { map, floor, env }; }).catch(() => (skies[i] = null));
   const first = quality.lite ? null : await loadSky(0); if (first) floorLight.value = first.floor;
   // scanned stone, metal, wood and cloth over the plain model colours
   const LOOK = { stone: ['stone', { s: .42, bump: .9, bake: floorLight }], stoned: ['rock', { s: .4, bump: .8, bake: floorLight }], gold: ['metal', { s: .9, bump: .5, k: .6 }], brass: ['brass', { s: .7, bump: .6, k: .7 }], wood: ['wood', { s: .7, bump: 1 }], cloth: ['cloth', { s: 2.6, bump: .8, k: .6 }], ground: ['moss', { s: .35, bump: 1 }], leaf: ['moss', { s: .5, bump: 1.4, k: .8 }], petal: ['cloth', { s: 2, bump: .5, k: .4 }] };

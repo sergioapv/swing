@@ -1,10 +1,10 @@
 // Core: renderer, HUD overlay, audio, phone/mouse input, networking, swing detection, main loop.
 import * as THREE from 'three';
-import { installToon } from './toon.js?v=42';
-import { LEVELS, pacer, deco, cursors, textCache } from './perf.js?v=42';
-import * as report from './report.js?v=42';
+import { installToon } from './toon.js?v=43';
+import { LEVELS, pacer, deco, cursors, textCache } from './perf.js?v=43';
+import * as report from './report.js?v=43';
 export { THREE };
-import { hudBox, countdown, results, resultsUp, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=42';
+import { hudBox, countdown, results, resultsUp, toastOn, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=43';
 export { hudBox, countdown, results, pointer, pop, toast, keycap, plate, fit };      // the shared screens live in ui.js
 
 export const PREFIX = 'swing-tv-v1-';
@@ -63,7 +63,7 @@ const dots = quality.lite ? cursors() : null, words = quality.lite ? textCache(c
 if (quality.lite) { document.body.classList.add('lite'); try { Object.defineProperty(ctx, 'shadowBlur', { get: () => 0, set: () => {} }); } catch (_) {} }      // canvas blur is far too slow on a TV
 // games that draw their own sight in the HUD: it has to follow the hand, so their HUD is redrawn every frame
 const AIMS = /^(sniper|archery|darts|whip|wizard|solder)$/;
-let hudAt = 0, hudDt = 0, hudKey = '';
+let hudAt = 0, hudDt = 0, hudKey = '', lobbyWiped = false;
 export const games = {};  // filled by main.js
 function fitCamera(g) { if (g && g.camera) { g.camera.aspect = view.W / view.H; g.camera.updateProjectionMatrix(); } }
 const glDPR = () => (quality.min ? 1 : Math.min(window.devicePixelRatio || 1, quality.high ? 1.75 : 1)) * quality.scale;
@@ -103,10 +103,12 @@ export function go(g, ...args) {
   sfx.blip();
 }
 const hintFor = (p, g) => g.howto ? g.howto.phone : g.id === 'menu' ? (p.n ? 'Player ' + (p.n + 1) + ': Player 1 picks the game' : 'Point at a game and press A') : '';
+// The game list on the phones while the TV is in the menu (set by main.js: list() → the message, open(id))
+let picker = null; export const setPicker = p => { picker = p; };
 // The phone shows its own big Start page while the how-to is up, and Play again / Menu on the result screen. Automatic for every game.
 function tellScene() {
   const s = intro ? 'intro' : cur.id === 'menu' ? 'menu' : resultsUp() ? 'over' : 'play'; if (s === 'over' && lastScene !== s) guard = performance.now() + 500; lastScene = s;
-  for (const p of players) if (p.mode === 'phone' && p.id && p.scene !== s) { p.scene = s; const h = cur.howto || {}; p.send({ t: 'scene', s, title: h.title || '', color: h.color || '#ffd84a', text: h.phone || '', hold: h.pose === 'yoke' || h.pose === 'wheel' ? 'wide' : '' }); }
+  for (const p of players) if (p.mode === 'phone' && p.id && p.scene !== s) { p.scene = s; const h = cur.howto || {}; p.send({ t: 'scene', s, title: h.title || '', color: h.color || '#ffd84a', text: h.phone || '', hold: h.pose === 'yoke' || h.pose === 'wheel' ? 'wide' : '' }); if (s === 'menu' && picker && !inp.touch) p.send(picker.list()); }
 }
 let lastScene = '', guard = 0, rest = 0;
 function startFromIntro() {
@@ -437,6 +439,9 @@ class Player {
     if (m.t === 'look?') { this.send({ t: 'look', v: quality.look, lite: quality.lite ? 1 : 0 }); return; }
     if (m.t === 'look') { setLook(m.v); return; }
     if (m.t === 'fps') { report.showFps(!!m.on); return; }
+    if (m.t === 'pick') { this.picking = !!m.on; return; }
+    if (m.t === 'open') { if (picker) picker.open(String(m.g)); return; }
+    if (m.t === 'hello') { this.scene = ''; this.send({ t: 'you', n: this.n + 1, color: this.color }); }      // a reloaded or reconnected phone gets its number and the right page again
     const t0 = performance.now(); this.handle(m); report.T.m += performance.now() - t0; if (m.t === 's') report.T.msgs++;
   }
   handle(m) {
@@ -498,7 +503,7 @@ class Player {
     this.y = clamp(this.mode === 'mouse' ? this.ry : this.fy.f(this.ry, d), 10, H - 10);
   }
   reset() {
-    this.mode = null; this.conn = null; this.id = null; this.viaRelay = false; this.relayPrimary = -1;
+    this.mode = null; this.picking = false; this.conn = null; this.id = null; this.viaRelay = false; this.relayPrimary = -1;
     this.setBtn('a', 0); this.setBtn('b', 0); this.a = this.b = this.c = this.v = 0; this.btnTs = 0; this.scene = ''; this.jx = this.jy = 0; this.speed = 0;
     this.sb = { buf: [], offs: [], offMin: 0, jit: 20, lastJit: 0, rt: null, rtLast: 0 }; this.needCal = true;
   }
@@ -894,7 +899,7 @@ function frame(now) {
     else if (cur.idle) cur.idle(dt, now / 1000);
     reelTrack();
     updatePops(dt);
-    const rs = performance.now(); renderWithKick(cur, dt, now); report.T.r += performance.now() - rs; if (!lobbyShown) tellScene(); introK = clamp(introK + (intro && !lobbyShown ? dt * 5 : -dt * 4), 0, 1); if (introK > 0 && cur.howto && quality.pose !== false) introGL(cur, intro ? intro.t : 9 - introK, intro ? 1 : introK * introK, !intro);
+    const still = pace && (cur.dom ? 'menu' : lobbyShown ? cur.id + view.W + 'x' + view.H : ''), rs = performance.now(); if (!cur.dom && (!still || still !== stillKey)) renderWithKick(cur, dt, now); stillKey = still; report.T.r += performance.now() - rs; if (!lobbyShown) tellScene(); introK = clamp(introK + (intro && !lobbyShown ? dt * 5 : -dt * 4), 0, 1); if (introK > 0 && cur.howto && quality.pose !== false) introGL(cur, intro ? intro.t : 9 - introK, intro ? 1 : introK * introK, !intro);
     const jv = cur.id === 'menu' && !lobbyShown && players.some(p => !p.active);
     if (jv !== joinShown) { joinShown = jv; joinEl.style.display = jv ? 'flex' : 'none'; }
     if (!lobbyShown && intro) intro.t += dt;
@@ -903,12 +908,22 @@ function frame(now) {
   }
   lastWork = performance.now() - t0;
 }
-let lastWork = 0;
+let lastWork = 0, stillKey = '';
 const linkName = () => inp.mode !== 'phone' ? inp.mode || '-' : inp.viaRelay ? 'relay' : 'direct';
 // The HUD is a second full-screen picture: redrawing it costs the TV dearly, so light mode does it about 20 times a second (30 in the menu).
 function hud2d(now, dt) {
   hudDt += dt;
   if (pace) {
+    const busy = toastOn() || (window.__errs || []).length > 0;
+    if (cur.dom && !lobbyShown && !intro) {          // the light menu is HTML: this picture stays empty and hidden unless there's a message
+      fadeIn = 0; hudDt = 0; hudKey = ''; dots.begin(); cur.draw2d(now / 1000);
+      if (busy || rest > 0) { if (now - hudAt < 45) return; const d = Math.min(.1, (now - hudAt) / 1000); hudAt = now; hud.style.visibility = ''; ctx.clearRect(0, 0, view.W, view.H); if (rest > 0) countdown(rest > .2 ? (rest - .2) * 1.5 : 0); (window.__errs || []).slice(-3).forEach((m, i) => text('Error: ' + m, 14, view.H - 16 - i * 20, 14, '#ff8c8c', 'left', 600, 4)); drawToast(d); }
+      else if (hud.style.visibility !== 'hidden') { ctx.clearRect(0, 0, view.W, view.H); hud.style.visibility = 'hidden'; }
+      return;
+    }
+    if (hud.style.visibility) hud.style.visibility = '';
+    if (lobbyShown && !busy && !(fadeIn > 0) && hudKey === 'l' + view.W + 'x' + view.H && !lobbyWiped) return;
+    lobbyWiped = lobbyShown && busy;          // one more pass after a message, to wipe it
     const key = (lobbyShown ? 'l' : intro ? 'i' : resultsUp() ? 'o' : 'p') + view.W + 'x' + view.H;
     if (key === hudKey && !AIMS.test(cur.id) && !(fadeIn > 0) && now - hudAt < (cur.id === 'menu' ? 33 : 50) - 5) return;
     hudKey = key; hudAt = now; dots.begin();

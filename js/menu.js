@@ -1,14 +1,15 @@
 // Main menu. A living backdrop in the colours of the game you're pointing at, a big preview of it, and two rows of picture cards.
 //   Point (or thumbstick, arrows, mouse wheel): the nearest card stays chosen until you're clearly on another one, and A always starts the chosen game.
 //   Point near the left or right edge to scroll. On a phone alone: swipe, tap.
-import { shown, open, loading, recent, meta } from './registry.js?v=42';
-import { THREE, view, ctx, inp, players, sfx, text, rrect, pointer, store, clamp, lerp, AC, quality, keycap, fit, tone, lookLabel, nextLook } from './core.js?v=42';
-import { art, INK } from './ui.js?v=42';
-import { drawIcon, ICONS } from './icons.js?v=42';
+import { shown, open, loading, recent, meta } from './registry.js?v=43';
+import { THREE, view, ctx, inp, players, sfx, text, rrect, pointer, store, clamp, lerp, AC, quality, keycap, fit, tone, lookLabel, nextLook } from './core.js?v=43';
+import { art, INK } from './ui.js?v=43';
+import { drawIcon, ICONS } from './icons.js?v=43';
 
-const V = '?v=42', FONT = "'Baloo 2', system-ui, sans-serif", CATS = ['Party', 'Wheels & wings', 'Workshop', 'Sports', 'Magic', 'Swords', 'Aim', 'Music'], SHORT = { 'Wheels & wings': 'Wheels' };
-const ANY = { id: '?', cat: '', name: 'Surprise me', sub: 'Let fate pick', how: 'Can’t decide? This opens a game you haven’t played in a while.', c: '#7a4dff', c2: '#ff4d8a' };
-const best = id => ({ slash: () => Math.max(store.get('slash-drive'), store.get('slash-rain'), store.get('slash-clock')), sniper: () => store.get('sniper-hunt'), dice: () => store.get('dice') && store.get('dice') + ' wins', golf: () => store.get('golf') && store.get('golf') + ' strokes', fishing: () => store.get('fishing') && store.get('fishing') + ' kg', versus: () => 0, online: () => 0 }[id] || (() => store.get(id)))();
+const V = '?v=43', FONT = "'Baloo 2', system-ui, sans-serif";
+export const CATS = ['Party', 'Wheels & wings', 'Workshop', 'Sports', 'Magic', 'Swords', 'Aim', 'Music'], SHORT = { 'Wheels & wings': 'Wheels' };
+export const ANY = { id: '?', cat: '', name: 'Surprise me', sub: 'Let fate pick', how: 'Can’t decide? This opens a game you haven’t played in a while.', c: '#7a4dff', c2: '#ff4d8a' };
+export const best = id => ({ slash: () => Math.max(store.get('slash-drive'), store.get('slash-rain'), store.get('slash-clock')), sniper: () => store.get('sniper-hunt'), dice: () => store.get('dice') && store.get('dice') + ' wins', golf: () => store.get('golf') && store.get('golf') + ' strokes', fishing: () => store.get('fishing') && store.get('fishing') + ' kg', versus: () => 0, online: () => 0 }[id] || (() => store.get(id)))();
 const ease = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt), out = k => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
 
 // ---------- backdrop ----------
@@ -84,6 +85,7 @@ export const Menu = {
     const jx = Math.abs(inp.jx) > .55 ? Math.sign(inp.jx) : 0, jy = !jx && Math.abs(inp.jy) > .55 ? -Math.sign(inp.jy) : 0; if (!inp.touch && (jx || jy)) { const key = jx + ',' + jy; if (key !== this.lastKey) { this.lastKey = key; this.rep = 0; } if ((this.rep -= dt) <= 0) { this.rep = this.rep0 ? .13 : .36; this.rep0 = true; let i = this.focus + jx * 2; if (jy) i = (this.focus & ~1) + (jy > 0 ? 1 : 0); i = clamp(i, 0, items.length - 1); this.pick(i); this.show(i, L); this.nav = true; this.nx = inp.x; this.ny = inp.y; } } else { this.lastKey = ''; this.rep0 = false; }
     if (inp.reel && !inp.touch) { this.aim = clamp((this.aim == null ? this.x : this.aim) + inp.reel * 90, 0, room); } inp.reel = 0;
     if (this.nav && !inp.touch && Math.hypot(inp.x - this.nx, inp.y - this.ny) > H * .06) this.nav = false;
+    if (inp.picking) { this.nav = true; this.nx = inp.x; this.ny = inp.y; }
     // edges
     let edge = 0; const zone = W * .085; if (!inp.touch && !this.nav && inp.y > L.top - L.gap) { if (inp.x > W - zone) edge = (inp.x - W + zone) / zone; else if (inp.x < zone) edge = -(zone - inp.x) / zone; } if (edge > 0 && this.x >= room - 1 || edge < 0 && this.x <= 1) edge = 0; this.edge = edge;
     if (inp.touch) { if (this.dragT > 0) { this.dragT -= dt; if (this.dragT <= 0) { this.v = this.dragV; this.dragV = 0; } } else if (this.aim == null) { this.x += this.v * dt; this.v *= Math.exp(-2.6 * dt); if (this.x < 0 || this.x > room) { this.v *= Math.exp(-12 * dt); this.x = ease(this.x, clamp(this.x, 0, room), 12, dt); } } }
@@ -123,7 +125,7 @@ export const Menu = {
     const room = this.room(L); if (room > 1 && !inp.touch) for (const s of [-1, 1]) { const can = s > 0 ? this.x < room - 2 : this.x > 2; if (!can) continue; const act = this.edge && Math.sign(this.edge) === s ? 1 : 0, x = s > 0 ? W - H * .045 : H * .045, y = L.top + L.h + L.gap / 2, r = H * (.034 + act * .01); ctx.fillStyle = act ? '#ffd84a' : 'rgba(11,14,36,.72)'; ctx.beginPath(); ctx.arc(x + Math.sin(t * 5) * act * 4, y, r, 0, 7); ctx.fill(); ctx.strokeStyle = act ? INK : '#fff'; ctx.lineWidth = r * .2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); const q = x + Math.sin(t * 5) * act * 4; ctx.moveTo(q - s * r * .2, y - r * .42); ctx.lineTo(q + s * r * .24, y); ctx.lineTo(q - s * r * .2, y + r * .42); ctx.stroke(); }
     if (inp.touch) return;
     if (!AC || AC.state !== 'running') text('Click this screen once to turn on sound', W / 2, H * .982, H * .024, '#ffd84a', 'center', 700, 4);
-    for (const p of players) if (p.n && p.active) pointer(p.color, p); if (!this.nav && !loading()) pointer(inp.mode === 'mouse' ? '#ffd84a' : inp.color, inp);
+    for (const p of players) if (p.n && p.active && !p.picking) pointer(p.color, p); if (!this.nav && !loading() && !inp.picking) pointer(inp.mode === 'mouse' ? '#ffd84a' : inp.color, inp);
   }
 };
 const light = c => { const n = parseInt(c.slice(1), 16), f = v => Math.round(v + (255 - v) * .45); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };

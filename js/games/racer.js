@@ -1,11 +1,11 @@
 // Coast Rally: the phone, held sideways, is the steering wheel. Two circuits, six cars, three laps, one or two players.
-import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, pop, store, padDraw, clamp, lerp, rand, D2R, tone, noise, fx, audio, PCOLORS, padSound } from '../core.js?v=42';
-import { glow, reflections, dot } from '../look.js?v=42';
-import { tilt, level } from '../tilt.js?v=42';
-import { loadModel, part } from '../assets.js?v=42';
-import { ss, Puffs, Ribbon, ribbonMat, Streaks, Split, Song, Motor } from './wheels-kit.js?v=42';
-import { coast, city, setTime, W, WALL } from './racer-world.js?v=42';
-import { Cabin, CabinAir, EYE, NOSE } from './racer-cockpit.js?v=42';
+import { THREE, view, ctx, inp, players, renderer, quality, sfx, buzz, go, games, text, rrect, results, pop, store, padDraw, clamp, lerp, rand, D2R, tone, noise, fx, audio, PCOLORS, padSound } from '../core.js?v=43';
+import { glow, reflections, dot } from '../look.js?v=43';
+import { tilt, level } from '../tilt.js?v=43';
+import { loadModel, part } from '../assets.js?v=43';
+import { ss, Puffs, Ribbon, ribbonMat, Streaks, Split, Song, Motor } from './wheels-kit.js?v=43';
+import { coast, city, setTime, W, WALL } from './racer-world.js?v=43';
+import { Cabin, CabinAir, EYE, NOSE } from './racer-cockpit.js?v=43';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)), PI = Math.PI;
 const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0xf0b48a, 100, 1500);

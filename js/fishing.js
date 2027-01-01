@@ -1,10 +1,10 @@
 // Fishing: the phone is the rod. Lift back + flick forward to cast; jerk up when the bobber goes under;
 // hold A (or circle your thumb on the phone's stick) to reel. Keep the line tension in the green.
 // Three minutes on a mountain lake go from misty morning through a shower and sunset into a starry night, when Old Moonbeard rises.
-import { THREE, view, ctx, inp, players, quality, renderer, sfx, buzz, go, games, text, rrect, results, pop, hudBox, plate, keycap, fit, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, fx, AC, master, getNoise, padSound } from './core.js?v=42';
-import { glow, reflections, sky, Rings, dot } from './look.js?v=42';
-import { loadModel, part, instances } from './assets.js?v=42';
-import { V, C, TAU, ss, damp, rng, fbm, noise2, air, setWind, blow, land, terrain, mountains, meadow, forest, rocks, Lake, birds, Ambience } from './outdoor.js?v=42';
+import { THREE, view, ctx, inp, players, quality, renderer, sfx, buzz, go, games, text, rrect, results, pop, hudBox, plate, keycap, fit, Particles, store, clamp, lerp, rand, pick, D2R, tone, noise, fx, AC, master, getNoise, padSound } from './core.js?v=43';
+import { glow, reflections, sky, Rings, dot } from './look.js?v=43';
+import { loadModel, part, instances } from './assets.js?v=43';
+import { V, C, TAU, ss, damp, rng, fbm, noise2, air, setWind, blow, land, terrain, mountains, meadow, forest, rocks, Lake, birds, Ambience } from './outdoor.js?v=43';
 
 const [fishM, propM] = await Promise.all(['fish', 'props'].map(n => loadModel('fishing/' + n + '.glb')));
 // w: how likely in the morning, in the rain, at sunset, at night

@@ -1,9 +1,9 @@
 // Scanned materials (stone, metal, wood, cloth…) for models that have no texture coordinates: the picture is projected from three sides.
 //   await surface(material, 'stone', { s: .5, k: 1, bump: 1 });     s = repeats per metre, k = how much of the picture's colour, bump = relief
 //   options: size = model units → metres (for squeezed skinned models), bake = { value: texture } light on the floor seen from above, ±6.4 m
-import { THREE, quality } from './core.js?v=42';
+import { THREE, quality } from './core.js?v=43';
 const blank = () => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); t.needsUpdate = true; return t; };      // light mode: no scans are downloaded
-const T = new THREE.TextureLoader(), cache = new Map(), url = p => new URL('../assets/' + p + '?v=42', import.meta.url).href;
+const T = new THREE.TextureLoader(), cache = new Map(), url = p => new URL('../assets/' + p + '?v=43', import.meta.url).href;
 export const pic = (p, { srgb = false, repeat = true } = {}) => { if (quality.lite) return Promise.resolve(blank()); if (!cache.has(p)) cache.set(p, T.loadAsync(url(p)).then(t => { t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; })); return cache.get(p); };
 export async function surface(m, name, { s = .5, k = 1, bump = 1, size = 0, bake = null } = {}) {
   if (quality.lite) return m;
