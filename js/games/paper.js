@@ -1,10 +1,10 @@
 // Paper Planes: throw a folded dart off a pile of books and glide through a book that unfolds in front of you, all the way to the desk lamp.
 //   the glide: one pool of energy, height ↔ speed. Dive to go fast, ease up to turn speed into height, stall if you're greedy. Warm air is the only free lift.
 //   steering is the phone's own angle (roll = bank, nose up/down = climb/dive); your cranes catch you when it goes wrong.
-import { THREE, view, ctx, inp, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, store, clamp, lerp, rand, fx, audio, tone, noise, getNoise, AC, master, D2R, plate, keycap, setRecenterHook } from '../core.js?v=43';
-import { glow, Rings } from '../look.js?v=43';
-import { level, tilt } from '../tilt.js?v=43';
-import { build, paper, planeG, pathX, riverX, riverW, seed, rnd, LEN, CH, NAMES } from './paper-world.js?v=43';
+import { THREE, view, ctx, inp, quality, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, store, clamp, lerp, rand, fx, audio, tone, noise, getNoise, AC, master, D2R, plate, keycap, setRecenterHook } from '../core.js?v=44';
+import { glow, Rings } from '../look.js?v=44';
+import { level, tilt } from '../tilt.js?v=44';
+import { build, paper, planeG, pathX, riverX, riverW, seed, rnd, LEN, CH, NAMES } from './paper-world.js?v=44';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, view.W / view.H, .3, 1400), W = build(scene), TAU = Math.PI * 2, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 const plane = new THREE.Mesh(planeG, paper({ thin: .45 })); plane.castShadow = true; plane.customDepthMaterial = plane.material.userData.depth; plane.rotation.order = 'YXZ'; scene.add(plane);
 const conf = new Particles(scene, 260, false), rings = new Rings(scene, 5), G = 9.8, DRAG = G * Math.sin(5.5 * D2R) / (21 * 21);

@@ -1,10 +1,10 @@
 // Core: renderer, HUD overlay, audio, phone/mouse input, networking, swing detection, main loop.
 import * as THREE from 'three';
-import { installToon } from './toon.js?v=43';
-import { LEVELS, pacer, deco, cursors, textCache } from './perf.js?v=43';
-import * as report from './report.js?v=43';
+import { installToon } from './toon.js?v=44';
+import { LEVELS, pacer, deco, cursors, textCache } from './perf.js?v=44';
+import * as report from './report.js?v=44';
 export { THREE };
-import { hudBox, countdown, results, resultsUp, toastOn, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=43';
+import { hudBox, countdown, results, resultsUp, toastOn, pointer, pop, clearPops, updatePops, drawPops, toast, drawToast, drawRoster, drawIntro, introGL, aName, keycap, plate, fit } from './ui.js?v=44';
 export { hudBox, countdown, results, pointer, pop, toast, keycap, plate, fit };      // the shared screens live in ui.js
 
 export const PREFIX = 'swing-tv-v1-';
@@ -711,6 +711,7 @@ function hostRelay() {
   });
 }
 let back = null; try { back = JSON.parse(sessionStorage.getItem('swing-back') || 'null'); sessionStorage.removeItem('swing-back'); if (back && (!/^[A-Z]{4}$/.test(back.code) || Date.now() - back.at > 60000)) back = null; } catch (_) { back = null; }
+if (!back) { const c = (new URLSearchParams(location.search).get('code') || '').toUpperCase(); if (/^[A-Z]{4}$/.test(c)) back = { code: c, game: null, at: Date.now() }; }       // a phone that cast the game here already knows this code (cast.html)
 export function takeBack() { const g = back && back.game; if (back) back.game = null; return g; }                       // the game to return to, once
 let again = 0;
 function host() {

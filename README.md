@@ -44,6 +44,11 @@ Phones only expose motion sensors on `https://` pages. This repo is set up for G
 
 For local dev, `python3 -m http.server` works for the TV side, but the phone needs HTTPS. Use a tunnel like `cloudflared tunnel --url http://localhost:8000`.
 
+## Opening it on a TV without typing
+
+- **Google Cast TVs** ("Play on a TV" button, Chrome on Android or a computer): register a *Custom Receiver* at https://cast.google.com/publish with the address `https://<your site>/swing/cast.html`, then put its ID in `CAST_ID` in `js/cast.js`. Until then the button stays hidden. To try an ID on one device first, open the page once with `?castid=YOURID` (an unpublished ID only works on TVs added as test devices in that console).
+- **Samsung TVs from 2016**: `pip install samsungtvws`, then `python3 tools/open-on-tv.py` on a computer on the same Wi-Fi.
+
 ## Playing
 
 1. Open the site on the TV (laptop on HDMI, a Chrome tab cast to the TV, or a smart TV browser). A GPU makes a big difference for the 3D games.

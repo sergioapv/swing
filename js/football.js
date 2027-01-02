@@ -1,8 +1,8 @@
 // Football: 5-a-side with boards, so the ball never goes out. Thumbstick runs, A passes or tackles, flick the phone to shoot.
-import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, plate, keycap, fit, pointer, countdown, PCOLORS } from './core.js?v=43';
-import { glow, Rings } from './look.js?v=43';
-import { Flick } from './soccer.js?v=43';
-import { V, G, BR, stadium, pitchTex, pitch, boards, Goal, makeBall, makePlayer, ambience, roar, chant, whistle, thump } from './stadium.js?v=43';
+import { THREE, view, ctx, inp, players, sfx, buzz, go, games, text, rrect, results, pop, toScreen, Particles, store, clamp, lerp, rand, pick, fx, audio, tone, plate, keycap, fit, pointer, countdown, PCOLORS } from './core.js?v=44';
+import { glow, Rings } from './look.js?v=44';
+import { Flick } from './soccer.js?v=44';
+import { V, G, BR, stadium, pitchTex, pitch, boards, Goal, makeBall, makePlayer, ambience, roar, chant, whistle, thump } from './stadium.js?v=44';
 
 const L = 22, W = 13, GW = 5.2, GH = 2.2, HALF = 75;         // half length (x), half width (z), goal size, seconds per half
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, view.W / view.H, .3, 600);

@@ -1,5 +1,5 @@
 // ---------- cheap audio for quality.lite: pre-rendered music loops (tools/audio/bake.py) and tiny engine / noise loops ----------
-import { AC, audio } from './core.js?v=43';
+import { AC, audio } from './core.js?v=44';
 
 export const DEFS = new Map();   // every Song definition seen, for the baker
 export function songKey(s) { let h = 5381; for (const c of JSON.stringify(s)) h = (h * 33 ^ c.charCodeAt(0)) >>> 0; return 'song-' + h.toString(36); }

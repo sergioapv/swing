@@ -1,12 +1,12 @@
 // Main menu. A living backdrop in the colours of the game you're pointing at, a big preview of it, and two rows of picture cards.
 //   Point (or thumbstick, arrows, mouse wheel): the nearest card stays chosen until you're clearly on another one, and A always starts the chosen game.
 //   Point near the left or right edge to scroll. On a phone alone: swipe, tap.
-import { shown, open, loading, recent, meta } from './registry.js?v=43';
-import { THREE, view, ctx, inp, players, sfx, text, rrect, pointer, store, clamp, lerp, AC, quality, keycap, fit, tone, lookLabel, nextLook } from './core.js?v=43';
-import { art, INK } from './ui.js?v=43';
-import { drawIcon, ICONS } from './icons.js?v=43';
+import { shown, open, loading, recent, meta } from './registry.js?v=44';
+import { THREE, view, ctx, inp, players, sfx, text, rrect, pointer, store, clamp, lerp, AC, quality, keycap, fit, tone, lookLabel, nextLook } from './core.js?v=44';
+import { art, INK } from './ui.js?v=44';
+import { drawIcon, ICONS } from './icons.js?v=44';
 
-const V = '?v=43', FONT = "'Baloo 2', system-ui, sans-serif";
+const V = '?v=44', FONT = "'Baloo 2', system-ui, sans-serif";
 export const CATS = ['Party', 'Wheels & wings', 'Workshop', 'Sports', 'Magic', 'Swords', 'Aim', 'Music'], SHORT = { 'Wheels & wings': 'Wheels' };
 export const ANY = { id: '?', cat: '', name: 'Surprise me', sub: 'Let fate pick', how: 'Can’t decide? This opens a game you haven’t played in a while.', c: '#7a4dff', c2: '#ff4d8a' };
 export const best = id => ({ slash: () => Math.max(store.get('slash-drive'), store.get('slash-rain'), store.get('slash-clock')), sniper: () => store.get('sniper-hunt'), dice: () => store.get('dice') && store.get('dice') + ' wins', golf: () => store.get('golf') && store.get('golf') + ' strokes', fishing: () => store.get('fishing') && store.get('fishing') + ' kg', versus: () => 0, online: () => 0 }[id] || (() => store.get(id)))();

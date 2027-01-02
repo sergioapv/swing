@@ -1,8 +1,8 @@
 // The folded world of Paper Planes: one paper shader (fibres, worn creases, light through the sheet, a page that bends over the horizon,
 // things that unfold as you come near) and everything made from it. The world runs along −z, from the pile of books to the desk lamp.
-import { THREE, quality, canvasTex, clamp, lerp, onContextRestored } from '../core.js?v=43';
-import { reflections } from '../look.js?v=43';
-import { loadModel } from '../assets.js?v=43';
+import { THREE, quality, canvasTex, clamp, lerp, onContextRestored } from '../core.js?v=44';
+import { reflections } from '../look.js?v=44';
+import { loadModel } from '../assets.js?v=44';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const [plane0, crane0, boat0, sciss0, lamp0, books0] = await Promise.all(['plane', 'crane', 'boat', 'scissors', 'lamp', 'books'].map(n => loadModel('paper/' + n + '.glb')));
 

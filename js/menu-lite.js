@@ -1,11 +1,11 @@
 // The light menu for slow TVs (quality.lite). Plain HTML instead of canvas and shaders, and nothing is redrawn unless something changes.
 // install() wraps the normal menu, so playing on the phone alone (inp.touch) still gets the usual one.
-import { open, loading, recent, shown } from './registry.js?v=43';
-import { view, inp, players, sfx, tone, store, clamp, AC, pointer, setBtn, isLobby, lookLabel, nextLook } from './core.js?v=43';
-import { art } from './ui.js?v=43';
-import { ANY, CATS, SHORT, best } from './menu.js?v=43';
+import { open, loading, recent, shown } from './registry.js?v=44';
+import { view, inp, players, sfx, tone, store, clamp, AC, pointer, setBtn, isLobby, lookLabel, nextLook } from './core.js?v=44';
+import { art } from './ui.js?v=44';
+import { ANY, CATS, SHORT, best } from './menu.js?v=44';
 
-const V = '?v=43', small = id => 'assets/cards/s/' + id + '.jpg' + V, big = id => 'assets/cards/' + id + '.jpg' + V;
+const V = '?v=44', small = id => 'assets/cards/s/' + id + '.jpg' + V, big = id => 'assets/cards/' + id + '.jpg' + V;
 const css = document.createElement('style'); css.textContent = `
 #ml{position:fixed;inset:0;overflow:hidden;background:#0b0e24;color:#fff;font-family:'Baloo 2',system-ui,sans-serif;-webkit-user-select:none;user-select:none}
 #ml *{box-sizing:border-box}#ml div,#ml img,#ml b,#ml span{position:absolute;margin:0;white-space:nowrap}#ml .hide{display:none!important}

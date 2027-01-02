@@ -1,9 +1,9 @@
 // Entry point: starts the menu and the loop. Games are listed in registry.js and loaded when opened.
-import { THREE, renderer, players, games, start, setOnConnect, setPicker, isLobby, current, go, inp, inIntro, quality, view, AC, takeBack, sfx } from './core.js?v=43';
-import './touch.js?v=43';
-import { Menu } from './menu.js?v=43';
-import { art } from './ui.js?v=43';
-import { GAMES, open, load, meta, shown, recent, loading } from './registry.js?v=43';
+import { THREE, renderer, players, games, start, setOnConnect, setPicker, isLobby, current, go, inp, inIntro, quality, view, AC, takeBack, sfx } from './core.js?v=44';
+import './touch.js?v=44';
+import { Menu } from './menu.js?v=44';
+import { art } from './ui.js?v=44';
+import { GAMES, open, load, meta, shown, recent, loading } from './registry.js?v=44';
 games.menu = Menu;
 // the list the phones show while the TV is in the menu, and what happens when one of them taps a game
 setPicker({
@@ -11,7 +11,7 @@ setPicker({
   open(id) {
     if (current() !== Menu || loading() || isLobby() || inp.touch || !shown().some(g => g.id === id)) return;
     const i = Menu.items().findIndex(g => g.id === id); if (i >= 0) { Menu.pick(i, true); Menu.show(i, Menu.lay()); Menu.nav = true; Menu.nx = inp.x; Menu.ny = inp.y; }
-    if (!art[id]) { const im = art[id] = new Image(); im.src = 'assets/cards/' + meta(id).id + '.jpg?v=43'; }
+    if (!art[id]) { const im = art[id] = new Image(); im.src = 'assets/cards/' + meta(id).id + '.jpg?v=44'; }
     sfx.blip(); open(id);
   }
 });
@@ -23,5 +23,5 @@ setOnConnect(async () => {
   if (!c || c === Menu) go(Menu); else if (c.resume) c.resume();
 });
 // slow screens get the light menu (loaded only then)
-if (quality.lite) import('./menu-lite.js?v=43').then(m => m.install(Menu)).catch(e => console.error(e)).then(() => start(Menu)); else start(Menu);
+if (quality.lite) import('./menu-lite.js?v=44').then(m => m.install(Menu)).catch(e => console.error(e)).then(() => start(Menu)); else start(Menu);
 window.__swing = { THREE, renderer, players, games, current, go, open, load, inp, inIntro, quality, view, GAMES, audio: () => AC };      // hook for automated tests

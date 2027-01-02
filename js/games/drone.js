@@ -1,8 +1,8 @@
 // Drone Rush: first person drone racing. The phone is the drone: hold it flat, tip it, and the drone tips the same way.
-import { THREE, view, ctx, inp, quality, sfx, buzz, go, games, text, rrect, results, store, clamp, lerp, rand, fx, audio, tone, noise, countdown, hudBox, plate, keycap, pointer, D2R, padMsg } from '../core.js?v=43';
-import { tilt, level } from '../tilt.js?v=43';
-import { Puffs, Streaks, Song, Motor, Ribbon, ribbonMat, ss } from './wheels-kit.js?v=43';
-import { scene, camera, sun, SUN, solids, movers, moveThings, COURSES, setCourse, gates, leds, path, makeDrone, cam, render, dropPost } from './drone-world.js?v=43';
+import { THREE, view, ctx, inp, quality, sfx, buzz, go, games, text, rrect, results, store, clamp, lerp, rand, fx, audio, tone, noise, countdown, hudBox, plate, keycap, pointer, D2R, padMsg } from '../core.js?v=44';
+import { tilt, level } from '../tilt.js?v=44';
+import { Puffs, Streaks, Song, Motor, Ribbon, ribbonMat, ss } from './wheels-kit.js?v=44';
+import { scene, camera, sun, SUN, solids, movers, moveThings, COURSES, setCourse, gates, leds, path, makeDrone, cam, render, dropPost } from './drone-world.js?v=44';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)), wrap = a => { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; };
 const me = makeDrone(), ghost = makeDrone(1); scene.add(me, ghost); ghost.visible = false; const sparks = new Puffs(scene, 260, { additive: true, streak: .02 }), dust = new Puffs(scene, 160, { soft: 1.8 }), air = new Streaks(camera, 70, { color: 0xffe0c0, r0: 2, r1: 7, len: 50 }), trail = new Ribbon(scene, 260, ribbonMat(0x3af4e0, { opacity: .55, additive: true })); air.mesh.visible = false;
 const front = new THREE.Group(); camera.add(front); { const m = new THREE.MeshBasicMaterial({ color: 0x0c1416, transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false }), d = new THREE.CircleGeometry(.2, 30); for (const s of [-1, 1]) { const p = new THREE.Mesh(d, m); p.position.set(s * .43, -.27, -.32); p.rotation.x = -1.42; front.add(p); const a = new THREE.Mesh(new THREE.CylinderGeometry(.022, .03, .03, 14), new THREE.MeshStandardMaterial({ color: 0xf08a24, roughness: .4 })); a.position.set(s * .43, -.285, -.32); front.add(a); } }

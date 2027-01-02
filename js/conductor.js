@@ -2,11 +2,11 @@
 // speeds up, beat bigger and it plays louder, stop and it holds. Point at a section and press A to cue it in.
 // The scores are in conductor-music.js, the instruments in stage-dsp.js, the posable musicians in stage.js.
 import { THREE, view, ctx, inp, sfx, buzz, go, games, text, rrect, results, pop, toScreen, pointer, canvasTex, store, clamp, lerp, rand,
-  noise, AC, master, audio, fx, plate, keycap, fit, quality } from './core.js?v=43';
-import { glow, reflections, motes, beam, Rings } from './look.js?v=43';
-import { loadModel } from './assets.js?v=43';
-import { Crew, Bank, audience, lay, SKINS, HAIRS } from './stage.js?v=43';
-import { PIECES, ask } from './conductor-music.js?v=43';
+  noise, AC, master, audio, fx, plate, keycap, fit, quality } from './core.js?v=44';
+import { glow, reflections, motes, beam, Rings } from './look.js?v=44';
+import { loadModel } from './assets.js?v=44';
+import { Crew, Bank, audience, lay, SKINS, HAIRS } from './stage.js?v=44';
+import { PIECES, ask } from './conductor-music.js?v=44';
 
 const [stageM, houseM, peopleM] = await Promise.all(['stage', 'house', 'people'].map(n => loadModel(`conductor/${n}.glb`)));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), RAD = Math.PI / 180, TAU = Math.PI * 2, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)), ease = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
